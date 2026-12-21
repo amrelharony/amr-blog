@@ -217,7 +217,7 @@
     const cache = new Map();
     const cells = new Map();
     let rig, rigPending, frame, pose, beatTimer, sleepTimer, scrollTimer, selectionTimer, gazeTimer;
-    let pendingReaction;
+    let pendingReaction, gazeImage;
     let sequence=0, visible=false, open=false, disposed=false, hold, releaseUntil=0, nextGaze=0;
     let sensors = saved('localStorage',motionKey)==='on', stopSensors;
     let nextAmbient=0, lastScroll=-Infinity, gazeSlot=4, offline=!navigator.onLine;
@@ -291,7 +291,18 @@
       pose = name;
       clearTimeout(beatTimer);
       clearTimeout(sleepTimer);
+      const contact = hold?.active && hold.name===name ? hold : null;
+      // A slow first download should still acknowledge the finger immediately.
+      // Use a glance from the resting atlas until the hand gesture is ready.
+      if (contact && gazeImage) {
+        contact.glance = setTimeout(() => {
+          if (hold!==contact || id!==sequence || !live()) return;
+          frame={file:'amr-gaze',slot:name==='pat'?1:7,name:'gaze',image:gazeImage,beat:0,timing:[]};
+          render(frame);
+        },45);
+      }
       const image = await load(file);
+      if (contact) clearTimeout(contact.glance);
       if (!live() || id!==sequence) return;
       if (!image) {
         if (name!=='rest') return play('rest');
@@ -303,6 +314,8 @@
         }
         return;
       }
+      if (file==='amr-gaze') gazeImage=image;
+      if (contact) contact.painted=true;
       if (!frame) sprite.textContent='';
       function paint(beat) {
         if (!live() || sequence!==id) return;
@@ -354,10 +367,13 @@
       if (!hold) return;
       const contact=hold; hold=null;
       clearTimeout(contact.timer);
+      clearTimeout(contact.preload);
+      clearTimeout(contact.glance);
       contact.listeners.abort();
       if (contact.active || cancel) releaseUntil=performance.now()+580;
       if (!contact.active) return;
-      if (cancel) react('rest');
+      // Invalidate the pending play on release, while keeping the image cached.
+      if (cancel || !contact.painted) react('rest');
       else contact.resume?.();
     }
     function onDown(event) {
@@ -368,10 +384,17 @@
       const r=figure.getBoundingClientRect(), name=event.clientY-r.top<r.height*.36?'pat':'high-five';
       const listeners=new AbortController();
       const options={signal:listeners.signal,passive:true,capture:true};
-      hold={listeners,name,timer:setTimeout(()=>{
-        if (!hold || !live()) return;
-        hold.active=true;react(name);
-      },460)};
+      hold={
+        listeners,name,
+        preload:setTimeout(()=>load(clips[name][0]),190),
+        timer:setTimeout(()=>{
+          if (!hold || !live()) return;
+          hold.active=true;
+          clearTimeout(gazeTimer);
+          gazeSlot=4;
+          play(name);
+        },460)
+      };
       window.addEventListener('pointermove',e=>{
         if (e.pointerId===event.pointerId && Math.hypot(e.clientX-event.clientX,e.clientY-event.clientY)>12) endHold(true);
       },options);
