@@ -13,7 +13,7 @@ import PwaRegister from "@/components/PwaRegister";
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
 
 // Keep first paint in sync with the public network and lib/theme.ts.
-const THEME_SCRIPT = `(function(){var t;try{var m=document.cookie.match(/(?:^|;\\s*)amr_theme=(dark|light)(?:;|$)/);t=m?m[1]:localStorage.getItem("theme")}catch{}var l=t==="light"||(t!=="dark"&&matchMedia("(prefers-color-scheme: light)").matches);document.documentElement.classList.toggle("light-mode",l);document.documentElement.dataset.amrTheme=l?"light":"dark"})();`;
+const THEME_SCRIPT = `(function(){var t;try{var m=document.cookie.match(/(?:^|;\\s*)amr_theme=(dark|light|auto)(?:;|$)/);t=m?m[1]:localStorage.getItem("theme")}catch{}var l=t==="light"||(t!=="dark"&&matchMedia("(prefers-color-scheme: light)").matches);document.documentElement.classList.toggle("light-mode",l);document.documentElement.dataset.amrTheme=l?"light":"dark"})();`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

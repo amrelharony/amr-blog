@@ -11,9 +11,11 @@ export default function ThemeManager() {
       if (!document.documentElement.dataset.readerTheme) applyTheme(resolveLight(getMode()));
     };
     const onShared = (event: Event) => {
-      const mode = (event as CustomEvent).detail?.theme;
-      if (mode !== "light" && mode !== "dark") return;
+      const { theme: mode, shared } = (event as CustomEvent).detail ?? {};
+      if (mode !== "light" && mode !== "dark" && mode !== "auto") return;
       setMode(mode);
+      // Resuming a tab should not clear the article's reading preferences.
+      if (shared && document.documentElement.dataset.readerTheme) return;
       window.dispatchEvent(new Event("thememodechange"));
     };
     const onChange = () => {

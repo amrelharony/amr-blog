@@ -12,8 +12,8 @@ declare global {
 
 export function getMode(): ThemeMode {
   try {
-    const shared = document.cookie.match(/(?:^|;\s*)amr_theme=(dark|light)(?:;|$)/)?.[1];
-    if (shared === "light" || shared === "dark") return shared;
+    const shared = document.cookie.match(/(?:^|;\s*)amr_theme=(dark|light|auto)(?:;|$)/)?.[1];
+    if (shared === "light" || shared === "dark" || shared === "auto") return shared;
     const t = localStorage.getItem("theme");
     if (t === "light" || t === "dark" || t === "auto") return t;
   } catch {}
