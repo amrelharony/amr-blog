@@ -1,4 +1,5 @@
 import { cache } from "react";
+import type { TopicRow } from "@/lib/archive";
 import { createPublicClient } from "@/lib/supabase/public";
 import { rankRelated } from "@/lib/ranking";
 import { sanitizeSearchQuery } from "@/lib/search";
@@ -135,18 +136,18 @@ export async function getAllPublishedForArchive(): Promise<
 }
 
 /** Every published article's tags array (for the /tags index), paged past the cap. */
-export async function getAllPublishedTagRows(): Promise<{ tags: string[] | null }[]> {
+export async function getAllPublishedTagRows(): Promise<TopicRow[]> {
   const sb = createPublicClient();
-  const out: { tags: string[] | null }[] = [];
+  const out: TopicRow[] = [];
   for (let from = 0; from < 200000; from += PG_PAGE) {
     const { data, error } = await sb
       .from("longform_articles")
-      .select("tags")
+      .select("slug,tags")
       .eq("published", true)
       .order("id", { ascending: true })
       .range(from, from + PG_PAGE - 1);
     if (error) throw error;
-    const rows = (data ?? []) as { tags: string[] | null }[];
+    const rows = (data ?? []) as TopicRow[];
     out.push(...rows);
     if (rows.length < PG_PAGE) break;
   }

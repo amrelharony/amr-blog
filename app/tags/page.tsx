@@ -2,8 +2,8 @@ import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAllPublishedTagRows } from "@/lib/queries/articles";
-import { tagCounts } from "@/lib/archive";
-import { TagCloud } from "@/components/DiscoveryLinks";
+import { topicDirectory } from "@/lib/archive";
+import { TopicLinks } from "@/components/DiscoveryLinks";
 
 export const revalidate = 3600;
 
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default async function TagsPage() {
   const rows = await getAllPublishedTagRows();
-  const counts = tagCounts(rows);
+  const { total, shared, direct } = topicDirectory(rows);
 
   return (
     <div className="lb-wrap" style={{ maxWidth: 900 }}>
@@ -39,14 +39,13 @@ export default async function TagsPage() {
           Topics
         </h1>
         <p className="lb-feed-sub">
-          {counts.length.toLocaleString()} {counts.length === 1 ? "TOPIC" : "TOPICS"}
+          {total.toLocaleString()} {total === 1 ? "topic" : "topics"}
         </p>
         <div className="lb-feed-line" aria-hidden="true" />
       </header>
 
-      <main className="lb-tag-cloud" aria-label="All topics">
-        <TagCloud counts={counts} />
-        {counts.length === 0 && (
+      <main className="lb-topics" aria-label="All topics">
+        {total ? <TopicLinks shared={shared} direct={direct} /> : (
           <div className="lb-empty" role="status">
             <div className="lb-empty-icon">🏷️</div>
             No topics yet.

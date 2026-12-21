@@ -37,6 +37,11 @@ export interface TagCount {
   count: number;
 }
 
+export interface TopicRow {
+  slug: string;
+  tags: string[] | null;
+}
+
 /**
  * Tag frequencies across articles, by count desc then name. Tags are counted
  * by exact stored value (the corpus normalizes casing at ingest).
@@ -44,7 +49,7 @@ export interface TagCount {
 export function tagCounts(rows: { tags: string[] | null }[]): TagCount[] {
   const counts = new Map<string, number>();
   for (const r of rows) {
-    for (const t of r.tags || []) {
+    for (const t of new Set(r.tags)) {
       if (!t) continue;
       counts.set(t, (counts.get(t) || 0) + 1);
     }
@@ -52,6 +57,19 @@ export function tagCounts(rows: { tags: string[] | null }[]): TagCount[] {
   return [...counts.entries()]
     .map(([tag, count]) => ({ tag, count }))
     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+/** A shared tag leads to its collection. Group every one-article topic by
+ * destination so its slug only travels once in the directory payload. */
+export function topicDirectory(rows: TopicRow[]) {
+  const counts = tagCounts(rows);
+  const shared = counts.filter(t => t.count > 1);
+  const singles = new Set(counts.filter(t => t.count === 1).map(t => t.tag));
+  const direct = rows.flatMap(({ slug, tags }) => {
+    const names = [...new Set(tags)].filter(tag => singles.has(tag)).sort((a, b) => a.localeCompare(b));
+    return names.length ? [{ slug, label: names.join(" · ") }] : [];
+  }).sort((a, b) => a.label.localeCompare(b.label));
+  return { total: counts.length, shared, direct };
 }
 
 /** Chip font-size weight (px) for the /tags cloud: log-scaled between bounds. */

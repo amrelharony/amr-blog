@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { startTransition, useState } from "react";
 import { tagWeight, type ArchiveRow, type TagCount } from "@/lib/archive";
 
 // Keep real anchors in the initial HTML. Grouping the interactive links lets
 // Next serialize compact rows, instead of repeating the entire component tree
 // for thousands of items in the page and every cached RSC payload. Scrolling
 // long lists must not start rendering hundreds of unread articles or topics.
-export function TagCloud({ counts }: { counts: TagCount[] }) {
+function TagCloud({ counts }: { counts: TagCount[] }) {
   const max = counts[0]?.count ?? 1;
   return counts.map(({ tag, count }) => (
     <Link
@@ -20,6 +21,49 @@ export function TagCloud({ counts }: { counts: TagCount[] }) {
       {tag} <span className="lb-tag-cloud-count">{count}</span>
     </Link>
   ));
+}
+
+export function TopicLinks({ shared, direct }: {
+  shared: TagCount[];
+  direct: { slug: string; label: string }[];
+}) {
+  const [query, setQuery] = useState("");
+  const groups = query ? shared.filter(t => t.tag.toLowerCase().includes(query)) : shared;
+  const articles = query ? direct.filter(a => a.label.toLowerCase().includes(query)) : direct;
+  const matches = groups.length + articles.length;
+  return (
+    <>
+      <noscript><style>{".lb-topic-filter { display: none }"}</style></noscript>
+      <div className="lb-topic-filter">
+        <label htmlFor="topic-filter">Find a topic</label>
+        <input id="topic-filter" type="search" placeholder="Try payments or AI" onChange={event => {
+          const value = event.currentTarget.value.trim().toLowerCase();
+          startTransition(() => setQuery(value));
+        }} />
+        <span role="status">
+          {query && (matches ? `${matches} matching ${matches === 1 ? "link" : "links"}` : "No matches. Try a shorter search.")}
+        </span>
+      </div>
+      {groups.length > 0 && (
+        <section aria-labelledby="topic-collections">
+          {articles.length > 0 && <a className="lb-topic-jump" href="#single-topics">Skip to single-article topics ↓</a>}
+          <h2 id="topic-collections">Topics with several articles</h2>
+          <div className="lb-tag-cloud"><TagCloud counts={groups} /></div>
+        </section>
+      )}
+      {articles.length > 0 && (
+        <section aria-labelledby="single-topics">
+          <h2 id="single-topics" tabIndex={-1}>Single-article topics</h2>
+          <p>Each link opens one article covering the topics listed together.</p>
+          <ul className="lb-topic-list">
+            {articles.map(({ slug, label }) => (
+              <li key={slug}><a href={`/p/${slug}`}>{label}</a></li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
 }
 
 export function ArchiveLinks({ rows }: { rows: (ArchiveRow & { date: string })[] }) {
