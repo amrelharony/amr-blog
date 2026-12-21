@@ -319,8 +319,8 @@ export default function WritePage() {
     // articles a tag page lists; a category change doesn't, so it spares the
     // ~9,300 tag pages a regeneration wave. Publish/unpublish/delete also make the
     // selected articles' own pages appear or disappear, and those pages keep a
-    // render for an hour, so their slugs are refreshed too. Article pages don't
-    // show the category, so a category change sends none.
+    // render for an hour. Selected category edits also refresh the by-slug
+    // cache since the article contains both visible and structured breadcrumbs.
     await revalidate("", { allTags: touchesTagPages, slugs });
     await logActivity(sb, "bulk", "article", null, note);
     setSelected(new Set());
@@ -344,12 +344,13 @@ export default function WritePage() {
 
   const bulkCategory = async () => {
     const ids = [...selected];
+    const slugs = selectedSlugs();
     if (!ids.length) return;
     setListBusy(true);
     const { error } = await sb.from("longform_articles").update({ category: bulkCat || null }).in("id", ids);
     setListBusy(false);
     if (error) setListMsg("Failed: " + error.message);
-    else afterBulk(`Set ${ids.length} → ${bulkCat || "Uncategorized"}.`);
+    else afterBulk(`Set ${ids.length} → ${bulkCat || "Uncategorized"}.`, false, slugs);
   };
 
   const bulkDelete = async () => {

@@ -11432,6 +11432,15 @@ button.lb-share-icon {
 
 /* ══════════ Upgrade Phase 6: trending strips ══════════ */
 
+.lb-weekly-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--accent, #00e1ff);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#trending { scroll-margin-top: 5rem }
 .lb-trending {
   margin: 26px 0;
   padding: 18px 20px;

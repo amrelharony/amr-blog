@@ -17,6 +17,8 @@ interface FakeRequest {
   url: string;
   method: string;
   mode?: string;
+  cache?: RequestCache;
+  headers?: Headers;
 }
 interface FetchEvent {
   request: FakeRequest;
@@ -48,8 +50,13 @@ class FakeCache {
     const url = typeof request === "string" ? ORIGIN + request : request.url;
     return this.entries.get(url)?.response.clone();
   }
-  async delete(request: FakeRequest | string) {
+  async delete(request: FakeRequest | string, opts?: { ignoreSearch?: boolean }) {
     const url = typeof request === "string" ? ORIGIN + request : request.url;
+    if (opts?.ignoreSearch) {
+      const keys = [...this.entries.keys()].filter((key) => key.split("?")[0] === url.split("?")[0]);
+      keys.forEach((key) => this.entries.delete(key));
+      return keys.length > 0;
+    }
     return this.entries.delete(url);
   }
   async keys() {
@@ -62,6 +69,9 @@ class FakeCache {
 
 class FakeCacheStorage {
   store = new Map<string, FakeCache>();
+  async has(name: string) {
+    return this.store.has(name);
+  }
   async open(name: string) {
     let c = this.store.get(name);
     if (!c) this.store.set(name, (c = new FakeCache()));
@@ -89,6 +99,8 @@ function bootSW(version = "abc123") {
   const caches = new FakeCacheStorage();
   let online = true;
   let status = 200;
+  let headers: HeadersInit = {};
+  let redirected = false;
 
   const scope = {
     location: { origin: ORIGIN, href: `${ORIGIN}/sw.js?v=${version}`, search: `?v=${version}` },
@@ -98,7 +110,9 @@ function bootSW(version = "abc123") {
   };
   const fetchImpl = async (request: FakeRequest) => {
     if (!online) throw new TypeError("Failed to fetch");
-    return new Response(`network ${request.url}`, { status });
+    const response = new Response(`network ${request.url}`, { status, headers });
+    if (redirected) Object.defineProperty(response, "redirected", { value: true });
+    return response;
   };
 
   vm.createContext(
@@ -139,6 +153,12 @@ function bootSW(version = "abc123") {
     },
     setStatus: (v: number) => {
       status = v;
+    },
+    setHeaders: (v: HeadersInit) => {
+      headers = v;
+    },
+    setRedirected: () => {
+      redirected = true;
     },
     urls: async (name: string) => (await (await caches.open(name)).keys()).map((k) => k.url),
   };
@@ -278,17 +298,99 @@ describe("sw.js offline fallbacks", () => {
   });
 });
 
-describe("sw.js request filtering (unchanged behaviour)", () => {
-  it("passes through non-GET, cross-origin, /api/* and /admin requests", async () => {
+describe("sw.js request filtering", () => {
+  it("passes through private paths, token URLs, search terms and authenticated requests", async () => {
     const sw = await boot();
     const passthrough = [
       req("/p/one", { method: "POST", mode: "navigate" }),
       req("https://cdn.example.com/font.woff2"),
       req("/api/chat"),
       nav("/admin/articles"),
+      nav("/review"),
+      nav("/review/secret-draft"),
+      nav("/%72eview/secret-draft"),
+      nav("/?review=secret-draft"),
+      nav("/p/one?token=secret"),
+      nav("/search?q=private"),
+      req("/_next/static/chunks/a.js?token=secret"),
+      { ...nav("/p/one"), cache: "no-store" as const },
+      { ...nav("/p/one"), headers: new Headers({ Authorization: "Bearer test" }) },
+      { ...nav("/p/one"), headers: new Headers({ "Cache-Control": "no-store" }) },
     ];
     for (const r of passthrough) expect(await sw.fetchEvent(r)).toBeNull();
     expect(await sw.caches.keys()).toEqual(["lb-abc123-precache"]);
+  });
+
+  it("does not read an old review entry when offline", async () => {
+    const sw = await boot();
+    const review = nav("/review/draft-token");
+    await (await sw.caches.open("lb-abc123-runtime")).put(review, new Response("old draft"));
+    sw.setOffline(true);
+    expect(await sw.fetchEvent(review)).toBeNull();
+  });
+
+  it("keeps cache-first access to versioned public chunks", async () => {
+    const sw = await boot();
+    const js = req("/_next/static/chunks/main.js?dpl=dpl_abc");
+    await sw.fetchEvent(js);
+    sw.setOffline(true);
+    expect(await (await sw.fetchEvent(js))!.text()).toContain("network");
+  });
+
+  it.each([
+    ["cache-control", "Private, max-age=600"],
+    ["cache-control", "public, NO-STORE"],
+    ["cache-control", "no-cache"],
+    ["vary", "*"],
+    ["content-range", "bytes 0-31/128"],
+  ])("never stores a response with %s set to %s", async (name, value) => {
+    const sw = await boot();
+    sw.setHeaders({ [name]: value });
+    expect((await sw.fetchEvent(nav("/p/doc")))!.status).toBe(200);
+    await sw.fetchEvent(req("/_next/static/chunks/app.js"));
+    expect(await sw.caches.keys()).toEqual(["lb-abc123-precache"]);
+  });
+
+  it("never caches redirected destinations under their public-looking source URLs", async () => {
+    const sw = await boot();
+    sw.setRedirected();
+    await sw.fetchEvent(nav("/p/alias"));
+    expect(await sw.caches.keys()).toEqual(["lb-abc123-precache"]);
+  });
+
+  it.each([401, 403, 404, 410])("retires only an affected runtime path after HTTP %i", async (status) => {
+    const sw = await boot();
+    const post = nav("/p/removed");
+    await sw.fetchEvent(post);
+    await sw.fetchEvent(nav("/p/other"));
+    const runtime = await sw.caches.open("lb-abc123-runtime");
+    await runtime.put(nav("/p/removed?utm_source=old"), new Response("old"));
+    const saved = await sw.caches.open("lb-saved");
+    await saved.put(post, new Response("my saved edition"));
+    sw.setStatus(status);
+    expect((await sw.fetchEvent(post))!.status).toBe(status);
+    expect(await sw.urls("lb-abc123-runtime")).toEqual([`${ORIGIN}/p/other`]);
+    expect(await (await saved.match(post))!.text()).toBe("my saved edition");
+  });
+
+  it("does not surface an automatic copy after a page turns private", async () => {
+    const sw = await boot();
+    const post = nav("/p/now-private");
+    await sw.fetchEvent(post);
+    sw.setHeaders({ "Cache-Control": "private, no-store" });
+    await sw.fetchEvent(post);
+    sw.setOffline(true);
+    expect(await (await sw.fetchEvent(post))!.text()).toContain("precached /offline");
+  });
+
+  it("keeps a working offline copy after a temporary outage", async () => {
+    const sw = await boot();
+    const post = nav("/p/unchanged");
+    await sw.fetchEvent(post);
+    sw.setStatus(503);
+    expect((await sw.fetchEvent(post))!.status).toBe(503);
+    sw.setOffline(true);
+    expect(await (await sw.fetchEvent(post))!.text()).toContain("network");
   });
 
   it("does not cache non-ok responses", async () => {

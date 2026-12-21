@@ -5,7 +5,8 @@ export const community = {
   spotify: "https://open.spotify.com/show/08ztyXxTyUnh7HOIytwTRg",
   streams: "https://www.youtube.com/@amrmelharony/streams",
   books: "https://amrelharony.com/books",
-  linkedin: "https://www.linkedin.com/in/amrelharony/",
+  companyLinkedin: "https://eg.linkedin.com/company/fintech-bilinguals",
+  authorLinkedin: "https://www.linkedin.com/in/amrelharony/",
 };
 
 export const author = {
@@ -14,7 +15,7 @@ export const author = {
   name: "Amr Elharony",
   url: "https://amrelharony.com/",
   sameAs: [
-    community.linkedin,
+    community.authorLinkedin,
     "https://www.youtube.com/@amrmelharony",
     "https://adplist.org/mentors/amr-elharony",
     "https://bilingualexecutive.amrelharony.com/amr-elharony/",
@@ -28,6 +29,7 @@ export const publisher = {
   name: community.name,
   url: community.url,
   logo: { "@type": "ImageObject", url: community.url + "icon.png" },
+  sameAs: [community.companyLinkedin],
   founder: host,
 };
 

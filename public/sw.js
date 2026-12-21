@@ -1,6 +1,6 @@
 // Service worker — hand-rolled per the Next 16 PWA guide (next-pwa/Serwist are
 // webpack-based; this build uses Turbopack). Strategy:
-//   * never intercept non-GET, /api/*, /admin/*, or cross-origin requests
+//   * never intercept private routes, authenticated requests or cross-origin URLs
 //   * navigations: network-first → runtime cache → lb-saved (reader's saved
 //     articles, populated by lib/collections.ts) → /offline fallback
 //   * /_next/static/* (content-hashed): cache-first
@@ -93,26 +93,53 @@ function cacheWrite(cacheName, req, res, max) {
   return serialize(cacheName, () => cacheLru(cacheName, req, res, max)).catch(() => {});
 }
 
+// Cache Storage does not enforce HTTP caching directives. A public-looking URL
+// can also redirect to a private review, so only keep direct public responses.
+function canStore(res) {
+  return res.status === 200 && !res.redirected &&
+    !/\b(?:private|no-store|no-cache)\b/i.test(res.headers.get("cache-control") || "") &&
+    !res.headers.has("content-range") && res.headers.get("vary") !== "*";
+}
+
+// Retire only automatic copies of this path, including old tracking variants.
+// The reader's explicitly saved library is separate and remains theirs.
+function retireRuntime(req) {
+  return serialize(RUNTIME, async () => {
+    if (!(await caches.has(RUNTIME))) return;
+    const cache = await caches.open(RUNTIME);
+    await cache.delete(req, { ignoreSearch: true, ignoreVary: true });
+  }).catch(() => {});
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // fonts/CDNs stay network
-  if (url.pathname.startsWith("/api/")) return; // never cache APIs (incl. chat SSE)
-  if (url.pathname.startsWith("/admin")) return; // never cache the admin
+  if (req.cache === "no-store" || req.headers?.has("authorization") ||
+      /\bno-store\b/i.test(req.headers?.get("cache-control") || "")) return;
+  let path;
+  try {
+    path = decodeURIComponent(url.pathname);
+  } catch {
+    return;
+  }
+  if (/^\/+(?:api|admin|review)(?:\/|$)/i.test(path)) return;
+  // Query strings may carry access tokens or a reader's search. Allow only
+  // the deployment marker on Next's versioned static assets.
+  const asset = url.pathname.startsWith("/_next/static/");
+  if (url.search && !(asset && /^\?dpl=[\w-]+$/.test(url.search))) return;
 
   // Content-hashed build assets: cache-first.
-  if (url.pathname.startsWith("/_next/static/")) {
+  if (asset) {
     event.respondWith(
-      caches.match(req).then(
-        (hit) =>
-          hit ||
-          fetch(req).then((res) => {
-            if (res.ok) event.waitUntil(cacheWrite(STATIC, req, res.clone(), STATIC_MAX));
-            return res;
-          }),
-      ),
+      caches.match(req, { cacheName: STATIC }).then(async (hit) => {
+        if (hit && canStore(hit)) return hit;
+        const res = await fetch(req);
+        if (canStore(res)) event.waitUntil(cacheWrite(STATIC, req, res.clone(), STATIC_MAX));
+        return res;
+      }),
     );
     return;
   }
@@ -120,22 +147,29 @@ self.addEventListener("fetch", (event) => {
   // Page navigations: network-first with layered offline fallbacks.
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) event.waitUntil(cacheWrite(RUNTIME, req, res.clone(), RUNTIME_MAX));
+      fetch(req).then(
+        (res) => {
+          if (canStore(res)) {
+            event.waitUntil(cacheWrite(RUNTIME, req, res.clone(), RUNTIME_MAX));
+          } else if ([200, 401, 403, 404, 410].includes(res.status)) {
+            // Do not resurrect a withdrawn page offline. A temporary 5xx
+            // leaves the last public copy intact for a later network outage.
+            event.waitUntil(retireRuntime(req));
+          }
           return res;
-        })
-        .catch(async () => {
+        },
+        async () => {
           const runtimeHit = await caches.match(req, { cacheName: RUNTIME });
-          if (runtimeHit) return runtimeHit;
+          if (runtimeHit && canStore(runtimeHit)) return runtimeHit;
           const savedHit = await caches.match(req, { cacheName: SAVED });
           if (savedHit) return savedHit;
-          const offline = await caches.match("/offline");
+          const offline = await caches.match("/offline", { cacheName: PRECACHE });
           return (
             offline ||
             new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain" } })
           );
-        }),
+        },
+      ),
     );
   }
 });

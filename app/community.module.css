@@ -74,19 +74,43 @@
   color: #47dd8b;
 }
 
-.channels a + a i { color: #ff6472 }
+.channels .video i { color: #ff6472 }
+.channels a.company {
+  grid-column: 1 / -1;
+  min-height: 3rem;
+  font-size: .8125rem;
+  font-weight: 600;
+  text-align: center;
+}
+.channels .company i { color: #74baff }
 :global(.light-mode) .channels i { color: #087d41 }
-:global(.light-mode) .channels a + a i { color: #c5162c }
+:global(.light-mode) .channels .video i { color: #c5162c }
+:global(.light-mode) .channels .company i { color: #0a66c2 }
 
 @media (max-width: 46rem) {
   .intro {
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
   }
+  /* Keep the floating chat button in the title area, clear of all three links. */
+  .intro > div:first-child {
+    min-height: 7rem;
+    padding-inline-end: 6rem;
+  }
+  body:has(.intro) :global(.mascot-float) {
+    width: 80px;
+    height: 140px;
+    right: 14px;
+  }
   .podcast {
     border-inline-start: none;
     padding-inline-start: 0;
   }
+}
+
+@media (width > 46rem) {
+  /* Reserve the 160px launcher only where the page gutter cannot hold it. */
+  .intro { margin-inline-end: clamp(0px, 628px - 50vw, 172px) }
 }
 
 @media (max-width: 21rem) {

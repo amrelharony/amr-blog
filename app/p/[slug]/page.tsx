@@ -24,7 +24,7 @@ import PdfViewer from "@/components/PdfViewer";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import ReadNext from "@/components/ReadNext";
 import ShareActions from "@/components/ShareActions";
-import TrendingStrip from "@/components/TrendingStrip";
+import ArticleTrending from "@/components/ArticleTrending";
 
 // An hour, not 5 min. In the week to 2026-11-08, /p/ pages were 94% of the
 // blog's ISR writes (276k units), much of it crawler bursts: one crawler made 78k
@@ -35,7 +35,7 @@ import TrendingStrip from "@/components/TrendingStrip";
 // /api/articles ingest, lib/ai/tags.ts, scheduled go-lives (/api/db-keepalive
 // step 3b) and bulk publish/unpublish/delete (slugs). What can lag by up to an
 // hour is the live data baked into the render: this article's view and reaction
-// counts, Read next/related, series navigation and the trending strip.
+// counts, Read next/related and series navigation. Weekly rankings load separately.
 export const revalidate = 3600;
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
@@ -261,7 +261,7 @@ export default async function ArticlePage({ params }: Params) {
             </div>
           )}
 
-          <TrendingStrip days={7} count={4} title="POPULAR THIS WEEK" />
+          <ArticleTrending key={a.slug} />
 
           {/* Reactions, comments, bookmark, TTS, copy-link — wired in later tasks */}
           <footer className="lb-article-footer lb-reveal">
@@ -336,7 +336,8 @@ export default async function ArticlePage({ params }: Params) {
               <div className="lb-author-links">
                 <a
                   className="lb-author-link"
-                  href={community.linkedin}
+                  href={community.authorLinkedin}
+                  aria-label="Amr Elharony on LinkedIn"
                   target="_blank"
                   rel="noopener"
                 >

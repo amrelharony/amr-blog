@@ -99,9 +99,13 @@ export default async function FeedPage() {
               <i className="fa-brands fa-spotify" aria-hidden="true" />
               <span>Listen on <strong>Spotify</strong></span>
             </a>
-            <a href={community.streams}>
+            <a className={styles.video} href={community.streams}>
               <i className="fa-brands fa-youtube" aria-hidden="true" />
               <span>Watch on <strong>YouTube</strong></span>
+            </a>
+            <a className={styles.company} href={community.companyLinkedin}>
+              <i className="fa-brands fa-linkedin" aria-hidden="true" />
+              <span>Follow Fintech Bilinguals on LinkedIn</span>
             </a>
           </div>
         </section>
@@ -165,7 +169,7 @@ export default async function FeedPage() {
         </div>
       )}
 
-      <TrendingStrip days={7} count={5} title="TRENDING THIS WEEK" />
+      <div id="trending"><TrendingStrip days={7} count={5} title="TRENDING THIS WEEK" /></div>
 
       <ReaderStats />
       <ContinueReading />
