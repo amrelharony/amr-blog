@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { SITE, author, blog, community, podcast, publisher, website } from "./community";
 import { episodesFromFeed } from "./podcast";
-import sitemap from "@/app/sitemap";
+import { GET as sitemap, revalidate } from "@/app/sitemap.xml/route";
 import robots from "@/app/robots";
-import { reviewLanguages } from "./review-capacity";
+import { reviewDate, reviewLanguages } from "./review-capacity";
 
 vi.mock("@/lib/queries/articles", () => ({
   getAllPublishedForSitemap: async () => [
     { slug: "open-banking", created_at: "2026-01-01", series_name: "Payments & API" },
     { slug: "legacy-systems", created_at: "2025-01-01", series_name: "Payments & API" },
+    { slug: "writer's-guide", created_at: "2025-01-02", series_name: "The AI Architect's Playbook" },
   ],
 }));
 
@@ -27,17 +28,38 @@ describe("Community search identity", () => {
   });
 
   it("lists canonical content once and excludes search", async () => {
-    const rows = await sitemap();
-    const urls = rows.map(row => row.url);
-    for (const url of [reviewLanguages.en, reviewLanguages.ar]) {
-      expect(rows.find(entry => entry.url === url)?.alternates?.languages).toEqual(reviewLanguages);
-    }
+    const response = await sitemap();
+    expect(response.headers.get("content-type")).toBe("application/xml");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+    expect(revalidate).toBe(3600);
+    const body = await response.text();
+    const urls = Array.from(body.matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]);
     expect(robots().sitemap).toBe(SITE + "/sitemap.xml");
     for (const path of ["/podcast", "/archive/2025", "/p/open-banking", "/series/Payments%20%26%20API"]) {
       expect(urls).toContain(SITE + path);
     }
     expect(urls).not.toContain(SITE + "/search");
     expect(new Set(urls).size).toBe(urls.length);
+  });
+
+  it("renders escaped XML URLs and places translated links after verified dates", async () => {
+    const body = await (await sitemap()).text();
+    expect(body.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n')).toBe(true);
+    expect(body).toMatch(/<\/urlset>$/);
+    expect(body).not.toMatch(/<priority>|<changefreq>/);
+    expect(body).toContain(`<url><loc>${SITE}/series/The%20AI%20Architect&apos;s%20Playbook</loc></url>`);
+    expect(body).toContain(`<url><loc>${SITE}/p/writer&apos;s-guide</loc></url>`);
+    expect(body.match(/<lastmod>/g)).toHaveLength(2);
+    expect(body.match(/<xhtml:link /g)).toHaveLength(6);
+    for (const url of [reviewLanguages.en, reviewLanguages.ar]) {
+      expect(body).toContain(
+        `<url><loc>${url}</loc><lastmod>${reviewDate}</lastmod>` +
+        `<xhtml:link rel="alternate" hreflang="en" href="${reviewLanguages.en}" />` +
+        `<xhtml:link rel="alternate" hreflang="ar" href="${reviewLanguages.ar}" />` +
+        `<xhtml:link rel="alternate" hreflang="x-default" href="${reviewLanguages["x-default"]}" /></url>`,
+      );
+    }
   });
 
   it("accepts only dated episodes from the show's Spotify feed", () => {

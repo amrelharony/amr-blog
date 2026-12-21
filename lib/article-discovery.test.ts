@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import ArticlePage, { generateMetadata } from "@/app/p/[slug]/page";
 import { GET as jsonFeed } from "@/app/feed.json/route";
 import { GET as rssFeed } from "@/app/feed.xml/route";
-import sitemap from "@/app/sitemap";
+import { GET as sitemap } from "@/app/sitemap.xml/route";
 import { author, SITE } from "./community";
 import { reviewDate, reviewLanguages } from "./review-capacity";
 
@@ -56,12 +56,11 @@ describe("Public article dates", () => {
   });
 
   it("keeps published articles discoverable and retains verified exercise dates", async () => {
-    const rows = await sitemap();
-    const entry = rows.find(row => row.url === url);
-    expect(entry).toBeDefined();
-    expect(entry).not.toHaveProperty("lastModified");
+    const body = await (await sitemap()).text();
+    expect(body).toContain(`<url><loc>${url}</loc></url>`);
+    expect(body).not.toContain("/series");
     for (const language of ["en", "ar"] as const) {
-      expect(rows.find(row => row.url === reviewLanguages[language])?.lastModified).toBe(reviewDate);
+      expect(body).toContain(`<loc>${reviewLanguages[language]}</loc><lastmod>${reviewDate}</lastmod>`);
     }
   });
 
