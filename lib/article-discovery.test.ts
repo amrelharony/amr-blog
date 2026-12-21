@@ -1,6 +1,8 @@
 import { Children, isValidElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import ArticlePage, { generateMetadata } from "@/app/p/[slug]/page";
+import { generateMetadata as tagMetadata } from "@/app/tag/[tag]/page";
 import { GET as jsonFeed } from "@/app/feed.json/route";
 import { GET as rssFeed } from "@/app/feed.xml/route";
 import { GET as sitemap } from "@/app/sitemap.xml/route";
@@ -16,7 +18,8 @@ const article = {
   updated_at: "2026-12-15T14:44:33.430068+00:00",
   content: "Article text",
   excerpt: "An introduction",
-  tags: [],
+  tags: ["housing paradox"],
+  category: "Business",
   views: 3,
 };
 const path = "/p/" + article.slug;
@@ -24,9 +27,11 @@ const url = SITE + path;
 
 vi.mock("@/lib/queries/articles", () => ({
   getArticleBySlug: async () => article,
+  getArticlesByTag: async () => [article],
   getReadNextAndRelated: async () => ({ readNext: null, related: [] }),
   getAllPublishedForSitemap: async () => [article],
 }));
+vi.mock("@/lib/supabase/browser", () => ({ getBrowserClient: () => ({}) }));
 vi.mock("@/lib/supabase/public", () => ({
   createPublicClient: () => ({
     from: () => ({
@@ -38,7 +43,7 @@ vi.mock("@/lib/supabase/public", () => ({
   }),
 }));
 
-describe("Public article dates", () => {
+describe("Public article discovery", () => {
   it("keeps publication and authorship on the canonical page without implying an edit", async () => {
     const params = Promise.resolve({ slug: article.slug });
     const metadata = await generateMetadata({ params });
@@ -53,6 +58,18 @@ describe("Public article dates", () => {
     const post = scripts.find(item => item["@type"] === "BlogPosting");
     expect(post).toMatchObject({ url, datePublished: article.created_at, author: { "@id": author["@id"] } });
     expect(post).not.toHaveProperty("dateModified");
+  });
+
+  it("uses the category in both trails when the first tag is noindex, keeping topic navigation", async () => {
+    const tag = article.tags[0];
+    const metadata = await tagMetadata({ params: Promise.resolve({ tag }) });
+    expect(metadata.robots).toMatchObject({ index: false, follow: true });
+    const html = renderToStaticMarkup(await ArticlePage({ params: Promise.resolve({ slug: article.slug }) }));
+    expect(html).toContain('href="/category/business">Business</a>');
+    expect(html).toContain(`"name":"Business","item":"${SITE}/category/business"`);
+    expect(html).not.toContain("/tag/" + encodeURIComponent(tag));
+    expect(html).toContain(tag);
+    expect(html).toContain('href="/tags">Browse topics');
   });
 
   it("keeps published articles discoverable and retains verified exercise dates", async () => {

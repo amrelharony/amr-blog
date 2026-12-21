@@ -1,33 +1,34 @@
 import { describe, it, expect } from "vitest";
 import { articleCrumbs, categoryCrumbs, breadcrumbJsonLd } from "./breadcrumbs";
+import { CATEGORIES } from "./categories";
 
 const site = "https://blog.example.com";
 
 describe("articleCrumbs", () => {
-  it("builds Home → tag → article when the article has tags", () => {
-    const crumbs = articleCrumbs(
-      { title: "My Post", slug: "my-post", tags: ["Fintech", "Other"] },
-      site,
-    );
+  const article = { title: "My Post", slug: "my-post", tags: ["national semiconductor"] };
+
+  it.each(CATEGORIES)("uses the canonical $label trail before the year or first tag", category => {
+    const crumbs = articleCrumbs({
+      ...article, category: ` ${category.label.toUpperCase()} `, created_at: "2026-06-14",
+    }, site);
     expect(crumbs).toEqual([
-      { name: "Home", item: site },
-      { name: "Fintech", item: `${site}/tag/Fintech` },
+      ...categoryCrumbs(category, site),
       { name: "My Post", item: `${site}/p/my-post` },
     ]);
+    expect(crumbs[1]).toEqual({ name: category.label, item: `${site}/category/${category.slug}` });
   });
 
-  it("skips the tag level when there are no tags", () => {
-    expect(articleCrumbs({ title: "T", slug: "t", tags: [] }, site)).toHaveLength(2);
-    expect(articleCrumbs({ title: "T", slug: "t", tags: null }, site)).toHaveLength(2);
+  it.each([null, "", "Unknown"])("falls back to the UTC archive for category %s", category => {
+    const crumbs = articleCrumbs({ ...article, category, created_at: "2026-01-01T00:15:00+02:00" }, site);
+    expect(crumbs[1]).toEqual({ name: "2025 Archive", item: `${site}/archive/2025` });
+    expect(breadcrumbJsonLd(crumbs).itemListElement[1]).toMatchObject({ ...crumbs[1], position: 2 });
   });
 
-  it("URL-encodes the tag segment", () => {
-    const crumbs = articleCrumbs(
-      { title: "T", slug: "t", tags: ["AI & Fintech"] },
-      site,
-    );
-    expect(crumbs[1].item).toBe(`${site}/tag/${encodeURIComponent("AI & Fintech")}`);
-    expect(crumbs[1].name).toBe("AI & Fintech"); // display name stays readable
+  it.each([null, "", "invalid"])("omits the parent if the date is unusable (%s)", date => {
+    expect(articleCrumbs({ ...article, created_at: date }, site)).toEqual([
+      { name: "Home", item: site },
+      { name: "My Post", item: `${site}/p/my-post` },
+    ]);
   });
 });
 

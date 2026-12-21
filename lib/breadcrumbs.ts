@@ -1,27 +1,27 @@
 // Breadcrumb builders shared by the visible <Breadcrumbs> nav and the
 // BreadcrumbList JSON-LD, so the two can never diverge.
+import { categoryByLabel } from "./categories";
 
 export interface Crumb {
   name: string;
   item: string;
 }
 
-/**
- * Article trail: Home → [first tag] → article. The feed is the home page, and
- * /tag/[tag] routes exist, so a tag level avoids a duplicate-URL "Home → Home".
- */
+// A tag can lead to a noindex collection containing only this article. Use the
+// published category or the same UTC year as the archive and sitemap instead.
 export function articleCrumbs(
-  a: { title: string; slug: string; tags?: string[] | null },
+  a: { title: string; slug: string; category?: string | null; created_at?: string | null },
   siteUrl: string,
 ): Crumb[] {
-  const firstTag = a.tags?.[0];
-  return [
-    { name: "Home", item: siteUrl },
-    ...(firstTag
-      ? [{ name: firstTag, item: `${siteUrl}/tag/${encodeURIComponent(firstTag)}` }]
-      : []),
-    { name: a.title, item: `${siteUrl}/p/${a.slug}` },
-  ];
+  const category = categoryByLabel(a.category?.trim() ?? "");
+  const trail = category ? categoryCrumbs(category, siteUrl) : [{ name: "Home", item: siteUrl }];
+  if (!category && a.created_at) {
+    const year = new Date(a.created_at).getUTCFullYear();
+    if (year >= 1000 && year <= 9999) {
+      trail.push({ name: `${year} Archive`, item: `${siteUrl}/archive/${year}` });
+    }
+  }
+  return [...trail, { name: a.title, item: `${siteUrl}/p/${a.slug}` }];
 }
 
 /** Category trail: Home → category hub. */

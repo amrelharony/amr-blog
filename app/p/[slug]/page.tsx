@@ -240,6 +240,7 @@ export default async function ArticlePage({ params }: Params) {
                   {t}
                 </span>
               ))}
+              <Link href="/tags" prefetch={false}>Browse topics →</Link>
             </div>
           )}
 
