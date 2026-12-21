@@ -1,7 +1,8 @@
 import { SITE } from "@/lib/community";
 import type { MetadataRoute } from "next";
 
-const PRIVATE = ["/admin", "/review"];
+// A bare /review prefix would also hide the public /review-capacity article.
+const PRIVATE = ["/admin", "/review$", "/review?", "/review/"];
 
 export default function robots(): MetadataRoute.Robots {
   return {

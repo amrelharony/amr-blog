@@ -43,7 +43,7 @@ export default async function PodcastPage() {
           <a href={community.podcastFeed}>Podcast RSS</a>
         </nav>
       </header>
-      <section>
+      <section id="conversations">
         <h2>Two conversations to start with</h2>
         <div className={styles.picks}>
           <article>
@@ -57,6 +57,7 @@ export default async function PodcastPage() {
             <a href="https://www.youtube.com/watch?v=OiFMbtWgm9Q">Watch with Mariam Borai ↗</a>
           </article>
         </div>
+        <p>What happens when more payment records need a second look? Work through a fictional bank’s <Link href="/review-capacity">60-case review exercise</Link> or <Link lang="ar" dir="rtl" hrefLang="ar" href="/ar/review-capacity">اقرأ التمرين بالعربية</Link>.</p>
       </section>
       {episodes.length > 0 && (
         <section id="episodes">

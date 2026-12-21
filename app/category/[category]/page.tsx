@@ -111,6 +111,12 @@ export default async function CategoryPage({ params }: Params) {
           {total.toLocaleString()} {total === 1 ? "ARTICLE" : "ARTICLES"}
         </p>
         <p className="lb-cat-blurb">{cat.blurb}</p>
+        {cat.slug === "fintech" && (
+          <p className="lb-cat-blurb">
+            <Link href="/review-capacity">Banking AI exercise · 60 cases and four hours to review them</Link>
+            {" · "}<Link lang="ar" dir="rtl" hrefLang="ar" href="/ar/review-capacity">اقرأ التمرين بالعربية</Link>
+          </p>
+        )}
         <div className="lb-feed-line" aria-hidden="true" />
       </header>
 

@@ -167,6 +167,8 @@ export default async function FeedPage() {
           )}
           <nav className={styles.explore} aria-label="More from Amr Elharony">
             <h2>More from Amr</h2>
+            <Link href="/review-capacity">How many payment cases can a team review?</Link>
+            <Link href="/ar/review-capacity" lang="ar" dir="rtl" hrefLang="ar">تمرين بالعربية عن مراجعة المدفوعات</Link>
             <Link href="/archive">Browse the article archive</Link>
             <Link href="/podcast">Fintech Bilinguals podcast</Link>
             <a href="https://amrelharony.com/speaking#sessions">Panels and talks</a>

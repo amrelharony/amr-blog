@@ -3,6 +3,7 @@ import { SITE } from "@/lib/community";
 import type { MetadataRoute } from "next";
 import { getAllPublishedForSitemap } from "@/lib/queries/articles";
 import { CATEGORIES } from "@/lib/categories";
+import { reviewDate, reviewLanguages } from "@/lib/review-capacity";
 
 export const revalidate = 3600;
 
@@ -47,6 +48,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(series.length ? [{ url: SITE + "/series" }] : []),
     ...series.map(name => ({ url: SITE + "/series/" + encodeURIComponent(name) })),
     { url: SITE + "/podcast", changeFrequency: "weekly", priority: 0.9 },
+    ...[reviewLanguages.en, reviewLanguages.ar].map(url => ({
+      url, lastModified: reviewDate, alternates: { languages: reviewLanguages },
+    })),
     ...archiveEntries,
     ...articleEntries,
   ];

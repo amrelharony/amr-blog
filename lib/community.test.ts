@@ -3,6 +3,7 @@ import { SITE, author, blog, community, podcast, publisher, website } from "./co
 import { episodesFromFeed } from "./podcast";
 import sitemap from "@/app/sitemap";
 import robots from "@/app/robots";
+import { reviewLanguages } from "./review-capacity";
 
 vi.mock("@/lib/queries/articles", () => ({
   getAllPublishedForSitemap: async () => [
@@ -26,7 +27,11 @@ describe("Community search identity", () => {
   });
 
   it("lists canonical content once and excludes search", async () => {
-    const urls = (await sitemap()).map(row => row.url);
+    const rows = await sitemap();
+    const urls = rows.map(row => row.url);
+    for (const url of [reviewLanguages.en, reviewLanguages.ar]) {
+      expect(rows.find(entry => entry.url === url)?.alternates?.languages).toEqual(reviewLanguages);
+    }
     expect(robots().sitemap).toBe(SITE + "/sitemap.xml");
     for (const path of ["/podcast", "/archive/2025", "/p/open-banking", "/series/Payments%20%26%20API"]) {
       expect(urls).toContain(SITE + path);
