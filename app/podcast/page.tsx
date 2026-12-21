@@ -58,6 +58,12 @@ export default async function PodcastPage() {
           </article>
         </div>
         <p>What happens when more payment records need a second look? Work through a fictional bank’s <Link href="/review-capacity">60-case review exercise</Link> or <Link lang="ar" dir="rtl" hrefLang="ar" href="/ar/review-capacity">اقرأ التمرين بالعربية</Link>.</p>
+        <details className={styles.discussion}>
+          <summary>Try a data quality exercise after listening</summary>
+          <p>Imagine a bank has two records for the same customer. One lists Cairo as their home city and the other lists Alexandria. A card payment arrives from Alexandria.</p>
+          <p>Read about <Link prefetch={false} href="/p/how-credit-card-companies-use-big-data-to-detect-fraud">how card issuers spot unusual activity</Link>. Which detail would you verify before treating the location as unusual?</p>
+          <p>Now look at <Link prefetch={false} href="/p/customer-segmentation-in-the-banking-industry">how banks group customers</Link>. If the two records fall into different groups, how would you keep one person from being counted twice?</p>
+        </details>
       </section>
       {episodes.length > 0 && (
         <section id="episodes">
