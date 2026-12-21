@@ -16,7 +16,7 @@ export default function TrendingList({
       <ol className="lb-trending-list">
         {items.map((a, i) => (
           <li key={a.id}>
-            <Link href={`/p/${a.slug}`} className="lb-trending-item">
+            <Link href={`/p/${a.slug}`} prefetch={false} className="lb-trending-item">
               <span className="lb-trending-rank" aria-hidden="true">
                 {i + 1}
               </span>

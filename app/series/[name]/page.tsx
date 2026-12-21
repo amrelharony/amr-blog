@@ -61,7 +61,7 @@ export default async function SeriesPage({ params }: Params) {
         <ol>
           {parts.map((p, i) => (
             <li key={p.id}>
-              <Link href={`/p/${p.slug}`} className="lb-series-part">
+              <Link href={`/p/${p.slug}`} prefetch={false} className="lb-series-part">
                 <span className="lb-series-part-num">{i + 1}</span>
                 <span className="lb-series-part-title">{p.title}</span>
                 <i className="fa-solid fa-arrow-right" aria-hidden="true" />

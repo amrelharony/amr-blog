@@ -21,7 +21,7 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 // so a body that stalls mid-stream isn't covered. postgrest still retries 503/520
 // responses and fast network errors, each try getting its own 8 s.
 //
-// `next build` prerenders every article in parallel, and a slow read there used
+// `next build` prerenders the selected articles in parallel, and slow reads used
 // to finish late rather than fail the deploy, so the build gets a longer bound.
 export const PUBLIC_READ_TIMEOUT_MS =
   process.env.NEXT_PHASE === "phase-production-build" ? 30_000 : 8_000;

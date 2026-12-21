@@ -63,28 +63,32 @@ export const getArticleBySlug = cache(async (slug: string): Promise<Article | nu
   return (data as unknown as Article) ?? null;
 });
 
-// PostgREST caps a single response at ~1000 rows, so anything that must cover the
-// whole table (generateStaticParams, the sitemap) has to page explicitly.
-const PG_PAGE = 1000;
-
-/** All published slugs — for generateStaticParams. Paged past the 1000-row cap. */
-export async function getAllPublishedSlugs(): Promise<string[]> {
+/**
+ * Prebuild the recent feed and popular older links, not the entire archive on
+ * every release. Both windows are bounded and have deterministic tiebreakers.
+ * Unlisted posts still render on first request. Discovery and the sitemap use
+ * the separate, exhaustive queries below.
+ */
+export async function getPrebuiltArticleSlugs(): Promise<string[]> {
   const sb = createPublicClient();
-  const out: string[] = [];
-  for (let from = 0; from < 200000; from += PG_PAGE) {
+  async function windowBy(field: "created_at" | "views", count: number) {
     const { data, error } = await sb
       .from("longform_articles")
       .select("slug")
       .eq("published", true)
-      .order("id", { ascending: true })
-      .range(from, from + PG_PAGE - 1);
+      .order(field, { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false })
+      .limit(count);
     if (error) throw error;
-    const rows = (data ?? []) as { slug: string }[];
-    out.push(...rows.map((r) => r.slug));
-    if (rows.length < PG_PAGE) break;
+    return (data ?? []).map(row => row.slug as string);
   }
-  return out;
+  const [newest, popular] = await Promise.all([windowBy("created_at", 192), windowBy("views", 128)]);
+  return [...new Set([...newest, ...popular])];
 }
+
+// PostgREST caps a single response at ~1000 rows, so anything that must cover
+// the whole table (the sitemap, archives and indexes) must page explicitly.
+const PG_PAGE = 1000;
 
 /** Every published article's sitemap fields (slug/date), paged past the cap. */
 export async function getAllPublishedForSitemap(): Promise<

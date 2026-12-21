@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { weeklyReader, type WeeklyItem } from "@/lib/weekly-articles";
 import TrendingList from "./TrendingList";
+import { useNearSection } from "./useNearSection";
 
 // Keep site-wide view changes out of every article's HTML and RSC cache.
 // The same public, published-only ranking remains server rendered on the feed.
@@ -17,32 +17,7 @@ const readWeekly = weeklyReader(async () => {
 });
 
 export default function ArticleTrending() {
-  const target = useRef<HTMLDivElement>(null);
-  const [items, setItems] = useState<WeeklyItem[]>([]);
-
-  useEffect(() => {
-    let mounted = true;
-    const load = () => {
-      readWeekly().then(rows => {
-        if (mounted) setItems(rows);
-      }).catch(() => { /* The regular feed link remains available. */ });
-    };
-    if (!target.current || !("IntersectionObserver" in window)) {
-      load();
-      return () => { mounted = false; };
-    }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        observer.disconnect();
-        load();
-      }
-    }, { rootMargin: "1200px 0px" });
-    observer.observe(target.current);
-    return () => {
-      mounted = false;
-      observer.disconnect();
-    };
-  }, []);
+  const [target, items = []] = useNearSection(readWeekly);
 
   return (
     <div ref={target}>

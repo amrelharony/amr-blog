@@ -11,6 +11,7 @@ export default function ArticleCardV2({ a, idx }: { a: ArticleCard; idx: number 
   return (
     <Link
       className="lb-card-v2 lb-reveal"
+      prefetch={false}
       style={{ transitionDelay: `${((idx % 2) * 0.07).toFixed(2)}s` }}
       href={`/p/${a.slug}`}
       aria-label={a.title}

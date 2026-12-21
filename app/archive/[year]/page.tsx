@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getAllPublishedForArchive } from "@/lib/queries/articles";
 import { articlesInYear, groupByYear } from "@/lib/archive";
 import { fmtDate } from "@/lib/format";
+import { ArchiveLinks } from "@/components/DiscoveryLinks";
 
 export const revalidate = 3600;
 
@@ -74,18 +75,7 @@ export default async function ArchiveYearPage({ params }: Params) {
         {[...months.entries()].map(([month, list]) => (
           <section key={month} className="lb-archive-month">
             <h2 className="lb-archive-month-title">{month}</h2>
-            <ul>
-              {list.map((a) => (
-                <li key={a.slug}>
-                  <Link href={`/p/${a.slug}`} className="lb-archive-item">
-                    <time className="lb-archive-date" dateTime={a.created_at}>
-                      {fmtDate(a.created_at)}
-                    </time>
-                    <span className="lb-archive-title">{a.title}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <ArchiveLinks rows={list.map(a => ({ ...a, date: fmtDate(a.created_at) }))} />
           </section>
         ))}
       </main>

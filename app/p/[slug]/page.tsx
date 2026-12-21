@@ -4,7 +4,7 @@ import Link from "next/link";
 import { author, blog, community, publisher } from "@/lib/community";
 import {
   getArticleBySlug,
-  getAllPublishedSlugs,
+  getPrebuiltArticleSlugs,
   getReadNextAndRelated,
   getSeriesSiblings,
 } from "@/lib/queries/articles";
@@ -23,6 +23,7 @@ import Annotations from "@/components/Annotations";
 import PdfViewer from "@/components/PdfViewer";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import ReadNext from "@/components/ReadNext";
+import { recommendation } from "@/lib/recommendations";
 import ShareActions from "@/components/ShareActions";
 import ArticleTrending from "@/components/ArticleTrending";
 
@@ -37,13 +38,16 @@ import ArticleTrending from "@/components/ArticleTrending";
 // hour is the live data baked into the render: this article's view and reaction
 // counts, Read next/related and series navigation. Weekly rankings load separately.
 export const revalidate = 3600;
+// New releases render less-visited and newly published URLs the first time
+// they are requested, with the same metadata and invalidation as warm pages.
+export const dynamicParams = true;
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
 
 type Params = { params: Promise<{ slug: string }> };
 
 export async function generateStaticParams() {
-  const slugs = await getAllPublishedSlugs();
+  const slugs = await getPrebuiltArticleSlugs();
   return slugs.map((slug) => ({ slug }));
 }
 
@@ -242,23 +246,12 @@ export default async function ArticlePage({ params }: Params) {
             </div>
           )}
 
-          {readNext && <ReadNext a={readNext} />}
-
-          {showRelated && (
-            <div className="lb-related">
-              <div className="lb-related-title">RELATED ARTICLES</div>
-              <div className="lb-related-grid">
-                {related.map((r) => (
-                  <Link key={r.id} className="lb-related-card" href={`/p/${r.slug}`}>
-                    <div className="lb-related-card-title">{r.title}</div>
-                    <div className="lb-related-card-meta">
-                      <span>{fmtDate(r.created_at)}</span>
-                      {r.views ? <span>👁 {r.views}</span> : null}
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
+          {readNext && (
+            <ReadNext
+              key={a.slug}
+              first={recommendation(readNext, true)}
+              related={showRelated ? related.map(r => recommendation(r)) : []}
+            />
           )}
 
           <ArticleTrending key={a.slug} />

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAllPublishedTagRows } from "@/lib/queries/articles";
-import { tagCounts, tagWeight } from "@/lib/archive";
+import { tagCounts } from "@/lib/archive";
+import { TagCloud } from "@/components/DiscoveryLinks";
 
 export const revalidate = 3600;
 
@@ -14,7 +15,6 @@ export const metadata: Metadata = {
 export default async function TagsPage() {
   const rows = await getAllPublishedTagRows();
   const counts = tagCounts(rows);
-  const max = counts[0]?.count ?? 1;
 
   return (
     <div className="lb-wrap" style={{ maxWidth: 900 }}>
@@ -45,16 +45,7 @@ export default async function TagsPage() {
       </header>
 
       <main className="lb-tag-cloud" aria-label="All topics">
-        {counts.map(({ tag, count }) => (
-          <Link
-            key={tag}
-            className="lb-tag-cloud-chip"
-            href={`/tag/${encodeURIComponent(tag)}`}
-            style={{ fontSize: tagWeight(count, max) }}
-          >
-            {tag} <span className="lb-tag-cloud-count">{count}</span>
-          </Link>
-        ))}
+        <TagCloud counts={counts} />
         {counts.length === 0 && (
           <div className="lb-empty" role="status">
             <div className="lb-empty-icon">🏷️</div>
