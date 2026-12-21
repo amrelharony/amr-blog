@@ -27,7 +27,7 @@ export default function ArticleCardV2({ a, idx }: { a: ArticleCard; idx: number 
           )}
         </div>
         <div className="lb-card-v2-title">{a.title}</div>
-        <div className="lb-card-v2-excerpt">{(a.excerpt || "").slice(0, 120)}</div>
+        <div className="lb-card-v2-excerpt">{a.excerpt}</div>
         <div className="lb-card-v2-footer">
           <div className="lb-card-v2-tags">
             {(a.tags || []).slice(0, 2).map((t) => (
@@ -38,7 +38,7 @@ export default function ArticleCardV2({ a, idx }: { a: ArticleCard; idx: number 
             {a.series_name && <span className="lb-series-badge">{a.series_name}</span>}
           </div>
           <div className="lb-card-v2-stats lb-social-proof">
-            <span>👁 {a.views || 0}</span>
+            <span>{a.views || 0} {a.views === 1 ? "view" : "views"}</span>
             {rc > 0 && <span>❤ {rc}</span>}
           </div>
         </div>

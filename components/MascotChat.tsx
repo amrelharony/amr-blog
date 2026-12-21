@@ -508,7 +508,7 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
                 <button onClick={toggleHidden} aria-pressed={!hidden}>
                   <Icon name="user" />Show Amr on page<span>{hidden ? "Off" : "On"}</span>
                 </button>
-                <p>Open Ask Amr again from the site’s search menu.</p>
+                <p>Open Ask Amr again from Quick actions in the top menu.</p>
               </section>
             )}
           </div>

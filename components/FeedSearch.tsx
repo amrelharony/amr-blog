@@ -52,23 +52,20 @@ export default function FeedSearch() {
       composing.current = false;
       setQ(input.value);
     };
-    const allChip = document.querySelector<HTMLButtonElement>('.lb-tag-chip[data-filter="all"]');
-    const onAll = (e: Event) => {
-      e.preventDefault();
+    const latest = document.querySelector<HTMLAnchorElement>('#articles a[href="#lbGrid"]');
+    const reset = () => {
       input.value = "";
       setQ("");
-      input.focus();
     };
-
+    latest?.addEventListener("click", reset);
     input.addEventListener("input", onInput);
     input.addEventListener("compositionstart", onCompStart);
     input.addEventListener("compositionend", onCompEnd);
-    allChip?.addEventListener("click", onAll);
     return () => {
+      latest?.removeEventListener("click", reset);
       input.removeEventListener("input", onInput);
       input.removeEventListener("compositionstart", onCompStart);
       input.removeEventListener("compositionend", onCompEnd);
-      allChip?.removeEventListener("click", onAll);
       hostEl.remove();
     };
   }, []);

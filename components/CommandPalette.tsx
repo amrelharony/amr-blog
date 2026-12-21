@@ -258,11 +258,17 @@ export default function CommandPalette() {
       <button
         className="sc-btn"
         onClick={toggle}
-        title="Search & commands (Ctrl K)"
+        title="Quick actions and search (Ctrl K)"
         aria-label="Open command palette"
         aria-haspopup="dialog"
       >
-        <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.6" />
+          <rect x="14" y="3" width="7" height="7" rx="1.6" />
+          <rect x="3" y="14" width="7" height="7" rx="1.6" />
+          <rect x="14" y="14" width="7" height="7" rx="1.6" />
+        </svg>
+        <span className="fb-search-label">Quick actions</span>
       </button>
       {open &&
         createPortal(

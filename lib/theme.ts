@@ -1,11 +1,19 @@
 "use client";
-// Tri-state theme: "auto" (follows time of day, live), "light", "dark".
+// Tri-state theme: "auto" (follows the operating system), "light", "dark".
 // The pre-paint inline script in app/layout.tsx sets the initial .light-mode class;
 // ThemeManager applies live changes in "auto" mode; ThemeToggle cycles the mode.
 export type ThemeMode = "auto" | "light" | "dark";
 
+declare global {
+  interface Window {
+    AmrNetwork?: { remember(mode: ThemeMode): void; refresh(): void };
+  }
+}
+
 export function getMode(): ThemeMode {
   try {
+    const shared = document.cookie.match(/(?:^|;\s*)amr_theme=(dark|light)(?:;|$)/)?.[1];
+    if (shared === "light" || shared === "dark") return shared;
     const t = localStorage.getItem("theme");
     if (t === "light" || t === "dark" || t === "auto") return t;
   } catch {}
@@ -25,7 +33,7 @@ export const THEME_ICONS: Record<ThemeMode, string> = {
   dark: "fa-moon",
 };
 export const THEME_LABELS: Record<ThemeMode, string> = {
-  auto: "Theme: Auto (by time of day)",
+  auto: "Theme: Follow device",
   light: "Theme: Light",
   dark: "Theme: Dark",
 };
@@ -38,26 +46,22 @@ export const THEME_LABELS: Record<ThemeMode, string> = {
  */
 export function applyMode(mode: ThemeMode) {
   setMode(mode);
+  window.AmrNetwork?.remember(mode);
   document.documentElement.classList.remove("lb-sepia");
   window.dispatchEvent(new Event("thememodechange"));
 }
 
-// Local time-of-day: light 06:00–17:59, dark otherwise (mirrors Js/site.js).
-export function isLightByTime(d = new Date()): boolean {
-  const h = d.getHours();
-  return h >= 6 && h < 18;
-}
-
 export function resolveLight(mode: ThemeMode): boolean {
-  return mode === "light" ? true : mode === "dark" ? false : isLightByTime();
+  return mode === "auto" ? window.matchMedia("(prefers-color-scheme: light)").matches : mode === "light";
 }
 
 // Apply the resolved theme to the document + notify listeners (particles, ambient, cursor).
 export function applyTheme(light: boolean) {
   const html = document.documentElement;
   html.classList.toggle("light-mode", light);
+  html.dataset.amrTheme = light ? "light" : "dark";
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", light ? "#f4f6fb" : "#06080f");
+    ?.setAttribute("content", light ? "#faf9f5" : "#102329");
   window.dispatchEvent(new CustomEvent("themechange", { detail: { light } }));
 }

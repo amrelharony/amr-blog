@@ -1,31 +1,38 @@
 "use client";
 import { useEffect } from "react";
-import { getMode, resolveLight, applyTheme } from "@/lib/theme";
+import { getMode, resolveLight, applyTheme, setMode } from "@/lib/theme";
 
-// Drives live theme changes. In "auto" mode it re-evaluates time-of-day on an interval
-// and flips the theme when the day phase crosses 06:00 / 18:00. Manual light/dark modes
-// are applied once and left alone. Single source of truth for applying the theme.
 export default function ThemeManager() {
   useEffect(() => {
-    let last: boolean | null = null;
+    const system = window.matchMedia("(prefers-color-scheme: light)");
     const sync = () => {
-      const light = resolveLight(getMode());
-      if (light !== last) {
-        last = light;
-        applyTheme(light);
-      }
+      // Respect reading preferences until the visitor leaves the article or
+      // deliberately changes the site theme.
+      if (!document.documentElement.dataset.readerTheme) applyTheme(resolveLight(getMode()));
     };
-    sync(); // reconcile meta/event with the pre-paint class
-    const id = window.setInterval(sync, 60000);
-    // ThemeToggle dispatches this after changing the stored mode.
-    const onModeChange = () => {
-      last = resolveLight(getMode());
-      applyTheme(last);
+    const onShared = (event: Event) => {
+      const mode = (event as CustomEvent).detail?.theme;
+      if (mode !== "light" && mode !== "dark") return;
+      setMode(mode);
+      window.dispatchEvent(new Event("thememodechange"));
     };
-    window.addEventListener("thememodechange", onModeChange);
+    const onChange = () => {
+      document.documentElement.classList.remove("lb-sepia");
+      delete document.documentElement.dataset.readerTheme;
+      sync();
+    };
+    sync();
+    system.addEventListener("change", sync);
+    window.addEventListener("amr:theme", onShared);
+    window.addEventListener("thememodechange", onChange);
+    window.addEventListener("pageshow", sync);
+    window.addEventListener("focus", sync);
     return () => {
-      window.clearInterval(id);
-      window.removeEventListener("thememodechange", onModeChange);
+      system.removeEventListener("change", sync);
+      window.removeEventListener("amr:theme", onShared);
+      window.removeEventListener("thememodechange", onChange);
+      window.removeEventListener("pageshow", sync);
+      window.removeEventListener("focus", sync);
     };
   }, []);
   return null;

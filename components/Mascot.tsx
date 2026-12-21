@@ -65,8 +65,7 @@ function Assistant({ pathname }: { pathname: string }) {
     actor.current?.setOpen(open || hidden);
     if (!open && wasOpen.current) {
       const focus = hidden
-        ? document.querySelector<HTMLButtonElement>(matchMedia("(max-width:600px)").matches
-            ? ".sc-toggle" : ".sc-btn[aria-label='Open command palette']")
+        ? document.querySelector<HTMLButtonElement>(".sc-btn[aria-label='Open command palette']")
         : launcher.current;
       focus?.focus({ preventScroll: true });
     }

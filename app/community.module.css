@@ -1,114 +1,198 @@
+.home.home {
+  max-width: 1248px;
+}
 .intro {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(20rem, 1fr);
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1.55fr) minmax(310px, 1fr);
   align-items: center;
+  gap: clamp(24px, 5vw, 76px);
+  padding: clamp(36px, 4vw, 60px) 0;
 }
-
-.podcast {
-  border-inline-start: 1px solid var(--border);
-  padding-inline-start: 1.5rem;
-  min-width: 0;
-}
-
-.podcast h2 {
-  margin: 0 0 .25rem;
-  font: 700 1rem/1.4 Inter, sans-serif;
-  color: var(--text);
-  letter-spacing: -.015em;
-}
-
-.podcast p {
-  margin: 0 0 .8rem;
-  font: 400 .84375rem/1.65 Inter, sans-serif;
-  color: var(--sub);
-}
-
-.podcast p a {
-  display: inline-block;
-  text-decoration: underline;
-  text-underline-offset: .2em;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.podcast a:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-.channels {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .65rem;
-}
-
-.channels a {
+.byline {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: .65rem;
-  border: 1px solid var(--border);
-  border-radius: .875rem;
-  padding: .6rem;
-  background-color: var(--cardH);
+  gap: 0.4em;
+  color: var(--accent);
+  font: 650 12px/1.5 Inter, system-ui, sans-serif;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.byline::before {
+  content: "";
+  width: 28px;
+  height: 2px;
+  background: var(--fb-copper);
+  margin-right: 6px;
+}
+.lead h1 {
+  margin: 10px 0 16px;
   color: var(--text);
-  text-decoration: none;
-  font: 500 .75rem/1.35 Inter, sans-serif;
-  min-height: 3.5rem;
+  font: 400 clamp(46px, 5.45vw, 76px)/1.06 var(--fb-serif);
+  letter-spacing: -.054em;
+}
+.lead em { color: var(--accent) }
+.summary {
+  font-size: clamp(16px, 1.55vw, 19px);
+  max-width: 46ch;
+  line-height: 1.6;
+  color: var(--sub);
+  text-wrap: pretty;
+}
+.links, .channels {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.links { margin-top: 22px }
+.links a, .channels a {
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 17px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  color: var(--accent);
+  background: var(--bg2);
+  transition: background-color .15s, border-color .15s;
+}
+.links a:first-child { background: var(--accent); color: var(--fb-action-ink); border-color: var(--accent) }
+.links a:hover { border-color: var(--accent); background: var(--glow) }
+.links a:first-child:hover { background: var(--text); border-color: var(--text) }
+.links span { font-size: 16px }
+.byline a:hover, .topics > a:hover { text-decoration: underline; text-underline-offset: .24em }
+.podcast {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #faf9f5;
+  padding: 28px 18px 26px;
+  border-radius: 16px;
+  background: linear-gradient(130deg,#113137 6%,#074946 100%);
+  border: 1px solid #356058;
+  isolation: isolate;
+  overflow: hidden;
+}
+.wave { position: absolute; width: 100%; height: 120px; inset: 0 0 auto; z-index: -1 }
+.mic { box-shadow: 0 0 0 6px #113738; border-radius: 50% }
+.podcast h2 {
+  margin: 14px 0 18px;
+  font: 400 34px/1.08 var(--fb-serif);
+  letter-spacing: -.03em;
+}
+.channels { justify-content: center }
+.channels a {
+  min-height: 44px;
+  font-size: 14px;
+  padding: 0 15px;
+  color: #fff;
+  background: #ffffff0f;
+  border-color: #ffffff66;
+}
+.channels i { font-size: 18px }
+.channels a:hover, .channels a:focus-visible { background: #ffffff2b; border-color: #fff; outline-color: #fff }
+.browse {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 32%);
+  gap: 0 3%;
+  align-items: center;
+  border-block: 1px solid var(--border);
+  padding: 12px 0;
+}
+.categories { display: flex; align-items: center; gap: clamp(10px, 2.1vw, 32px) }
+.categories a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--sub);
+}
+.categories a:hover, .categories a[aria-current] { color: var(--accent); }
+.categories a[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -13px;
+  height: 3px;
+  background: currentColor;
+}
+.browse :global(.lb-search-results-host) { grid-column: 1 / -1; min-width: 0 }
+.browse :global(.lb-search-wrap) { margin: 0 }
+.browse input::-webkit-search-cancel-button { display: none }
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px,32%);
+  gap: 32px clamp(28px, 4vw, 64px);
+  margin-top: 30px;
+}
+.columns main { min-width: 0; scroll-margin-top: 24px }
+.columns :global(.lb-card-grid) { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.sidebar { min-width: 0 }
+.columns:has(main[style*="display: none"]) { display: none }
+.topics { margin: 26px 0; padding-top: 24px; border-top: 1px solid var(--border) }
+.topics h2 { font: 400 27px/1.1 var(--fb-serif); letter-spacing: -.025em }
+.topics > div {display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px }
+.topics a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--accent);
   overflow-wrap: anywhere;
 }
-
-.channels strong {
-  display: block;
-  font-size: .95rem;
+.topics > div a { background: var(--bg2); padding: 0 12px; border: 1px solid var(--border); border-radius: 9px }
+.topics > div a:hover { border-color: var(--accent) }
+@media (max-width: 880px) {
+  .intro { grid-template-columns: 1.2fr 1fr; gap: 16px }
+  .links a { font-size: 13px; padding: 0 12px }
+  .channels a { padding-inline: 12px }
+  .categories a { font-size: 14px }
+  .categories { gap: 14px }
+  .columns { grid-template-columns: minmax(0, 1fr) minmax(242px, 32%) }
 }
-
-.channels a:hover, .channels a:focus-visible {
-  background-color: var(--glow);
-  border-color: var(--accent);
-}
-
-.channels i {
-  font-size: 1.5rem;
-  color: #47dd8b;
-}
-
-.channels .video i { color: #ff6472 }
-.channels a.company {
-  grid-column: 1 / -1;
-  min-height: 3rem;
-  font-size: .8125rem;
-  font-weight: 600;
-  text-align: center;
-}
-.channels .company i { color: #74baff }
-:global(.light-mode) .channels i { color: #087d41 }
-:global(.light-mode) .channels .video i { color: #c5162c }
-:global(.light-mode) .channels .company i { color: #0a66c2 }
-
-@media (max-width: 46rem) {
-  .intro {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
-  }
-  /* Keep the floating chat button in the title area, clear of all three links. */
-  .intro > div:first-child {
-    min-height: 7rem;
-    padding-inline-end: 4.5rem;
-  }
+@media (max-width: 740px) {
+  .intro, .browse, .columns { grid-template-columns: minmax(0, 1fr) }
+  .intro { padding-block: 26px; gap: 20px }
+  .lead h1 { margin: 8px 0 10px; font-size: clamp(37px, 10.35vw, 58px) }
+  .links { margin-top: 14px }
+  .links a { min-height: 44px; gap: 4px }
   .podcast {
-    border-inline-start: none;
-    padding-inline-start: 0;
+    display: grid;
+    align-items: center;
+    grid-template-columns: 72px auto;
+    gap: 8px 14px;
+    padding: 16px 18px;
   }
+  .wave { width: 115px; height: 100%; opacity: .85 }
+  .mic { grid-row: span 2; justify-self: center; width: 56px; height: 56px }
+  .podcast h2 { margin: 0; font-size: 24px }
+  .channels { gap: 8px; justify-content: start }
+  .channels a { font-size: 13px; padding: 0 10px; gap: 6px }
+  .categories { justify-content: space-between; gap: 6px }
+  .categories a { font-size: clamp(12px, 3.45vw, 15px) }
+  .categories a[aria-current]::after { bottom: -1px }
+  .browse { padding: 0 0 14px; gap: 12px 0; border: 0 }
+  .categories { border-block: 1px solid var(--border) }
+  .columns { margin-top: 4px }
 }
-
-@media (width > 46rem) {
-  /* Reserve the Ask Amr button only where the page gutter cannot hold it. */
-  .intro { margin-inline-end: clamp(0px, 542px - 50vw, 88px) }
+@media (max-width: 410px) {
+  .links { gap: 8px }
+  .links a { padding-inline: 8px; flex: auto; font-size: clamp(12px,3.2vw,13px) }
+  .podcast { grid-template-columns: 56px auto; padding: 14px; gap: 7px 18px }
+  .wave { width: 85px }
+  .channels a { font-size: 12px; padding: 0 8px }
 }
-
-@media (max-width: 21rem) {
-  .channels a { gap: .45rem; padding-inline: .3rem }
-  .channels i { font-size: 1.25rem }
+@media (max-width: 350px) {
+  .links span { display: none }
+  .links a { padding-inline: 5px }
+  .channels a { padding-inline: 6px }
+  .channels i { font-size: 15px }
+  .podcast { padding-inline: 9px; gap: 6px 10px }
 }

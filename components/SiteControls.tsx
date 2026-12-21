@@ -1,62 +1,98 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import Script from "next/script";
+import { usePathname } from "next/navigation";
 import ThemeToggle from "./ThemeToggle";
 import WeatherWidget from "./WeatherWidget";
 import AudioToggle from "./AudioToggle";
 import CommandPalette from "./CommandPalette";
-import { haptic } from "@/lib/haptics";
 
-// Fixed top-right control bar — mirrors the main site's #topBtns
-// (palette · weather · audio · theme).
-//
-// On phones (≤600px) the group collapses behind a single ⋯ button so it costs one
-// button of screen edge instead of four (the mascot + article nav crowd the same
-// corner). The breakpoint is CSS-only (.sc-toggle is display:none above it), so
-// `open` is inert on wider screens and there's no viewport guess to get wrong
-// during hydration.
-export default function SiteControls() {
+const sections = [
+  ["/", "Articles"],
+  ["/thoughts", "Thoughts"],
+  ["/series", "Series"],
+  ["/library", "Library"],
+] as const;
+
+function CommunityNav({ pathname }: { pathname: string }) {
   const [open, setOpen] = useState(false);
-  const barRef = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
 
-  // Collapse again on outside tap / Escape. `pointerdown` (not click) so it also
-  // closes when the tap lands on something that re-renders itself away.
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!barRef.current?.contains(e.target as Node)) setOpen(false);
+    const outside = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        toggle.current?.focus();
+      }
     };
-    document.addEventListener("pointerdown", onDown);
-    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", outside);
+    window.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", outside);
+      window.removeEventListener("keydown", escape);
     };
   }, [open]);
 
   return (
-    <div className={"site-controls" + (open ? " open" : "")} ref={barRef}>
-      <button
-        className="sc-btn sc-toggle"
-        onClick={() => {
-          setOpen((o) => !o);
-          haptic.toggle();
-        }}
-        aria-expanded={open}
-        aria-controls="site-controls-group"
-        aria-label={open ? "Hide site controls" : "Show site controls"}
-        title={open ? "Hide controls" : "Controls"}
-      >
-        <i className={"fa-solid " + (open ? "fa-xmark" : "fa-ellipsis")} aria-hidden="true" />
-      </button>
-      <div className="sc-group" id="site-controls-group">
+    <nav className="fb-nav" aria-label="Fintech Bilinguals">
+      <div className="fb-links">
+        {sections.map(([href, label]) => (
+          <Link key={href} href={href === "/" && pathname === "/" ? "#articles" : href}
+            aria-current={pathname === href ? "page" : undefined}>{label}</Link>
+        ))}
+      </div>
+      <div className="fb-discover" ref={menu} onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}>
+        <button type="button" className="fb-menu-toggle" ref={toggle} onClick={() => setOpen(!open)}
+          aria-expanded={open} aria-controls="fb-more">
+          More <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.7" /></svg>
+        </button>
+        <div id="fb-more" hidden={!open} onClick={(event) => {
+          if ((event.target as Element).closest("a")) setOpen(false);
+        }}>
+          <Link className="fb-compact" href="/series">Series</Link>
+          <Link className="fb-compact" href="/library">Library</Link>
+          <Link href="/#podcast">Podcast</Link>
+          <Link href="/tags">Topics</Link>
+          <Link href="/#trending">Most read</Link>
+          <Link href="/archive">Archive</Link>
+          <Link href="/search">Full search</Link>
+          <a href="/feed.xml">RSS feed</a>
+          <div className="fb-prefs">
+            <WeatherWidget />
+            <AudioToggle />
+          </div>
+        </div>
+      </div>
+      <CommandPalette />
+    </nav>
+  );
+}
+
+export default function SiteControls() {
+  const pathname = usePathname();
+  if (/^\/(admin|auth|review)(\/|$)/.test(pathname)) {
+    return (
+      <div className="site-controls">
         <CommandPalette />
         <WeatherWidget />
         <AudioToggle />
         <ThemeToggle />
       </div>
-    </div>
+    );
+  }
+  return (
+    <>
+      <div data-amr-network="community" suppressHydrationWarning />
+      <Script src="/amr-network.js" strategy="afterInteractive" />
+      <CommunityNav key={pathname} pathname={pathname} />
+    </>
   );
 }

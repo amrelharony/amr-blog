@@ -14,9 +14,9 @@ const RX = [
 ];
 const FILTERS = [
   { key: "all", label: "All" },
-  { key: "bookmarked", label: "🔖" },
-  { key: "pinned", label: "📌" },
-  { key: "polls", label: "📊" },
+  { key: "bookmarked", label: "Saved" },
+  { key: "pinned", label: "Pinned" },
+  { key: "polls", label: "Polls" },
 ];
 const PAGE_SIZE = 15;
 
@@ -175,7 +175,7 @@ export default function ThoughtsFeed({ initial }: { initial: Thought[] }) {
         <i className="fa-solid fa-magnifying-glass blog-search-icon" aria-hidden="true" />
         <input
           className="blog-search"
-          placeholder="Search posts or #tags..."
+          placeholder="Search thoughts or #tags"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-label="Search posts"
@@ -187,6 +187,7 @@ export default function ThoughtsFeed({ initial }: { initial: Thought[] }) {
           <button
             key={f.key}
             className={"blog-filter-btn" + (filter === f.key ? " active" : "")}
+            aria-pressed={filter === f.key}
             onClick={() => setFilter(f.key)}
           >
             {f.label}

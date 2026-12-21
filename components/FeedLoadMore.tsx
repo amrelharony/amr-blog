@@ -20,11 +20,14 @@ interface FeedPage {
 
 export default function FeedLoadMore({
   initialSlugs,
+  manual = false,
   hasMore: initialHasMore,
   category,
   tag,
 }: {
   initialSlugs: string[];
+  /** On home the sidebar follows the list on phones. Keep it reachable. */
+  manual?: boolean;
   hasMore: boolean;
   /** When set, pages are filtered to this category (e.g. on /category/[slug]). */
   category?: string;
@@ -135,7 +138,7 @@ export default function FeedLoadMore({
   // concurrent or exhausted loads and against the active search state.
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || !hasMore || searching) return;
+    if (!el || !hasMore || searching || manual) return;
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) loadMoreRef.current();
@@ -144,7 +147,7 @@ export default function FeedLoadMore({
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [hasMore, searching, extra.length]);
+  }, [hasMore, searching, manual, extra.length]);
 
   const cards = extra.map((a, i) => <ArticleCardV2 key={a.id} a={a} idx={i} />);
   return (
@@ -158,7 +161,7 @@ export default function FeedLoadMore({
       {hasMore && !searching && (
         <div ref={sentinelRef} className="lb-feed-sentinel">
           <button className="lb-load-more" onClick={loadMore} disabled={loading}>
-            {loading ? "[ LOADING… ]" : "[ LOAD MORE ]"}
+            {loading ? "Loading…" : "Load more articles"}
           </button>
         </div>
       )}

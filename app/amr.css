@@ -1,11 +1,11 @@
 /* Shared 2D figure and Fintech Bilinguals chat */
 .amr-chat, .amr-launcher {
-  --amr-key: #6de5f6;
-  --amr-ink: #052538;
-  --amr-muted: #a8b7ca;
-  --amr-wash: #13232e;
-  --amr-panel: #0f1723;
-  --amr-line: #263443;
+  --amr-key: var(--accent);
+  --amr-ink: var(--fb-action-ink);
+  --amr-muted: var(--sub);
+  --amr-wash: var(--bg);
+  --amr-panel: var(--bg2);
+  --amr-line: var(--border);
   --amr-green: #50dbac;
   --amr-error: #ffac9c;
   color: var(--text);
@@ -13,12 +13,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 .light-mode :is(.amr-chat, .amr-launcher) {
-  --amr-key: #075fc3;
+  --amr-key: var(--accent);
   --amr-ink: #fff;
-  --amr-wash: #eaf3ff;
-  --amr-muted: #51647d;
+  --amr-wash: #eef6f3;
+  --amr-muted: var(--sub);
   --amr-panel: #fff;
-  --amr-line: #dbe4f0;
+  --amr-line: var(--border);
   --amr-green: #098259;
   --amr-error: #af3321;
 }
@@ -32,12 +32,10 @@
   --amr-green: #31714a;
   --amr-error: #af3321;
 }
-/* Do not invite a tap until the intro has released the page. */
-#blog-intro ~ .amr-launcher { display: none }
 .amr-launcher {
   position: fixed;
   z-index: 990;
-  top: max(58px, env(safe-area-inset-top));
+  bottom: calc(48px + env(safe-area-inset-bottom));
   right: max(18px, env(safe-area-inset-right));
   width: 78px;
   height: 132px;
@@ -71,30 +69,12 @@
 }
 @media (max-width: 768px), (max-height: 500px) {
   .amr-launcher {
-    top: max(54px, env(safe-area-inset-top));
-    right: max(13px, env(safe-area-inset-right));
+    bottom: calc(34px + env(safe-area-inset-bottom));
+    right: max(6px, env(safe-area-inset-right));
     width: 62px;
     height: 102px;
   }
   .amr-label { padding: 3px 9px; font-size: 11px }
-}
-@media (max-width: 1020px) {
-  body:has(.amr-launcher) :is(.lb-breadcrumbs, .lb-article-date, .lb-article-h1) {
-    margin-right: clamp(0px, 503px - 50vw, 70px);
-  }
-}
-@media (max-width: 1090px) {
-  body:has(.amr-launcher) .lb-feed-header:has(> .lb-feed-title) {
-    padding-right: 94px;
-    min-height: 148px;
-    overflow-wrap: anywhere;
-  }
-}
-@media (max-width: 768px) {
-  body:has(.amr-launcher) :is(.lb-feed-header:has(> .lb-feed-title), .thoughts-head) {
-    padding-right: 80px;
-    min-height: 140px;
-  }
 }
 @media (max-height: 290px) {
   .amr-launcher { height: 74px }

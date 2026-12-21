@@ -23,11 +23,10 @@ export default function ArticleAnimations({ slug }: { slug: string }) {
         if (cancelled) return;
         anim = A;
         A.addGsapActive();
-        A.articleEntrance(article);
+        // Keep the title readable from first paint.
+        fallbackReveal(article);
         const content = document.querySelector(".lb-content") as HTMLElement | null;
         if (content) A.articleScrollReveals(content);
-        const brand = document.querySelector(".lb-nav-brand") as HTMLElement | null;
-        if (brand) A.scrambleBrand(brand, "AMR ELHARONY");
       })
       .catch(() => {
         if (!cancelled) fallbackReveal();

@@ -6,10 +6,8 @@ import { useRouter } from "next/navigation";
 export default function FeedTitle() {
   const router = useRouter();
   return (
-    <h1 className="lb-feed-title" onDoubleClick={() => router.push("/admin")}>
-      FINTECH
-      <br />
-      BILINGUALS
+    <h1 onDoubleClick={() => router.push("/admin")}>
+      Fintech <em>Bilinguals</em>
     </h1>
   );
 }
