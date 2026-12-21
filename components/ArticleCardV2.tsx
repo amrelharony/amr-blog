@@ -22,7 +22,7 @@ export default function ArticleCardV2({ a, idx }: { a: ArticleCard; idx: number 
           {isTrending(a) && (
             <span className="lb-trending-badge">
               {" "}
-              <i className="fa-solid fa-fire" /> TRENDING
+              Trending
             </span>
           )}
         </div>

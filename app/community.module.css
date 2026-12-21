@@ -94,7 +94,7 @@
   background: #ffffff0f;
   border-color: #ffffff66;
 }
-.channels i { font-size: 18px }
+.channels svg { flex-shrink: 0 }
 .channels a:hover, .channels a:focus-visible { background: #ffffff2b; border-color: #fff; outline-color: #fff }
 .browse {
   display: grid;
@@ -193,6 +193,6 @@
   .links span { display: none }
   .links a { padding-inline: 5px }
   .channels a { padding-inline: 6px }
-  .channels i { font-size: 15px }
+  .channels svg { width: 15px; height: auto }
   .podcast { padding-inline: 9px; gap: 6px 10px }
 }

@@ -13,7 +13,7 @@ export default function CollectionsStrip() {
   return (
     <div className="lb-continue lb-reveal" id="lbCollections" style={{ marginTop: 8 }}>
       <div className="lb-continue-title">
-        <i className="fa-solid fa-layer-group" /> Your Collections
+        Your Collections
       </div>
       {lists.map((l) => (
         <div key={l.id} style={{ marginBottom: 10 }}>

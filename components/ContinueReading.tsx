@@ -106,7 +106,7 @@ export default function ContinueReading() {
   return (
     <div className="lb-continue lb-reveal" id="lbContinue">
       <div className="lb-continue-title">
-        <i className="fa-solid fa-clock-rotate-left" /> Continue Reading
+        Continue Reading
       </div>
       <div className="lb-continue-scroll">
         {items.map((item) => (

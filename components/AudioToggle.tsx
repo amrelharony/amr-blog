@@ -20,8 +20,12 @@ export default function AudioToggle() {
       onClick={toggle}
       title={on ? "Sound on" : "Sound off"}
       aria-label="Toggle sound effects"
+      aria-pressed={on}
     >
-      <i className={"fa-solid " + (on ? "fa-volume-high" : "fa-volume-xmark")} aria-hidden="true" />
+      <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 9h4l5-5v16l-5-5H3Z" />
+        <path d={on ? "M16 8q4 4 0 8m3-11q6 7 0 14" : "m16 9 6 6m0-6-6 6"} />
+      </svg>
     </button>
   );
 }

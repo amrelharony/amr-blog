@@ -11,7 +11,9 @@ export default function TrendingList({
   return (
     <section className={reveal ? "lb-trending lb-reveal" : "lb-trending"} aria-label={title.toLowerCase()}>
       <div className="lb-trending-title">
-        <i className="fa-solid fa-arrow-trend-up" aria-hidden="true" /> {title}
+        <svg width="22" height="20" viewBox="0 0 24 20" fill="none" stroke="var(--fb-copper)" strokeWidth="2" aria-hidden="true">
+          <path d="m2 16 7-7 5 5 8-10m-7 0h7v7" />
+        </svg> {title}
       </div>
       <ol className="lb-trending-list">
         {items.map((a, i) => (

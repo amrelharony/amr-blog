@@ -58,7 +58,7 @@ export default function ForYou() {
   return (
     <section className="lb-foryou lb-reveal" aria-label="Recommended for you">
       <div className="lb-foryou-title">
-        <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" /> For You
+        For You
       </div>
       <div className="lb-card-grid">
         {items.map((a, idx) => (

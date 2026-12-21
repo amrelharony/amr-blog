@@ -90,10 +90,19 @@ export default async function FeedPage() {
           <h2 id="podcast-title">The podcast</h2>
           <div className={styles.channels}>
             <a href={community.spotify} aria-label="Listen on Spotify">
-              <i className="fa-brands fa-spotify" aria-hidden="true" />Spotify
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="11.5" fill="currentColor" />
+                <g fill="none" stroke="#103b3b" strokeLinecap="round">
+                  <path d="M5 8c4.5-1.5 10-1.1 14 1.1" strokeWidth="2.1" />
+                  <path d="M6 12c4.1-1.2 8.2-.8 11.5 1.1" strokeWidth="1.8" />
+                  <path d="M6.6 15.6c3.5-.95 6.8-.6 9.6 1" strokeWidth="1.5" />
+                </g>
+              </svg>Spotify
             </a>
             <a href={community.streams} aria-label="Watch on YouTube">
-              <i className="fa-brands fa-youtube" aria-hidden="true" />YouTube
+              <svg width="20" height="18" viewBox="0 0 24 18" aria-hidden="true">
+                <path fill="currentColor" fillRule="evenodd" d="M12 1C1 1 0 1 0 9s1 8 12 8 12 0 12-8-1-8-12-8ZM9.5 5.4v7.2L16 9Z" />
+              </svg>YouTube
             </a>
           </div>
         </section>

@@ -7,18 +7,13 @@ const API =
 const LS = "cairoWeather";
 const TTL = 3600000;
 
-function iconFor(code: number, isDay: boolean): string {
-  if (code <= 1) return isDay ? "fa-sun" : "fa-moon";
-  if (code === 2) return isDay ? "fa-cloud-sun" : "fa-cloud-moon";
-  if (code === 3) return "fa-cloud";
-  if (code <= 48) return "fa-smog";
-  if (code <= 55) return "fa-cloud-rain";
-  if (code <= 57) return "fa-snowflake";
-  if (code <= 65) return "fa-cloud-showers-heavy";
-  if (code <= 77) return "fa-snowflake";
-  if (code <= 82) return "fa-cloud-showers-heavy";
-  if (code <= 86) return "fa-snowflake";
-  return "fa-cloud-bolt";
+function conditions(code: number, isDay: boolean): string {
+  if (code <= 1) return isDay ? "Sunny" : "Clear";
+  if (code <= 3) return "Cloudy";
+  if (code <= 48) return "Fog";
+  if (code <= 55) return "Drizzle";
+  if (code <= 57 || (code > 65 && code <= 77) || (code > 82 && code <= 86)) return "Snow";
+  return code <= 82 ? "Rain" : "Storm";
 }
 function tempColor(t: number): string {
   if (t < 5) return "#60a5fa";
@@ -77,13 +72,13 @@ export default function WeatherWidget() {
   if (!w) {
     return (
       <span className="sc-btn sc-weather" title="Weather" aria-label="Weather loading">
-        <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" />
+        Cairo · —
       </span>
     );
   }
   return (
-    <span className="sc-btn sc-weather" title="Cairo weather" aria-label={`Cairo ${w.temp} degrees`}>
-      <i className={"fa-solid " + iconFor(w.code, w.isDay)} aria-hidden="true" />
+    <span className="sc-btn sc-weather" title="Cairo weather" aria-label={`Cairo ${conditions(w.code, w.isDay)}, ${w.temp} degrees`}>
+      {conditions(w.code, w.isDay)}
       <span style={{ color: tempColor(w.temp) }}>{w.temp}°</span>
     </span>
   );
