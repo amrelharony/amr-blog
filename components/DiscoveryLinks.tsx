@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useState } from "react";
+import { startTransition, useCallback, useState } from "react";
 import { tagWeight, type ArchiveRow, type TagCount } from "@/lib/archive";
 
 // Keep real anchors in the initial HTML. Grouping the interactive links lets
@@ -28,6 +28,15 @@ export function TopicLinks({ shared, direct }: {
   direct: { slug: string; label: string }[];
 }) {
   const [query, setQuery] = useState("");
+  const filter = useCallback((text: string) => {
+    const value = text.trim().toLowerCase();
+    startTransition(() => setQuery(value));
+  }, []);
+  // The search box can accept typing before React hydrates the long directory.
+  // Read any pending text once as the input attaches, then follow normal edits.
+  const syncInput = useCallback((input: HTMLInputElement | null) => {
+    if (input?.value) filter(input.value);
+  }, [filter]);
   const groups = query ? shared.filter(t => t.tag.toLowerCase().includes(query)) : shared;
   const articles = query ? direct.filter(a => a.label.toLowerCase().includes(query)) : direct;
   const matches = groups.length + articles.length;
@@ -36,10 +45,13 @@ export function TopicLinks({ shared, direct }: {
       <noscript><style>{".lb-topic-filter { display: none }"}</style></noscript>
       <div className="lb-topic-filter">
         <label htmlFor="topic-filter">Find a topic</label>
-        <input id="topic-filter" type="search" placeholder="Try payments or AI" onChange={event => {
-          const value = event.currentTarget.value.trim().toLowerCase();
-          startTransition(() => setQuery(value));
-        }} />
+        <input
+          id="topic-filter"
+          type="search"
+          placeholder="Try payments or AI"
+          ref={syncInput}
+          onChange={event => filter(event.currentTarget.value)}
+        />
         <span role="status">
           {query && (matches ? `${matches} matching ${matches === 1 ? "link" : "links"}` : "No matches. Try a shorter search.")}
         </span>
