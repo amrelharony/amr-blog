@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { author, blog, community, publisher } from "@/lib/community";
 import {
   getArticleBySlug,
   getAllPublishedSlugs,
@@ -56,7 +57,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     // article title isn't pushed past the ~60-char SERP width.
     title: { absolute: a.title },
     description,
-    authors: [{ name: "Amr Elharony", url: "https://amrelharony.com" }],
+    authors: [{ name: author.name, url: author.url }],
     ...(a.tags?.length ? { keywords: a.tags } : {}),
     alternates: { canonical: `/p/${a.slug}` },
     // og:image / twitter:image come from the generated opengraph-image.tsx /
@@ -109,21 +110,9 @@ export default async function ArticlePage({ params }: Params) {
     inLanguage: "en",
     wordCount: words,
     ...(a.tldr ? { abstract: a.tldr } : {}),
-    author: {
-      "@type": "Person",
-      name: "Amr Elharony",
-      url: "https://amrelharony.com",
-      sameAs: [
-        "https://www.linkedin.com/in/amrmelharony",
-        "https://t.me/Amrmelharony",
-        "https://adplist.org/mentors/amr-elharony",
-      ],
-    },
-    publisher: {
-      "@type": "Organization",
-      name: "Fintech Bilinguals",
-      logo: { "@type": "ImageObject", url: `${siteUrl}/icon.png` },
-    },
+    author,
+    publisher,
+    isPartOf: { "@id": blog["@id"], "@type": blog["@type"], name: blog.name, url: blog.url },
     mainEntityOfPage: url,
     ...(a.tags?.length ? { keywords: a.tags.join(", ") } : {}),
   };
@@ -150,7 +139,7 @@ export default async function ArticlePage({ params }: Params) {
             <i className="fa-solid fa-arrow-left" aria-hidden="true" /> <span>Articles</span>
           </Link>
           <span className="lb-nav-sep" aria-hidden="true" />
-          <a className="lb-nav-brand" href="https://amrelharony.com" role="link">
+          <a className="lb-nav-brand" href={author.url} rel="author">
             AMR ELHARONY
           </a>
         </div>
@@ -336,15 +325,18 @@ export default async function ArticlePage({ params }: Params) {
               AE
             </div>
             <div className="lb-author-info">
-              <div className="lb-author-name">Amr Elharony</div>
+              <div className="lb-author-name">
+                <a href={author.url} rel="author">{author.name}</a>
+              </div>
               <div className="lb-author-bio">
-                Delivery Lead, Mentor, FinTech Author &amp; Speaker — bridging banking and technology
-                to deliver measurable digital transformation across MENA.
+                Fintech author, speaker and mentor. Founder and host of{" "}
+                <Link href="/#podcast">Fintech Bilinguals</Link> and author of{" "}
+                <a href={community.books}>The Bilingual Executive series</a>.
               </div>
               <div className="lb-author-links">
                 <a
                   className="lb-author-link"
-                  href="https://www.linkedin.com/in/amrmelharony"
+                  href={community.linkedin}
                   target="_blank"
                   rel="noopener"
                 >

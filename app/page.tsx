@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { author, blog, community, podcast, publisher } from "@/lib/community";
+import styles from "./community.module.css";
 import { getFeedArticles, getArticlesByCategory } from "@/lib/queries/articles";
 import { FEED_PAGE_SIZE } from "@/lib/constants";
 import { CATEGORIES } from "@/lib/categories";
@@ -20,6 +23,22 @@ import TrendingStrip from "@/components/TrendingStrip";
 // (/api/db-keepalive, which the LinkedIn action calls hourly). The timer only
 // refreshes counts and the trending strip, which an hour's lag doesn't hurt.
 export const revalidate = 3600;
+
+const title = "Fintech Bilinguals | Articles and podcast by Amr Elharony";
+const description =
+  "Read about banking and technology, listen to the Fintech Bilinguals podcast on Spotify and watch Amr Elharony’s conversations on YouTube.";
+export const metadata: Metadata = {
+  title: { absolute: title },
+  description,
+  authors: [{ name: author.name, url: author.url }],
+  openGraph: { title, description, type: "website", url: community.url, siteName: community.name },
+  twitter: { title, description, card: "summary" },
+};
+
+const communitySchema = {
+  "@context": "https://schema.org",
+  "@graph": [author, publisher, blog, podcast],
+};
 
 function topTags(list: ArticleCard[], n = 10): string[] {
   const counts: Record<string, number> = {};
@@ -48,9 +67,13 @@ export default async function FeedPage() {
 
   return (
     <div className="lb-wrap" style={{ maxWidth: 900 }}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(communitySchema).replace(/</g, "\\u003c") }}
+      />
       <nav className="lb-nav" role="navigation" aria-label="Blog navigation">
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <a className="lb-nav-brand" href="https://amrelharony.com" role="link">
+          <a className="lb-nav-brand" href={author.url} rel="author">
             AMR ELHARONY
           </a>
         </div>
@@ -59,10 +82,29 @@ export default async function FeedPage() {
         </a>
       </nav>
 
-      <header className="lb-feed-header lb-reveal">
-        <FeedTitle />
-        <p className="lb-feed-sub">SPEAKING BOTH BUSINESS AND TECH IN FINTECH</p>
-        <div className="lb-feed-line" aria-hidden="true" />
+      <header className={"lb-feed-header " + styles.intro}>
+        <div>
+          <FeedTitle />
+          <p className="lb-feed-sub">SPEAKING BOTH BUSINESS AND TECH IN FINTECH</p>
+          <div className="lb-feed-line" aria-hidden="true" />
+        </div>
+        <section className={styles.podcast} id="podcast" aria-labelledby="podcast-title">
+          <h2 id="podcast-title">Fintech Bilinguals podcast</h2>
+          <p>
+            Founded and hosted by <a href={author.url} rel="author">{author.name}</a>
+            {" · "}<a href={community.books}>Explore his books</a>
+          </p>
+          <div className={styles.channels}>
+            <a href={community.spotify}>
+              <i className="fa-brands fa-spotify" aria-hidden="true" />
+              <span>Listen on <strong>Spotify</strong></span>
+            </a>
+            <a href={community.streams}>
+              <i className="fa-brands fa-youtube" aria-hidden="true" />
+              <span>Watch on <strong>YouTube</strong></span>
+            </a>
+          </div>
+        </section>
       </header>
 
       <nav className="lb-cat-filters lb-reveal" aria-label="Browse by category">

@@ -6789,8 +6789,15 @@ body[data-mood]:not([data-mood="neutral"]) .lb-cover-img {
   margin-bottom: 8px
 }
 
+.lb-author-name a, .lb-author-bio a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
 .lb-author-links {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px
 }
 
