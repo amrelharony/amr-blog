@@ -63,7 +63,7 @@ html.lb-sepia {
 }
 .fb-links { gap: inherit }
 /* Keep the first link in the native Sites menu above the articles toolbar. */
-[data-amr-network] .ae-quick nav { z-index: 1001 }
+[data-amr-network]:has(.ae-quick[open]) { position: relative; z-index: 1001 }
 .fb-nav a, .fb-menu-toggle {
   display: flex;
   gap: 5px;
