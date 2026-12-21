@@ -100,8 +100,10 @@ export async function GET(request: NextRequest) {
       CACHE_OK,
     );
   } catch (e) {
-    // Degrade to empty rather than erroring the UI; don't cache the outage.
-    console.error("[api/search]", e);
-    return json(EMPTY_SEARCH_RESPONSE, "no-store");
+    // A failed upstream query is different from a successful search with no hits.
+    logEvent("search.unavailable", { reason: e instanceof Error ? e.name : "query_failed" });
+    return Response.json({ error: "search_unavailable" }, {
+      status: 503, headers: { "Cache-Control": "no-store" },
+    });
   }
 }

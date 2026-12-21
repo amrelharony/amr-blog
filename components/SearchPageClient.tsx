@@ -21,7 +21,7 @@ export default function SearchPageClient() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const extraQuery = category ? `&category=${encodeURIComponent(category)}` : "";
-  const { res, loading } = useSearch(q, { extraQuery });
+  const { res, loading, failed, retry } = useSearch(q, { extraQuery });
 
   // Keep the URL shareable without triggering server navigations.
   useEffect(() => {
@@ -172,6 +172,13 @@ export default function SearchPageClient() {
               </Link>
             ))}
           </>
+        )}
+
+        {failed && (
+          <div className="lb-empty" role="status">
+            Search is temporarily unavailable.{" "}
+            <button type="button" className="lb-load-more" onClick={retry}>Try again</button>
+          </div>
         )}
 
         {showEmpty && (

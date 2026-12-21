@@ -4,9 +4,7 @@ import type { SearchResponse } from "@/lib/search";
 
 // Shared debounced /api/search fetch used by FeedSearch and CommandPalette:
 // per-keystroke debounce, abort of the in-flight request, min-length gate,
-// and abort on unmount. `onError` decides the caller's degradation path
-// (FeedSearch falls back to its DOM filter; the palette just logs) — it must
-// be referentially stable (useCallback) or the effect re-runs per render.
+// and abort on unmount. Report failures separately from empty results.
 export const MIN_SEARCH_QUERY = 2;
 
 export function useSearch(
@@ -14,22 +12,24 @@ export function useSearch(
   {
     enabled = true,
     delayMs = 300,
-    onError,
     extraQuery = "",
   }: {
     enabled?: boolean;
     delayMs?: number;
-    onError?: (e: unknown) => void;
     /** Pre-serialized extra params, e.g. "&category=Fintech" (used by /search). */
     extraQuery?: string;
   } = {},
 ) {
   const [res, setRes] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const ctrl = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const query = q.trim();
+    ctrl.current?.abort();
+    setFailed(false);
     if (!enabled || query.length < MIN_SEARCH_QUERY) {
       // Kill any in-flight request so a late response can't repopulate res
       // after the caller cleared or closed.
@@ -53,18 +53,17 @@ export function useSearch(
           setRes(data);
           setLoading(false);
         }
-      } catch (e) {
+      } catch {
         if (ac.signal.aborted) return;
         setLoading(false);
         // Drop the previous query's results so a failed fetch can't leave stale
         // hits on screen (with highlights recomputed for the new, un-searched terms).
         setRes(null);
-        if (onError) onError(e);
-        else console.error("[useSearch]", e);
+        setFailed(true);
       }
     }, delayMs);
     return () => clearTimeout(t);
-  }, [q, enabled, delayMs, onError, extraQuery]);
+  }, [q, enabled, delayMs, attempt, extraQuery]);
 
   // Abort any in-flight request when the consumer unmounts.
   useEffect(() => {
@@ -72,5 +71,5 @@ export function useSearch(
     return () => ref.current?.abort();
   }, []);
 
-  return { res, loading, abort: () => ctrl.current?.abort() };
+  return { res, loading, failed, retry: () => setAttempt((n) => n + 1), abort: () => ctrl.current?.abort() };
 }

@@ -45,7 +45,7 @@ export default function CommandPalette() {
 
   // Clears itself (and aborts in-flight fetches) when closed or below
   // min-length; static commands keep working if the endpoint errors.
-  const { res } = useSearch(query, { enabled: open, delayMs: 250 });
+  const { res, failed } = useSearch(query, { enabled: open, delayMs: 250 });
 
   const close = useCallback(() => {
     setOpen(false);
@@ -331,6 +331,7 @@ export default function CommandPalette() {
                     })}
                   </div>
                 ))}
+                {failed && <div className="cp-empty" role="status">Article search unavailable. Try again shortly.</div>}
                 {noHits && <div className="cp-empty">No matches. Try a different search.</div>}
               </div>
               <div className="cp-foot">

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { fmtDate } from "@/lib/format";
@@ -18,15 +18,9 @@ export default function FeedSearch() {
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [wrap, setWrap] = useState<HTMLElement | null>(null);
   const [q, setQ] = useState("");
-  const [fallback, setFallback] = useState(false);
   const composing = useRef(false);
 
-  const onSearchError = useCallback((e: unknown) => {
-    console.error("[FeedSearch] server search failed, using client filter:", e);
-    setFallback(true);
-  }, []);
-  const { res, loading, abort } = useSearch(q, { enabled: !fallback, onError: onSearchError });
-
+  const { res, loading, failed: fallback, retry, abort } = useSearch(q);
   const active = !fallback && q.trim().length >= MIN_SEARCH_QUERY;
 
   // Attach to the server-rendered input and create the results host node.
@@ -58,11 +52,31 @@ export default function FeedSearch() {
       setQ("");
     };
     latest?.addEventListener("click", reset);
+    // Android Chrome can leave the layout viewport unchanged when the keyboard
+    // covers the input. Measure the visible area after focus and keyboard resize.
+    const viewport = window.visualViewport;
+    let revealFrame = 0;
+    const revealSearch = () => {
+      cancelAnimationFrame(revealFrame);
+      revealFrame = requestAnimationFrame(() => {
+        if (document.activeElement !== input || !window.matchMedia("(pointer: coarse)").matches) return;
+        const rect = input.getBoundingClientRect();
+        const height = viewport?.height ?? window.innerHeight;
+        const top = viewport?.offsetTop ?? 0;
+        if (rect.top >= top && rect.bottom <= top + height - Math.min(148, height / 2)) return;
+        window.scrollBy({ top: rect.top - top - 16, behavior: "instant" });
+      });
+    };
+    input.addEventListener("focus", revealSearch);
+    viewport?.addEventListener("resize", revealSearch);
     input.addEventListener("input", onInput);
     input.addEventListener("compositionstart", onCompStart);
     input.addEventListener("compositionend", onCompEnd);
     return () => {
       latest?.removeEventListener("click", reset);
+      cancelAnimationFrame(revealFrame);
+      viewport?.removeEventListener("resize", revealSearch);
+      input.removeEventListener("focus", revealSearch);
       input.removeEventListener("input", onInput);
       input.removeEventListener("compositionstart", onCompStart);
       input.removeEventListener("compositionend", onCompEnd);
@@ -109,7 +123,7 @@ export default function FeedSearch() {
         empty = document.createElement("div");
         empty.className = "lb-empty lb-search-empty";
         empty.setAttribute("role", "status");
-        empty.innerHTML = '<div class="lb-empty-icon">🔍</div>No articles match your search.';
+        empty.innerHTML = '<div class="lb-empty-icon">🔍</div>No matches in the loaded articles.';
         grid.appendChild(empty);
       }
     } else {
@@ -145,6 +159,13 @@ export default function FeedSearch() {
           </button>,
           wrap,
         )}
+      {host && fallback && createPortal(
+        <div className="lb-local-search" role="status">
+          Full search is unavailable. Showing matches from loaded articles only.{" "}
+          <button type="button" onClick={retry}>Retry full search</button>
+        </div>,
+        host,
+      )}
       {host &&
         active &&
         createPortal(

@@ -106,6 +106,8 @@
 }
 .categories { display: flex; align-items: center; gap: clamp(10px, 2.1vw, 32px) }
 .categories a {
+  min-width: 44px;
+  justify-content: center;
   position: relative;
   display: flex;
   align-items: center;
@@ -124,6 +126,9 @@
 }
 .browse :global(.lb-search-results-host) { grid-column: 1 / -1; min-width: 0 }
 .browse :global(.lb-search-wrap) { margin: 0 }
+.browse :global(.lb-local-search) { color: var(--sub); font-size: 14px; text-wrap: pretty }
+.browse :global(.lb-local-search button) { color: var(--accent); background: none; border: 0; cursor: pointer; min-height: 44px; font: inherit; text-decoration: underline; text-underline-offset: 3px }
+.browse :global(.lb-search-wrap .lb-search-clear) { min-height: 44px; right: 2px }
 .browse input::-webkit-search-cancel-button { display: none }
 .columns {
   display: grid;
@@ -159,7 +164,7 @@
 }
 @media (max-width: 740px) {
   .intro, .browse, .columns { grid-template-columns: minmax(0, 1fr) }
-  .intro { padding-block: 26px; gap: 20px }
+  .intro { padding-block: 19px; gap: 18px }
   .lead h1 { margin: 8px 0 10px; font-size: clamp(37px, 10.35vw, 58px) }
   .links { margin-top: 14px }
   .links a { min-height: 44px; gap: 4px }
@@ -194,5 +199,34 @@
   .links a { padding-inline: 5px }
   .channels a { padding-inline: 6px }
   .channels svg { width: 15px; height: auto }
-  .podcast { padding-inline: 9px; gap: 6px 10px }
+  .podcast { padding-inline: 7px; gap: 6px 5px }
+}
+/* Keep feed controls clear of the fixed 62px launcher and its touch area.
+   Small viewport units prevent reflow as Chrome's address bar collapses. */
+@media (max-width: 740px) {
+  .browse {
+    --amr-space: clamp(0px, 860px - 100svh, 62px);
+  }
+  .categories, .browse :global(.lb-search-wrap) {
+    margin-inline-end: calc(var(--amr-space) + env(safe-area-inset-right));
+  }
+  .browse :global(.lb-search-wrap:focus-within + .lb-search-results-host:has(.lb-search-results)) {
+    /* During loading there may be no cards below the search field to scroll into. */
+    min-height: calc(100svh - 64px);
+  }
+}
+@media (max-width: 409px) {
+  .categories {
+    display: grid;
+    grid-template-columns: 1fr 1.25fr 1.5fr;
+    gap: 0 4px;
+  }
+  .categories a { font-size: clamp(12px, 3.55vw, 14px); padding-inline: 2px }
+  .categories a[aria-current] {
+    grid-row: span 2;
+    margin-block: 8px;
+    background: var(--glow);
+    border-radius: 9px;
+  }
+  .categories a[aria-current]::after { display: none }
 }
