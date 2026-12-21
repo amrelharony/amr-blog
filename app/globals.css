@@ -273,6 +273,19 @@ img {
   border-radius: 7px;
   transition: opacity 0.2s, color 0.2s, background-color 0.2s;
 }
+/* Fallback glyphs keep the icon-only controls usable on a slow connection.
+   Font Awesome's unlayered rules take precedence when its CSS arrives. */
+@layer control-fallback {
+  .sc-btn i { font: 600 13px/1 system-ui, sans-serif }
+  .sc-btn .fa-ellipsis::before { content: "⋯" }
+  .sc-btn .fa-xmark::before { content: "×" }
+  .sc-btn .fa-magnifying-glass::before { content: "⌕" }
+  .sc-btn .fa-volume-high::before { content: "♪" }
+  .sc-btn .fa-volume-xmark::before { content: "♩̸" }
+  .sc-btn .fa-circle-half-stroke::before { content: "◐" }
+  .sc-btn .fa-moon::before { content: "☾" }
+  .sc-btn .fa-sun::before { content: "☀" }
+}
 /* subtle hairline divider between grouped controls */
 .sc-btn + .sc-btn::before {
   content: "";
