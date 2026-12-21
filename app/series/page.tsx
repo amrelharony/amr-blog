@@ -9,7 +9,7 @@ export const revalidate = 3600;
 
 export const metadata: Metadata = {
   ...collectionMetadata("/series", "Article series",
-    "Read multi-part articles by Amr Elharony in the order they were published."),
+    "Explore Amr Elharony’s series on AI, enterprise technology and creative work. Find each article in reading order."),
 };
 
 export default async function SeriesIndexPage() {
@@ -39,7 +39,7 @@ export default async function SeriesIndexPage() {
           Series
         </h1>
         <p className="lb-feed-sub">
-          {series.length.toLocaleString()} {series.length === 1 ? "SERIES" : "SERIES"}
+          {series.length.toLocaleString()} series by Amr Elharony
         </p>
         <div className="lb-feed-line" aria-hidden="true" />
       </header>

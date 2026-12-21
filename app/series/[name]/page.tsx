@@ -1,8 +1,9 @@
-import { collectionMetadata } from "@/lib/community";
+import { author, collectionMetadata } from "@/lib/community";
+import { fmtDate, isoDate } from "@/lib/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getSeriesSiblings } from "@/lib/queries/articles";
+import { getSeriesParts } from "@/lib/queries/articles";
 import { decodeRouteParam } from "@/lib/route-param";
 
 export const revalidate = 3600;
@@ -16,18 +17,26 @@ export async function generateStaticParams(): Promise<{ name: string }[]> {
 
 type Params = { params: Promise<{ name: string }> };
 
+// The stored article previews often end with social hashtags.
+function preview(excerpt: string | null) {
+  return excerpt?.trim().replace(/(?:\s+#[\p{L}\p{N}_-]+)+$/u, "");
+}
+
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const name = decodeRouteParam((await params).name);
-  return {
-    ...collectionMetadata(`/series/${encodeURIComponent(name)}`, `Series: ${name}`,
-      `All parts of the "${name}" series, in reading order.`),
-  };
+  const [first] = await getSeriesParts(name);
+  if (!first) notFound();
+  return collectionMetadata(
+    `/series/${encodeURIComponent(name)}`,
+    name,
+    `A series by ${author.name}. ${preview(first.excerpt) || first.title}`,
+  );
 }
 
 export default async function SeriesPage({ params }: Params) {
   // Free-form like tags, so the same percent-encoding hazard (lib/route-param.ts).
   const name = decodeRouteParam((await params).name);
-  const parts = await getSeriesSiblings(name);
+  const parts = await getSeriesParts(name);
   if (parts.length === 0) notFound();
 
   return (
@@ -52,7 +61,8 @@ export default async function SeriesPage({ params }: Params) {
           {name}
         </h1>
         <p className="lb-feed-sub">
-          {parts.length} {parts.length === 1 ? "PART" : "PARTS"}
+          {parts.length} {parts.length === 1 ? "article" : "articles"} by{" "}
+          <a href={author.url} rel="author">{author.name}</a>
         </p>
         <div className="lb-feed-line" aria-hidden="true" />
       </header>
@@ -61,10 +71,19 @@ export default async function SeriesPage({ params }: Params) {
         <ol>
           {parts.map((p, i) => (
             <li key={p.id}>
-              <Link href={`/p/${p.slug}`} prefetch={false} className="lb-series-part">
-                <span className="lb-series-part-num">{i + 1}</span>
-                <span className="lb-series-part-title">{p.title}</span>
-                <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+              <Link
+                href={`/p/${p.slug}`}
+                prefetch={false}
+                className="lb-series-part"
+                aria-labelledby={`part-title-${i + 1}`}
+              >
+                <div className="lb-card-v2-date">
+                  {parts.length > 1 && `Part ${i + 1} of ${parts.length} · `}
+                  <time dateTime={isoDate(p.created_at)}>{fmtDate(p.created_at)}</time>
+                </div>
+                <h2 className="lb-card-v2-title" id={`part-title-${i + 1}`}>{p.title}</h2>
+                {p.excerpt?.trim() && <p>{preview(p.excerpt)}</p>}
+                <span className="lb-series-read">Read article <span aria-hidden="true">→</span></span>
               </Link>
             </li>
           ))}

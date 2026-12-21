@@ -11261,47 +11261,41 @@ button.lb-share-icon {
 }
 
 .lb-series-part {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
-  border: 1px solid rgba(255, 255, 255, .08);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, .03);
+  display: block;
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--bg2);
+  overflow-wrap: anywhere;
   text-decoration: none;
-  transition: all .25s
+  transition: border-color .17s
 }
 
 .lb-series-part:hover,
 .lb-series-part:focus-visible {
-  border-color: var(--accent, #00e1ff);
-  transform: translateX(4px)
+  border-color: var(--accent)
 }
 
-.lb-series-part-num {
-  flex: none;
-  width: 34px;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  border: 1px solid var(--accent, #00e1ff);
-  color: var(--accent, #00e1ff);
-  font-weight: 700;
-  font-size: 14px
+.lb-series-part .lb-card-v2-title {
+  margin-top: 0;
+  overflow: visible;
+  -webkit-line-clamp: unset
 }
 
-.lb-series-part-title {
-  color: var(--text, #e2e8f0);
-  font-size: 15.5px;
+.lb-series-part p {
+  margin: 0;
+  max-width: 70ch;
+  color: var(--sub);
+  font: 400 16px/1.6 Inter, system-ui, sans-serif
+}
+
+.lb-series-read {
+  display: inline-block;
+  margin-top: 14px;
+  color: var(--accent);
   font-weight: 600;
-  line-height: 1.4
-}
-
-.lb-series-part > i {
-  margin-left: auto;
-  color: var(--sub, #94a3b8)
+  text-decoration: underline;
+  text-underline-offset: 4px
 }
 
 /* Search page. */
@@ -11401,7 +11395,6 @@ button.lb-share-icon {
 
 /* Light-mode surfaces for the new cards/rows. */
 .light-mode .lb-archive-year-card,
-.light-mode .lb-series-part,
 .light-mode .lb-search-hit {
   border-color: rgba(0, 0, 0, .08);
   background: rgba(255, 255, 255, .6)
@@ -11410,7 +11403,6 @@ button.lb-share-icon {
 .light-mode .lb-archive-year,
 .light-mode .lb-series-name,
 .light-mode .lb-archive-title,
-.light-mode .lb-series-part-title,
 .light-mode .lb-search-hit-title,
 .light-mode .lb-tag-cloud-chip {
   color: #0f172a
@@ -11421,11 +11413,6 @@ button.lb-share-icon {
 }
 
 .light-mode .lb-archive-month-title {
-  color: #0066ff
-}
-
-.light-mode .lb-series-part-num {
-  border-color: #0066ff;
   color: #0066ff
 }
 

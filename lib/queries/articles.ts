@@ -355,12 +355,14 @@ export interface SeriesSibling {
   series_order: number;
 }
 
-/** All published articles in a series, ordered (for prev/next nav). */
-export async function getSeriesSiblings(seriesName: string): Promise<SeriesSibling[]> {
+const SERIES_COLUMNS = "id,title,slug,series_order";
+
+/** Keep article navigation and the series landing page in the same reading order. */
+async function orderedSeries<T extends SeriesSibling>(seriesName: string, columns: string): Promise<T[]> {
   const sb = createPublicClient();
   const { data, error } = await sb
     .from("longform_articles")
-    .select("id,title,slug,series_order")
+    .select(columns)
     .eq("published", true)
     .eq("series_name", seriesName)
     // created_at (then id) breaks ties: the editor defaults every part to
@@ -370,5 +372,16 @@ export async function getSeriesSiblings(seriesName: string): Promise<SeriesSibli
     .order("created_at", { ascending: true })
     .order("id", { ascending: true });
   if (error) throw error;
-  return (data ?? []) as SeriesSibling[];
+  return (data ?? []) as unknown as T[];
 }
+
+export function getSeriesSiblings(seriesName: string) {
+  return orderedSeries<SeriesSibling>(seriesName, SERIES_COLUMNS);
+}
+
+type SeriesPart = SeriesSibling & Pick<Article, "excerpt" | "created_at">;
+
+// Metadata and page share a single read. Only the directory needs these extra fields.
+export const getSeriesParts = cache((seriesName: string) =>
+  orderedSeries<SeriesPart>(seriesName, `${SERIES_COLUMNS},excerpt,created_at`),
+);
