@@ -104,33 +104,10 @@
   border: 1.5px solid var(--accent);
   opacity: 0.5;
 }
-/* Guarantee the mascot is visible — overrides the injected .mascot-float{opacity:0} +
-   any stalled GSAP reveal (e.g. backgrounded tab), so it never gets stuck invisible. */
-.mascot-float {
-  opacity: 1 !important;
-}
-/* Sit the mascot just below the compact top-right controls bar. Higher specificity
-   than the injected `.mascot-float` rule wins as the default, while a drag still sets
-   inline top/left (inline beats any selector), so dragging keeps working. */
-body .mascot-float {
-  top: 54px;
-}
-/* Mobile article view: no room for a 160px mascot parked over the text column, and it
-   competes with the reading. Mascot.tsx owns the condition (route + viewport) and also
-   parks the render loop / skips the boot entirely — this is just the visual gate. */
-body.mascot-off .mascot-float,
-body.mascot-off .mascot-panel {
-  display: none !important;
-}
-
 @media (pointer: coarse) {
   .cg,
   .cd {
     display: none !important;
-  }
-  /* Touch: no hover, so keep the chat launcher label visible for discoverability. */
-  .mascot-float-label {
-    opacity: 0.55 !important;
   }
 }
 
@@ -217,101 +194,6 @@ body.mascot-off .mascot-panel {
   text-transform: uppercase;
 }
 
-/* ── Bespoke blog-native chat panel (.bchat-*) — replaces the third-party widget.
-   Accent tints use --glow/--glowS so the panel follows dark/light + the weather accent. ── */
-/* Dim scrim behind the chat so the page doesn't bleed through the panel. */
-.bchat-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 9989;
-  background: rgba(3, 6, 12, 0.58);
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
-  animation: bchatScrimIn 0.25s ease;
-}
-.light-mode .bchat-scrim { background: rgba(15, 23, 42, 0.38); }
-@keyframes bchatScrimIn { from { opacity: 0; } to { opacity: 1; } }
-.bchat-panel {
-  position: fixed;
-  top: 296px;
-  right: 16px;
-  z-index: 9990;
-  width: 360px;
-  max-width: calc(100vw - 24px);
-  height: 480px;
-  max-height: 64vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border-radius: 18px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  animation: bchatIn 0.32s cubic-bezier(0.16, 1, 0.3, 1);
-  transform-origin: top right;
-}
-@keyframes bchatIn { from { opacity: 0; transform: scale(0.9) translateY(12px); } to { opacity: 1; transform: none; } }
-.bchat-bar { height: 2px; flex-shrink: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
-.bchat-header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
-.bchat-avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; color: var(--accent); background: var(--glow); border: 1px solid var(--glowS); font-size: 14px; }
-.bchat-id { flex: 1; min-width: 0; }
-.bchat-id h3 { font-family: "JetBrains Mono", monospace; font-size: 13px; font-weight: 700; letter-spacing: 0.5px; color: var(--text); margin: 0; }
-.bchat-id p { font-family: "JetBrains Mono", monospace; font-size: 9.5px; letter-spacing: 0.3px; color: var(--accent); opacity: 0.8; margin: 0; }
-.bchat-icon { width: 28px; height: 28px; border: 0; background: transparent; color: var(--sub); cursor: pointer; border-radius: 8px; font-size: 17px; line-height: 1; transition: color 0.2s, background 0.2s; }
-.bchat-icon:hover { color: var(--accent); background: var(--glow); }
-.bchat-msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; }
-.bchat-msg { max-width: 86%; padding: 10px 14px; border-radius: 14px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
-.bchat-msg-bot { align-self: flex-start; background: rgba(38, 44, 58, 0.94); color: rgba(255, 255, 255, 0.9); border: 1px solid rgba(255, 255, 255, 0.08); border-bottom-left-radius: 4px; }
-.bchat-msg-user { align-self: flex-end; background: rgba(20, 96, 116, 0.94); color: rgba(255, 255, 255, 0.96); border: 1px solid rgba(0, 225, 255, 0.25); border-bottom-right-radius: 4px; }
-.bchat-msg.bchat-err { color: #fca5a5; }
-.light-mode .bchat-msg-bot { background: rgba(233, 236, 242, 0.97); color: #1a2332; border-color: rgba(0, 0, 0, 0.08); }
-.light-mode .bchat-msg-user { background: rgba(214, 218, 250, 0.96); color: #1a2332; border-color: rgba(99, 102, 241, 0.22); }
-.bchat-md p { margin: 0 0 0.55em; } .bchat-md p:last-child { margin-bottom: 0; }
-.bchat-md ul, .bchat-md ol { margin: 0.3em 0 0.55em 1.1em; } .bchat-md li { margin: 0.2em 0; }
-.bchat-md a { color: var(--accent); text-decoration: underline; }
-.bchat-md strong { font-weight: 700; } .bchat-md em { font-style: italic; }
-.bchat-md code { font-family: "JetBrains Mono", monospace; font-size: 0.85em; background: rgba(0, 0, 0, 0.28); padding: 1px 5px; border-radius: 4px; }
-.bchat-cursor { display: inline-block; width: 7px; height: 14px; background: var(--accent); margin-left: 2px; vertical-align: text-bottom; animation: bchatBlink 1s steps(2) infinite; }
-@keyframes bchatBlink { 50% { opacity: 0; } }
-.bchat-typing { display: inline-flex; gap: 5px; align-items: center; }
-.bchat-typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: 0.6; animation: bchatDot 1.4s ease-in-out infinite; }
-.bchat-typing span:nth-child(2) { animation-delay: 0.2s; }
-.bchat-typing span:nth-child(3) { animation-delay: 0.4s; }
-@keyframes bchatDot { 0%, 80%, 100% { transform: scale(0.5); opacity: 0.3; } 40% { transform: scale(1); opacity: 1; } }
-.bchat-sources { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
-.bchat-sources-label { font-family: "JetBrains Mono", monospace; font-size: 8.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--sub); }
-.bchat-source { font-size: 12px; color: var(--accent); text-decoration: none; }
-.bchat-source:hover { text-decoration: underline; }
-.bchat-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 8px; }
-.bchat-chip { font-family: "JetBrains Mono", monospace; font-size: 10.5px; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--border); background: var(--glow); color: var(--sub); cursor: pointer; transition: all 0.2s; }
-.bchat-chip:hover { border-color: var(--accent); color: var(--accent); }
-.bchat-chip:disabled { opacity: 0.5; cursor: default; }
-.bchat-input-row { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
-.bchat-input { flex: 1; min-width: 0; background: rgba(0, 0, 0, 0.22); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; color: var(--text); font-family: "Inter", sans-serif; font-size: 13px; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
-.light-mode .bchat-input { background: rgba(255, 255, 255, 0.7); }
-.bchat-input:focus { border-color: var(--accent); box-shadow: 0 0 8px var(--glowS); }
-.bchat-input::placeholder { color: var(--sub); }
-.bchat-send { width: 42px; flex-shrink: 0; border-radius: 12px; border: 1px solid var(--accent); background: var(--glowS); color: var(--accent); cursor: pointer; font-size: 14px; transition: filter 0.2s, opacity 0.2s; }
-.bchat-send:hover:not(:disabled) { filter: brightness(1.25); }
-.bchat-send:disabled { opacity: 0.4; cursor: default; }
-.bchat-mic { width: 42px; flex-shrink: 0; border-radius: 12px; border: 1px solid var(--border); background: var(--glow); color: var(--sub); cursor: pointer; font-size: 14px; display: grid; place-items: center; transition: color 0.2s, border-color 0.2s, background 0.2s, box-shadow 0.2s; }
-.bchat-mic:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
-.bchat-mic:disabled { opacity: 0.4; cursor: default; }
-.bchat-mic.recording { color: #fca5a5; border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.12); animation: bchatMicPulse 1s ease-in-out infinite; }
-@keyframes bchatMicPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.35); } 50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); } }
-.bchat-foot { display: flex; justify-content: space-between; align-items: center; padding: 6px 14px 9px; font-family: "JetBrains Mono", monospace; font-size: 9px; letter-spacing: 0.5px; color: var(--sub); }
-.bchat-badge { color: var(--accent); opacity: 0.85; }
-@media (max-width: 600px) {
-  /* Full-screen sheet — solid background so the page never shows through. */
-  .bchat-panel { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; border-radius: 0; background: var(--bg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .bchat-panel, .bchat-scrim { animation: none; }
-  .bchat-typing span, .bchat-cursor { animation: none; }
-}
-
 * {
   margin: 0;
   padding: 0;
@@ -355,7 +237,7 @@ img {
 }
 
 /* ── Fixed site controls bar (theme · weather · audio) ── */
-/* One slim frosted group, pinned top-left (clear of the top-right mascot). */
+/* One slim frosted group, pinned top-right. */
 .site-controls {
   position: fixed;
   top: 10px;
@@ -423,9 +305,7 @@ img {
 }
 
 /* Phone: collapse the bar to a single ⋯ button; tap to slide the group out.
-   `visibility` (not just opacity) so the hidden controls leave the tab order.
-   Deliberately a tighter cut than the mascot's 768px article gate (Mascot.tsx) —
-   tablets have room for four small buttons, but not for the mascot. */
+   `visibility` (not just opacity) so the hidden controls leave the tab order. */
 @media (max-width: 600px) {
   .sc-toggle {
     display: flex;

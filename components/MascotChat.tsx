@@ -1,14 +1,11 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import Link from "next/link";
+import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
+import type { AmrController, Reaction } from "./Mascot";
 import { ensureAnonSession } from "@/lib/supabase/anon";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
-// Bespoke, blog-native AI chat. Streams from /api/chat (server-side KB grounding +
-// rate-limit + anon auth), is article-aware, cites blog posts, and suggests follow-ups.
-// Opened by the mascot via window._toggleMascotChat. Styled with .bchat-* in globals.css.
-
-const TOPICS = ["career", "the book", "fintech", "agile", "mentoring", "certifications"];
-const ARTICLE_CHIPS = ["Summarize this", "Key takeaways", "Why does this matter?"];
 const CAT_FOLLOW_UPS: Record<string, string[]> = {
   identity: ["career journey", "certifications", "the book", "mentoring"],
   career: ["certifications", "education", "skills", "conferences"],
@@ -30,7 +27,7 @@ function followUps(cats: string[]): string[] {
 }
 
 interface Source { slug: string; title: string }
-interface Msg { role: "user" | "assistant"; text: string; html?: string; sources?: Source[]; error?: boolean }
+interface Msg { role: "user" | "assistant"; text: string; html?: string; sources?: Source[]; error?: boolean; stopped?: boolean }
 interface Limits { daily: number; dailyMax: number }
 
 // Markdown rendered only after a reply completes; marked + sanitizer loaded on demand.
@@ -46,7 +43,10 @@ async function renderMarkdown(text: string): Promise<string> {
       // Client-side only (browser DOM) — plain dompurify, not isomorphic-dompurify
       // (whose jsdom backend isn't needed here and breaks the serverless build).
       const d = await import("dompurify");
-      _sanitize = (s: string) => d.default.sanitize(s);
+      _sanitize = (s: string) => d.default.sanitize(s, {
+        ALLOWED_TAGS: ["p", "ul", "ol", "li", "strong", "em", "a", "code", "pre", "br", "blockquote", "h2", "h3", "h4", "hr"],
+        ALLOWED_ATTR: ["href", "title"],
+      });
     }
     return _sanitize(_marked(text));
   } catch {
@@ -58,13 +58,14 @@ function articlePageContext(): string {
   if (!location.pathname.startsWith("/p/")) return "";
   const h1 = document.querySelector("h1.lb-article-h1")?.textContent?.trim() || document.title;
   const ex =
-    (document.querySelector('meta[name="description"]') as HTMLMetaElement | null)?.content ||
     document.querySelector(".lb-article-excerpt")?.textContent?.trim() ||
+    (document.querySelector('meta[name="description"]') as HTMLMetaElement | null)?.content ||
     "";
-  return [h1, ex].filter(Boolean).join(" — ").slice(0, 600);
+  const summary = document.querySelector(".lb-content")?.textContent?.trim() || "";
+  return [h1, ex, summary].filter(Boolean).join(" — ").slice(0, 1200);
 }
 
-async function findSources(q: string): Promise<Source[]> {
+async function findSources(q: string, signal: AbortSignal): Promise<Source[]> {
   try {
     const sb = getBrowserClient();
     let { data } = await sb
@@ -72,13 +73,13 @@ async function findSources(q: string): Promise<Source[]> {
       .select("slug,title")
       .eq("published", true)
       .textSearch("search_vector", q, { type: "websearch" })
-      .limit(3);
+      .limit(3).abortSignal(signal);
     if (!data || !data.length) {
       const kw = q.split(/\s+/).filter((w) => w.length > 4).sort((a, b) => b.length - a.length)[0];
       if (kw) {
         // Escape LIKE metacharacters so a token like "100%off" isn't treated as a wildcard.
         const safe = kw.replace(/[%_\\]/g, (m) => "\\" + m);
-        const r = await sb.from("longform_articles").select("slug,title").eq("published", true).ilike("title", `%${safe}%`).limit(3);
+        const r = await sb.from("longform_articles").select("slug,title").eq("published", true).ilike("title", `%${safe}%`).limit(3).abortSignal(signal);
         data = r.data;
       }
     }
@@ -89,6 +90,15 @@ async function findSources(q: string): Promise<Source[]> {
 }
 
 const HISTORY_KEY = "amr_chat_history";
+type Turn = { role: "user" | "assistant"; content: string };
+function readHistory(owner: string): Turn[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY + ":" + owner) || "[]");
+    return Array.isArray(raw) ? raw.filter((turn) =>
+      (turn?.role === "user" || turn?.role === "assistant") && typeof turn.content === "string"
+    ).slice(-20) : [];
+  } catch { return []; }
+}
 
 // Minimal Web Speech API shapes (not in the standard DOM lib) for voice input.
 type SpeechRecognitionResultLike = { isFinal: boolean; 0: { transcript: string } };
@@ -111,436 +121,486 @@ type SpeechWindow = Window & {
   webkitSpeechRecognition?: { new (): SpeechRecognitionLike };
 };
 
-export default function MascotChat() {
-  const [open, setOpen] = useState(false);
+const paths = {
+  close: "M6 6l12 12M6 18 18 6",
+  more: "M5 12h.1M12 12h.1M19 12h.1",
+  plus: "M12 4v16M4 12h16",
+  arrow: "M5 12h14m-6-6 6 6-6 6",
+  send: "M12 20V4m-7 7 7-7 7 7",
+  mic: "M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3",
+  stop: "M5 5h14v14H5z",
+  book: "M12 6q-5-3-10-1v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+  idea: "M9 18v-2a7 7 0 1 1 6 0v2H9m1 3h4",
+  steps: "M10 6h11M10 12h11M10 18h11M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2",
+  bank: "M2 9h20L12 3 2 9ZM5 12v6m5-6v6m4-6v6m5-6v6M3 21h18",
+  chart: "M4 20V13m6 7V9m6 11V5M3 6l7-3m-3-1 3 1-1 3",
+  phone: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm4 17h2",
+  user: "M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0zm-3 13a7 7 0 0 1 14 0",
+  copy: "M9 9h11v12H9zM5 15H3V3h11v2",
+  retry: "M4 4v6h6M4 10a8 8 0 1 1 .6 6",
+};
+type IconName = keyof typeof paths;
+function Icon({ name }: { name: IconName }) {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill={name === "stop" ? "currentColor" : "none"}
+      stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={name === "more" ? 3.4 : 1.8}>
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+type Prompt = [IconName, string];
+const community: Prompt[] = [
+  ["bank", "How does open banking work?"],
+  ["steps", "How do I start a career in fintech?"],
+  ["book", "Which of Amr’s books should I read first?"],
+];
+const article: Prompt[] = [
+  ["book", "What’s this article about?"],
+  ["idea", "What’s the most useful takeaway?"],
+  ["steps", "How could I use this with my team?"],
+];
+
+interface Props {
+  open: boolean;
+  close(): void;
+  pathname: string;
+  actor: RefObject<AmrController | null>;
+  ready: boolean;
+  hidden: boolean;
+  toggleHidden(): void;
+}
+
+export default function MascotChat({ open, close, pathname, actor, ready, hidden, toggleHidden }: Props) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [limits, setLimits] = useState<Limits | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const histRef = useRef<{ role: "user" | "assistant"; content: string }[]>([]);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const streamingRef = useRef(false);
   const [listening, setListening] = useState(false);
   const [voiceSupported, setVoiceSupported] = useState(false);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const silenceTimerRef = useRef<number | null>(null);
-  const finalTranscriptRef = useRef("");
-  const sendRef = useRef<(raw: string) => void>(() => {});
-  const openRef = useRef(false);
-  // Aborts an in-flight /api/chat stream, and a generation counter bumped by
-  // newChat() so a stream that's still finishing can't resurrect the cleared
-  // conversation into histRef/localStorage/suggestions.
-  const abortRef = useRef<AbortController | null>(null);
-  const chatGenRef = useRef(0);
-
-  // Open hooks for the mascot.
-  useEffect(() => {
-    const w = window as Window & { _toggleMascotChat?: () => void; _openMascotChat?: () => void };
-    w._toggleMascotChat = () => setOpen((o) => !o);
-    w._openMascotChat = () => setOpen(true);
-    const onEvt = () => setOpen((o) => !o);
-    window.addEventListener("mascot:toggle-chat", onEvt);
-    try {
-      const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
-      if (Array.isArray(saved)) histRef.current = saved.slice(-20);
-    } catch {}
-    return () => window.removeEventListener("mascot:toggle-chat", onEvt);
-  }, []);
-
-  // On open: suggestions + focus; Esc + outside-click to close.
-  useEffect(() => {
-    if (!open) return;
-    setSuggestions(location.pathname.startsWith("/p/") ? ARTICLE_CHIPS : TOPICS);
-    const t = setTimeout(() => inputRef.current?.focus(), 120);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    // Outside-click closes — but on `pointerdown`, which fires BEFORE React
-    // re-renders on the click. (On `click`, sending a message re-renders first and
-    // detaches the clicked node — e.g. a suggestion chip or the input row — so
-    // panel.contains() returned false and misread an in-panel click as "outside".)
-    const onDoc = (e: PointerEvent) => {
-      const tgt = e.target as Node;
-      if (panelRef.current?.contains(tgt)) return;
-      if (document.querySelector(".mascot-float")?.contains(tgt)) return;
-      setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    // delay outside-click so the opening interaction doesn't immediately close it
-    const dt = setTimeout(() => document.addEventListener("pointerdown", onDoc), 50);
-    return () => {
-      clearTimeout(t);
-      clearTimeout(dt);
-      window.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onDoc);
-    };
-  }, [open]);
-
-  // Anchor the panel to the mascot's live position (follows drag/snap) and clamp it
-  // fully on-screen — which also guarantees the input + footer are never clipped.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const panel = panelRef.current;
-      if (!panel) return;
-      const gap = 14;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      // Mobile renders a full-screen sheet via CSS (@media max-width:600px) — clear inline.
-      if (window.matchMedia("(max-width: 600px)").matches) {
-        panel.style.top = panel.style.left = panel.style.right = panel.style.bottom = panel.style.maxHeight = "";
-        return;
-      }
-      panel.style.maxHeight = vh - gap * 2 + "px";
-      const pw = panel.offsetWidth || 360;
-      const ph = panel.offsetHeight || 460;
-      const mascot = document.querySelector(".mascot-float") as HTMLElement | null;
-      const m = mascot ? mascot.getBoundingClientRect() : null;
-      let left: number;
-      let top: number;
-      // NB: .mascot-float is position:fixed, so offsetParent is always null — detect
-      // visibility via the rect's dimensions instead (0×0 when display:none/hidden).
-      if (m && m.width > 0 && m.height > 0) {
-        // Dock beside the mascot, on whichever side has room; align tops.
-        if (m.left + m.width / 2 < vw / 2) {
-          left = m.right + gap;
-          if (left + pw > vw - gap) left = m.left - gap - pw;
-        } else {
-          left = m.left - gap - pw;
-          if (left < gap) left = m.right + gap;
-        }
-        top = m.top;
-      } else {
-        left = vw - pw - 16;
-        top = 90;
-      }
-      left = Math.max(gap, Math.min(left, vw - pw - gap));
-      top = Math.max(gap, Math.min(top, vh - ph - gap));
-      panel.style.left = left + "px";
-      panel.style.top = top + "px";
-      panel.style.right = "auto";
-      panel.style.bottom = "auto";
-    };
-    place();
-    const raf = requestAnimationFrame(place); // re-place once the open animation settles
-    const t = setTimeout(place, 360);
-    window.addEventListener("mascot:moved", place);
-    window.addEventListener("resize", place);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(t);
-      window.removeEventListener("mascot:moved", place);
-      window.removeEventListener("resize", place);
-    };
-  }, [open]);
+  const [settings, setSettings] = useState(false);
+  const [tilt, setTilt] = useState(false);
+  const [motionNote, setMotionNote] = useState("");
+  const [status, setStatus] = useState("");
+  const panel = useRef<HTMLDialogElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const inputEl = useRef<HTMLTextAreaElement>(null);
+  const mascot = useRef<HTMLDivElement>(null);
+  const inline = useRef<AmrController | null>(null);
+  const owner = useRef<string | null>(null);
+  const history = useRef<Turn[]>([]);
+  const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const related = useRef<AbortController | null>(null);
+  const welcome = !msgs.length;
+  const reading = pathname.startsWith("/p/");
+  const prompts = reading ? article : community;
+  const typing = Boolean(input);
+  const answering = streaming && Boolean(msgs.at(-1)?.text);
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [msgs, streaming]);
-
-  // Keep the latest send() and open-state reachable from the speech-recognition timer.
-  useEffect(() => {
-    sendRef.current = send;
-    openRef.current = open;
-  });
-
-  // Voice input is gated on browser support (Chrome/Edge/Safari Web Speech API).
-  useEffect(() => {
-    const sw = window as unknown as SpeechWindow;
+    const sw = window as SpeechWindow;
     setVoiceSupported(!!(sw.SpeechRecognition || sw.webkitSpeechRecognition));
+    try { setTilt(localStorage.getItem("amr-tilt-v1") === "on"); } catch {}
+    return () => {
+      request.current?.abort();
+      related.current?.abort();
+      const rec = recognition.current;
+      recognition.current = null;
+      try { rec?.stop(); } catch {}
+    };
   }, []);
 
-  // Stop listening (and the pending auto-submit) whenever the panel closes.
+  // Only restore exchanges that belong to the current Supabase session, and
+  // always display what we send as history. Never inject stored markup.
   useEffect(() => {
-    if (open) return;
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = null;
-    }
-    try {
-      recognitionRef.current?.stop();
-    } catch {}
-    setListening(false);
+    if (!open) return;
+    const { data } = getBrowserClient().auth.onAuthStateChange((_: AuthChangeEvent, session: Session | null) => {
+      const id = session?.user.id ?? null;
+      if (owner.current === id) return;
+      const previous = owner.current;
+      owner.current = id;
+      if (!previous && request.current) return; // first anonymous sign-in while sending
+      if (previous) {
+        request.current?.abort();
+        related.current?.abort();
+        request.current = null;
+        setStreaming(false);
+        setInput("");
+        setLimits(null);
+        setSuggestions([]);
+      }
+      history.current = id ? readHistory(id) : [];
+      pinned.current = true;
+      setMsgs(history.current.map(({ role, content }) => ({ role, text: content })));
+    });
+    return () => data.subscription.unsubscribe();
   }, [open]);
 
-  const updateLast = (patch: Partial<Msg>) =>
-    setMsgs((m) => {
-      if (!m.length) return m;
-      const copy = [...m];
-      copy[copy.length - 1] = { ...copy[copy.length - 1], ...patch };
-      return copy;
-    });
+  useLayoutEffect(() => {
+    const dialog = panel.current;
+    if (!open || !dialog) return;
+    dialog.showModal();
+    const visual = window.visualViewport;
+    const fit = () => {
+      dialog.style.setProperty("--amr-top", (visual?.offsetTop ?? 0) + "px");
+      dialog.style.setProperty("--amr-height", (visual?.height ?? window.innerHeight) + "px");
+      if (pinned.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+    };
+    fit();
+    visual?.addEventListener("resize", fit);
+    visual?.addEventListener("scroll", fit);
+    window.addEventListener("resize", fit);
+    if (matchMedia("(pointer:fine) and (min-width:601px)").matches) inputEl.current?.focus();
+    else dialog.focus({ preventScroll: true });
+    return () => {
+      visual?.removeEventListener("resize", fit);
+      visual?.removeEventListener("scroll", fit);
+      window.removeEventListener("resize", fit);
+      dialog.close();
+    };
+  }, [open]);
 
-  async function send(raw: string) {
-    const q = raw.trim();
-    if (!q || streamingRef.current) return;
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = null;
+  useLayoutEffect(() => {
+    if (!ready || !open || !mascot.current || !window.AmrSprite) return;
+    const sprite = window.AmrSprite.mount(mascot.current, { assets: "/amr/", site: "blog", inline: true });
+    inline.current = sprite;
+    return () => {
+      sprite.destroy();
+      inline.current = null;
+    };
+  }, [ready, open]);
+
+  useEffect(() => {
+    if (!open) {
+      stopVoice();
+      setSettings(false);
+      setStatus("");
+      setMotionNote("");
+      return;
     }
-    try {
-      recognitionRef.current?.stop();
-    } catch {}
-    setInput("");
-    setSuggestions([]);
-    setMsgs((m) => [...m, { role: "user", text: q }, { role: "assistant", text: "" }]);
-    setStreaming(true);
-    streamingRef.current = true;
-    // Snapshot the conversation generation; if newChat() runs mid-stream it bumps
-    // this and aborts the fetch, so the terminal writes below are skipped.
-    const gen = chatGenRef.current;
-    const ac = new AbortController();
-    abortRef.current = ac;
-    try {
-      const w = window as Window & { _ensureChatAuth?: () => Promise<unknown> };
-      if (w._ensureChatAuth) await w._ensureChatAuth();
-      else await ensureAnonSession();
+    const mood: Reaction | null = listening ? "listen" : answering ? "talk" : streaming ? "think" : typing ? "write" : null;
+    if (mood) inline.current?.react(mood);
+  }, [open, listening, streaming, answering, typing]);
 
+  useLayoutEffect(() => {
+    const el = inputEl.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  }, [open, input]);
+
+  useLayoutEffect(() => {
+    if (scroller.current && pinned.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+  }, [msgs, open, streaming, suggestions, input]);
+
+  function stopVoice() {
+    const rec = recognition.current;
+    recognition.current = null;
+    setListening(false);
+    try { rec?.stop(); } catch {}
+  }
+
+  // Dictation goes into the draft. A late result after closing, stopping or
+  // sending cannot start a request, erase the draft or send an unintended turn.
+  function toggleVoice() {
+    if (recognition.current) return stopVoice();
+    const sw = window as SpeechWindow;
+    const SR = sw.SpeechRecognition || sw.webkitSpeechRecognition;
+    if (!SR) return;
+    const prefix = input.trimEnd();
+    const failed = () => {
+      stopVoice();
+      setStatus("Voice input unavailable. Check microphone access or type a question.");
+    };
+    try {
+      const rec = new SR();
+      recognition.current = rec;
+      rec.lang = "en-US";
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.onresult = (e) => {
+        if (recognition.current !== rec) return;
+        const words = Array.from(e.results, (r) => r[0].transcript).join(" ");
+        setInput([prefix, words].filter(Boolean).join(" ").slice(0, 500));
+      };
+      rec.onend = () => {
+        if (recognition.current !== rec) return;
+        recognition.current = null;
+        setListening(false);
+      };
+      rec.onerror = () => { if (recognition.current === rec) failed(); };
+      setStatus("");
+      setListening(true);
+      rec.start();
+    } catch { failed(); }
+  }
+
+  function stopReply() {
+    if (!request.current) return;
+    request.current.abort();
+    request.current = null;
+    setStreaming(false);
+    setMsgs((all) => all.map((msg, i) => i === all.length - 1 ? { ...msg, stopped: true } : msg));
+    inline.current?.react("rest");
+  }
+
+  function reset() {
+    stopReply();
+    related.current?.abort();
+    stopVoice();
+    setSettings(false);
+    setInput("");
+    setMsgs([]);
+    setSuggestions([]);
+    setStatus("");
+    history.current = [];
+    try {
+      if (owner.current) localStorage.removeItem(HISTORY_KEY + ":" + owner.current);
+      localStorage.removeItem(HISTORY_KEY);
+    } catch {}
+    pinned.current = true;
+    inline.current?.react("wave");
+    inputEl.current?.focus();
+  }
+
+  async function send(raw: string, retry = false) {
+    const q = raw.trim().slice(0, 500);
+    if (!q || request.current) return;
+    stopVoice();
+    setInput("");
+    setStatus("");
+    setSuggestions([]);
+    pinned.current = true;
+    const pageContext = articlePageContext();
+    setMsgs((all) => [...(retry ? all.slice(0, -2) : all), { role: "user", text: q }, { role: "assistant", text: "" }]);
+    setStreaming(true);
+    const ac = new AbortController();
+    related.current?.abort();
+    request.current = ac;
+    const patch = (update: Partial<Msg>) => {
+      if (ac.signal.aborted) return;
+      setMsgs((all) => all.map((m, i) => i === all.length - 1 ? { ...m, ...update } : m));
+      if (update.error) inline.current?.react("caution");
+    };
+    try {
+      const id = await ensureAnonSession();
+      if (ac.signal.aborted) return;
       const res = await fetch("/api/chat", {
-        method: "POST",
-        credentials: "same-origin",
+        method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: q.slice(0, 500), history: histRef.current.slice(-10), pageContext: articlePageContext() }),
+        body: JSON.stringify({ message: q, history: history.current.slice(-10), pageContext }),
         signal: ac.signal,
       });
-
-      const dMax = parseInt(res.headers.get("x-ratelimit-daily-max") || "25", 10);
-      const dUsed = parseInt(res.headers.get("x-ratelimit-daily") || "0", 10);
-      setLimits({ daily: dUsed, dailyMax: dMax });
-
-      if (res.status === 429) {
-        updateLast({ text: "You've reached your message limit — it resets automatically. Try again later!", error: true });
-        return;
+      if (ac.signal.aborted) return;
+      if (res.headers.has("x-ratelimit-daily")) {
+        setLimits({
+          daily: Number(res.headers.get("x-ratelimit-daily")),
+          dailyMax: Number(res.headers.get("x-ratelimit-daily-max") || "25"),
+        });
       }
-      if (!res.ok || !res.body) {
-        updateLast({ text: "I couldn't reach the AI just now. Please try again in a moment.", error: true });
-        return;
-      }
-      const cats = (res.headers.get("x-kb-cats") || "").split(",").map((s) => s.trim()).filter(Boolean);
-
+      if (res.status === 429) return patch({ text: "Message limit reached. Please try again later.", error: true });
+      if (!res.ok || !res.body) return patch({ text: "I couldn’t connect just now. Please try again in a moment.", error: true });
+      const cats = (res.headers.get("x-kb-cats") || "").split(",").map((s) => s.trim());
       const reader = res.body.getReader();
       const dec = new TextDecoder();
-      let buf = "";
-      let full = "";
-      while (true) {
+      let buf = "", full = "";
+      while (!ac.signal.aborted) {
         const { done, value } = await reader.read();
         if (done) break;
         buf += dec.decode(value, { stream: true });
         const lines = buf.split("\n");
         buf = lines.pop() || "";
         for (const line of lines) {
-          const t = line.trim();
-          if (!t.startsWith("data: ")) continue;
-          const d = t.slice(6);
-          if (d === "[DONE]") continue;
+          if (!line.startsWith("data: ") || line.trim() === "data: [DONE]") continue;
           try {
-            const c = JSON.parse(d).choices?.[0]?.delta?.content;
-            if (c) {
-              full += c;
-              updateLast({ text: full });
+            const token = JSON.parse(line.slice(6)).choices?.[0]?.delta?.content;
+            if (typeof token === "string") {
+              full += token;
+              patch({ text: full });
             }
-          } catch {}
+          } catch { /* malformed SSE chunk */ }
         }
       }
-
-      // Bail if the conversation was reset (New chat) while the stream finished —
-      // otherwise we'd re-add the discarded exchange to history and suggestions.
-      if (gen !== chatGenRef.current) return;
-      if (!full.trim()) {
-        updateLast({ text: "I don't have an answer for that yet — try one of the topics below!", error: true });
-      } else {
-        const [html, sources] = await Promise.all([renderMarkdown(full), findSources(q)]);
-        if (gen !== chatGenRef.current) return;
-        updateLast({ text: full, html, sources });
-        histRef.current.push({ role: "user", content: q }, { role: "assistant", content: full });
-        histRef.current = histRef.current.slice(-20);
-        try {
-          localStorage.setItem(HISTORY_KEY, JSON.stringify(histRef.current));
-        } catch {}
+      if (ac.signal.aborted) return;
+      if (!full.trim()) return patch({ text: "I couldn’t finish that reply. Please try again.", error: true });
+      const html = await renderMarkdown(full);
+      if (ac.signal.aborted) return;
+      patch({ text: full, html });
+      inline.current?.react("approve");
+      history.current.push({ role: "user", content: q }, { role: "assistant", content: full });
+      history.current = history.current.slice(-20);
+      if (id && (!owner.current || owner.current === id)) {
+        try { localStorage.setItem(HISTORY_KEY + ":" + id, JSON.stringify(history.current)); } catch {}
       }
       setSuggestions(followUps(cats));
-    } catch (e) {
-      // An abort (New chat / navigation) is expected — don't flash an error.
-      if ((e as Error)?.name === "AbortError" || gen !== chatGenRef.current) return;
-      updateLast({ text: "Something went wrong. Please try again.", error: true });
+      // Related reading is optional. Don't keep Stop active while links load,
+      // and attach them only to the answer that requested them.
+      related.current = ac;
+      void findSources(reading ? pageContext.split(" — ")[0] : q, ac.signal).then((sources) => {
+        if (sources.length) patch({ sources });
+      });
+    } catch {
+      patch({ text: navigator.onLine ? "I lost the connection. Try again?" : "You’re offline. Reconnect to send your question.", error: true });
     } finally {
-      if (abortRef.current === ac) abortRef.current = null;
-      setStreaming(false);
-      streamingRef.current = false;
-    }
-  }
-
-  // Voice input (Web Speech API) — transcribes into the field and, like the main
-  // site, auto-sends 2s after the last finalized phrase.
-  function startVoice() {
-    const sw = window as unknown as SpeechWindow;
-    const SR = sw.SpeechRecognition || sw.webkitSpeechRecognition;
-    if (!SR) return;
-    let rec = recognitionRef.current;
-    if (!rec) {
-      rec = new SR();
-      rec.continuous = false;
-      rec.interimResults = true;
-      rec.lang = "en-US";
-      rec.onresult = (e) => {
-        let interim = "";
-        let final = "";
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const r = e.results[i];
-          if (r.isFinal) final += r[0].transcript;
-          else interim += r[0].transcript;
-        }
-        setInput(final || interim);
-        if (final) {
-          finalTranscriptRef.current = final;
-          if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-          silenceTimerRef.current = window.setTimeout(() => {
-            setListening(false);
-            try {
-              recognitionRef.current?.stop();
-            } catch {}
-            // A final result can arrive just after the panel closed (stop() still returns
-            // buffered audio); don't fire an unintended chat request when it's not open.
-            if (openRef.current) sendRef.current(inputRef.current?.value || finalTranscriptRef.current);
-          }, 2000);
-        }
-      };
-      rec.onend = () => setListening(false);
-      rec.onerror = () => setListening(false);
-      recognitionRef.current = rec;
-    }
-    try {
-      finalTranscriptRef.current = "";
-      rec.start();
-      setListening(true);
-    } catch {}
-  }
-
-  function toggleVoice() {
-    if (listening) {
-      if (silenceTimerRef.current) {
-        clearTimeout(silenceTimerRef.current);
-        silenceTimerRef.current = null;
+      if (request.current === ac) {
+        setStreaming(false);
+        request.current = null;
       }
-      try {
-        recognitionRef.current?.stop();
-      } catch {}
-      setListening(false);
-    } else {
-      startVoice();
     }
   }
 
-  const newChat = () => {
-    // Invalidate + abort any in-flight stream so it can't write back into the
-    // freshly-cleared history (see the generation guard in send()).
-    chatGenRef.current++;
-    abortRef.current?.abort();
-    abortRef.current = null;
-    streamingRef.current = false;
-    setStreaming(false);
-    setMsgs([]);
-    histRef.current = [];
+  async function toggleTilt() {
+    setMotionNote("");
+    if (tilt) {
+      actor.current?.disableMotion();
+      setTilt(false);
+      return;
+    }
+    const on = await actor.current?.enableMotion();
+    setTilt(!!on);
+    setMotionNote(on ? "Close chat and tilt your phone gently to see Amr lean." : "Tilt unavailable. Check motion access and reduced motion settings.");
+  }
+
+  async function copy(text: string) {
     try {
-      localStorage.removeItem(HISTORY_KEY);
-    } catch {}
-    setSuggestions(location.pathname.startsWith("/p/") ? ARTICLE_CHIPS : TOPICS);
-  };
+      await navigator.clipboard.writeText(text);
+      setStatus("Reply copied");
+    } catch { setStatus("Select the reply text to copy it."); }
+  }
 
   if (!open) return null;
-  const showWelcome = msgs.length === 0;
-  return (
-    <>
-      <div className="bchat-scrim" onClick={() => setOpen(false)} aria-hidden="true" />
-      <div className="bchat-panel" ref={panelRef} role="dialog" aria-modal="true" aria-label="Chat with ElharonyClaw">
-      <div className="bchat-bar" />
-      <header className="bchat-header">
-        <div className="bchat-avatar" aria-hidden="true">✦</div>
-        <div className="bchat-id">
-          <h3>ElharonyClaw</h3>
-          <p>Ask about fintech, the book, agile &amp; more</p>
-        </div>
-        <button className="bchat-icon" onClick={newChat} title="New chat" aria-label="New chat">＋</button>
-        <button className="bchat-icon" onClick={() => setOpen(false)} title="Close" aria-label="Close chat">×</button>
-      </header>
 
-      <div className="bchat-msgs" ref={scrollRef}>
-        {showWelcome && (
-          <div className="bchat-msg bchat-msg-bot">
-            Hi! I&apos;m <strong>ElharonyClaw</strong>, Amr&apos;s AI assistant. I can answer from his work in fintech,
-            digital banking, agile delivery, his book &ldquo;The Bilingual Executive&rdquo;
-            {typeof location !== "undefined" && location.pathname.startsWith("/p/") ? " — or this article you're reading" : ""}. What would you like to know?
-          </div>
-        )}
-        {msgs.map((m, i) => (
-          <div key={i} className={"bchat-msg " + (m.role === "user" ? "bchat-msg-user" : "bchat-msg-bot") + (m.error ? " bchat-err" : "")}>
-            {m.role === "assistant" && i === msgs.length - 1 && streaming && !m.text ? (
-              <span className="bchat-typing"><span /><span /><span /></span>
-            ) : m.html ? (
-              <>
-                <div className="bchat-md" dangerouslySetInnerHTML={{ __html: m.html }} />
-                {m.sources && m.sources.length > 0 && (
-                  <div className="bchat-sources">
-                    <span className="bchat-sources-label">Related reading</span>
-                    {m.sources.map((s) => (
-                      <a key={s.slug} href={`/p/${s.slug}`} className="bchat-source">{s.title}</a>
-                    ))}
-                  </div>
-                )}
-              </>
-            ) : (
-              <span>{m.text}{m.role === "assistant" && streaming && i === msgs.length - 1 ? <span className="bchat-cursor" /> : null}</span>
+  return (
+    <dialog ref={panel} className={"amr-chat" + (welcome ? " amr-start" : "")} id="amr-chat"
+      aria-labelledby="amr-title" aria-modal="true"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (settings) {
+          setSettings(false);
+          more.current?.focus();
+        } else close();
+      }}
+      onPointerDown={(e) => {
+        if (!menu.current?.contains(e.target as Node)) setSettings(false);
+      }}
+      onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div className="amr-sheet">
+        <header className="amr-top">
+          <div ref={mascot} className="amr-host" aria-hidden="true" />
+          <h2 id="amr-title"><span aria-hidden="true" />Ask Amr</h2>
+          <div className="amr-actions" ref={menu} onBlur={(e) => {
+            if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setSettings(false);
+          }}>
+            <button ref={more} aria-label="Chat options" aria-expanded={settings} aria-controls="amr-options"
+              onClick={() => setSettings(!settings)}><Icon name="more" /></button>
+            {settings && (
+              <section className="amr-options" id="amr-options" aria-label="Chat options">
+                <button onClick={reset}><Icon name="plus" />New chat</button>
+                <button onClick={toggleTilt} aria-pressed={tilt} disabled={!ready}>
+                  <Icon name="phone" />Phone tilt<span>{tilt ? "On" : "Off"}</span>
+                </button>
+                {motionNote && <p role="status">{motionNote}</p>}
+                <button onClick={toggleHidden} aria-pressed={!hidden}>
+                  <Icon name="user" />Show Amr on page<span>{hidden ? "Off" : "On"}</span>
+                </button>
+                <p>Open Ask Amr again from the site’s search menu.</p>
+              </section>
             )}
           </div>
-        ))}
-      </div>
+          <button aria-label="Close chat" onClick={close}><Icon name="close" /></button>
+          {welcome && (
+            <div className="amr-intro">
+              <h3>{reading ? "Let’s unpack this article." : "Hi, I’m Amr."}</h3>
+              <p>{reading ? "Ask me about the ideas here or how to put them to work." : "I’m your AI guide to Fintech Bilinguals. What would you like to explore?"}</p>
+            </div>
+          )}
+        </header>
 
-      {suggestions.length > 0 && (
-        <div className="bchat-chips">
-          {suggestions.map((s) => (
-            <button key={s} className="bchat-chip" onClick={() => send(s)} disabled={streaming}>{s}</button>
-          ))}
+        <div ref={scroller} className="amr-scroll"
+          onScroll={({ currentTarget: el }) => {
+            pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          }}>
+          {welcome ? (
+            <section className="amr-prompts" aria-label="Suggested questions">
+              {prompts.map(([icon, text]) => (
+                <button key={text} onClick={() => send(text)}>
+                  <Icon name={icon} />{text}<Icon name="arrow" />
+                </button>
+              ))}
+            </section>
+          ) : (
+            <div role="log" aria-label="Conversation" aria-busy={streaming}>
+              {msgs.map((m, i) => (
+                <div key={i} className={"amr-msg amr-" + m.role + (m.error ? " amr-error" : "")}>
+                  <span className="lb-visually-hidden">{m.role === "assistant" ? "Amr" : "You"}</span>
+                  {m.html
+                    ? <div className="amr-md" dangerouslySetInnerHTML={{ __html: m.html }} />
+                    : <span dir="auto">{m.text || (m.stopped ? "" : "Thinking…")}</span>}
+                  {m.stopped && <p className="amr-note">Reply stopped</p>}
+                  {!!m.sources?.length && (
+                    <section className="amr-sources">
+                      <h4>Related reading</h4>
+                      {m.sources.map((s) => (
+                        <Link key={s.slug} href={`/p/${encodeURIComponent(s.slug)}`} prefetch={false} onClick={close}>
+                          {s.title}<Icon name="arrow" />
+                        </Link>
+                      ))}
+                    </section>
+                  )}
+                  {m.role === "assistant" && i === msgs.length - 1 && !streaming && (
+                    <div className="amr-reply-actions">
+                      {m.error || m.stopped ?
+                        <button onClick={() => send(msgs[i - 1]?.text || "", true)}><Icon name="retry" />Try again</button> :
+                        <button onClick={() => copy(m.text)}><Icon name="copy" />Copy</button>}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {!welcome && !streaming && (reading || suggestions.length > 0) && (
+            <section className="amr-follow" aria-label="Explore more">
+              {reading && <button onClick={() => send(article[0][1])}>Discuss this article</button>}
+              {suggestions.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
+            </section>
+          )}
         </div>
-      )}
 
-      <form
-        className="bchat-input-row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(input);
-        }}
-      >
-        {voiceSupported && (
-          <button
-            type="button"
-            className={"bchat-mic" + (listening ? " recording" : "")}
-            onClick={toggleVoice}
-            disabled={streaming}
-            aria-pressed={listening}
-            title={listening ? "Stop voice input" : "Voice input"}
-            aria-label={listening ? "Stop voice input" : "Start voice input"}
-          >
-            <i className={"fa-solid " + (listening ? "fa-stop" : "fa-microphone")} aria-hidden="true" />
-          </button>
-        )}
-        <input
-          ref={inputRef}
-          className="bchat-input"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={listening ? "Listening…" : "Ask me anything…"}
-          maxLength={500}
-          aria-label="Message"
-        />
-        <button className="bchat-send" type="submit" disabled={streaming || !input.trim()} aria-label="Send">➤</button>
-      </form>
-
-      <div className="bchat-foot">
-        <span className="bchat-badge">GLM · KB-grounded</span>
-        {limits && <span>{limits.daily}/{limits.dailyMax} today</span>}
+        <footer className="amr-footer">
+          <div className="amr-status" role="status">{listening ? "Listening… Review your words before sending." : status}</div>
+          <form className="amr-compose" onSubmit={(e) => { e.preventDefault(); send(input); }}>
+            <textarea value={input} ref={inputEl} rows={1} maxLength={500} aria-label="Message"
+              placeholder={listening ? "Listening…" : reading ? "Ask about this article…" : "Ask a question…"}
+              onChange={(e) => {
+                if (listening) stopVoice();
+                setInput(e.target.value);
+                setStatus("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !matchMedia("(pointer:fine)").matches) return;
+                e.preventDefault();
+                send(input);
+              }} />
+            {voiceSupported && !streaming && (
+              <button type="button" className="amr-mic" aria-pressed={listening} onClick={toggleVoice}
+                aria-label={listening ? "Stop voice input" : "Start voice input"}>
+                <Icon name={listening ? "stop" : "mic"} />
+              </button>
+            )}
+            {streaming
+              ? <button key="stop" className="amr-send" aria-label="Stop reply" type="button" onClick={stopReply}><Icon name="stop" /></button>
+              : <button key="send" className="amr-send" type="submit" aria-label="Send" disabled={!input.trim()}><Icon name="send" /></button>}
+          </form>
+          <div className="amr-note"><span>AI replies can contain mistakes.</span>
+            {input.length >= 400 ? <span>{input.length}/500</span> : limits && <span>{limits.daily}/{limits.dailyMax} today</span>}
+          </div>
+        </footer>
       </div>
-      </div>
-    </>
+    </dialog>
   );
 }

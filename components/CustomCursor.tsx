@@ -5,7 +5,7 @@ import { useEffect } from "react";
 // pointer + a dot that expands over interactive elements. Native cursor stays visible.
 // (Per-card 3D tilt is intentionally omitted — it would fight the GSAP cardMicro scale.)
 const HOVER_SEL =
-  "a[href], button, .lb-card-v2, .lb-tag-chip, .lb-rx-btn, .blog-reaction-btn, .sc-btn, .lb-continue-card, .adm-btn, .mascot-float";
+  "a[href], button, .lb-card-v2, .lb-tag-chip, .lb-rx-btn, .blog-reaction-btn, .sc-btn, .lb-continue-card, .adm-btn";
 
 export default function CustomCursor() {
   useEffect(() => {

@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./blog.css";
+import "./amr.css";
 import SiteControls from "@/components/SiteControls";
 import ParticleBackground from "@/components/ParticleBackground";
 import HolidayEngine from "@/components/HolidayEngine";
 import Mascot from "@/components/Mascot";
-import MascotChat from "@/components/MascotChat";
 import ThemeManager from "@/components/ThemeManager";
 import AmbientColor from "@/components/AmbientColor";
 import CustomCursor from "@/components/CustomCursor";
@@ -74,7 +74,6 @@ export default function RootLayout({
         <CustomCursor />
         <HolidayEngine />
         <Mascot />
-        <MascotChat />
       </body>
     </html>
   );

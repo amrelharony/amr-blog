@@ -95,12 +95,7 @@
   /* Keep the floating chat button in the title area, clear of all three links. */
   .intro > div:first-child {
     min-height: 7rem;
-    padding-inline-end: 6rem;
-  }
-  body:has(.intro) :global(.mascot-float) {
-    width: 80px;
-    height: 140px;
-    right: 14px;
+    padding-inline-end: 4.5rem;
   }
   .podcast {
     border-inline-start: none;
@@ -109,8 +104,8 @@
 }
 
 @media (width > 46rem) {
-  /* Reserve the 160px launcher only where the page gutter cannot hold it. */
-  .intro { margin-inline-end: clamp(0px, 628px - 50vw, 172px) }
+  /* Reserve the Ask Amr button only where the page gutter cannot hold it. */
+  .intro { margin-inline-end: clamp(0px, 542px - 50vw, 88px) }
 }
 
 @media (max-width: 21rem) {

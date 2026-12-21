@@ -17,7 +17,7 @@ type Action =
   | { kind: "push"; href: string }
   | { kind: "navigate"; href: string } // full navigation (non-HTML routes like RSS)
   | { kind: "theme"; mode: ThemeMode }
-  | { kind: "chat" }; // opens MascotChat (the only launcher where the mascot is hidden)
+  | { kind: "chat" };
 
 interface Item {
   id: string;
@@ -73,7 +73,7 @@ export default function CommandPalette() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        toggle();
+        if (!document.querySelector("#amr-chat[open]")) toggle();
       }
     };
     document.addEventListener("keydown", onKey);
@@ -105,8 +105,8 @@ export default function CommandPalette() {
       {
         id: "chat",
         icon: "fa-comments",
-        label: "Ask ElharonyClaw",
-        hint: "AI assistant — article-aware",
+        label: "Ask Amr",
+        hint: "Chat about articles and fintech",
         action: { kind: "chat" },
       },
       ...(["auto", "light", "dark"] as ThemeMode[]).map<Item>((m) => ({
@@ -202,8 +202,6 @@ export default function CommandPalette() {
         break;
       case "chat": {
         close();
-        // MascotChat lives in the root layout, so this works even where the mascot
-        // itself is hidden (mobile article view) or never booted.
         (window as Window & { _openMascotChat?: () => void })._openMascotChat?.();
         break;
       }
@@ -221,9 +219,6 @@ export default function CommandPalette() {
     switch (e.key) {
       case "Escape":
         e.preventDefault();
-        // Stop the NATIVE event too: MascotChat listens for Escape on window, and a
-        // React synthetic stopPropagation wouldn't reach it — without this, dismissing
-        // the palette with Escape also closes an open chat panel.
         e.nativeEvent.stopImmediatePropagation();
         close();
         break;
