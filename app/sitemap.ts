@@ -10,9 +10,11 @@ export const revalidate = 3600;
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const articles = await getAllPublishedForSitemap();
 
+  // created_at records publication. The row also holds view and reaction counts,
+  // so updated_at cannot certify an editorial revision. Omit optional lastmod
+  // here until a dedicated revision timestamp is available.
   const articleEntries: MetadataRoute.Sitemap = articles.map((a) => ({
     url: SITE + "/p/" + encodeURIComponent(a.slug),
-    lastModified: a.created_at ? new Date(a.created_at) : undefined,
     changeFrequency: "monthly",
     priority: 0.8,
   }));

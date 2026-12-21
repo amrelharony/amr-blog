@@ -11,7 +11,7 @@ export async function GET() {
   const sb = createPublicClient();
   const { data, error } = await sb
     .from("longform_articles")
-    .select("title,slug,excerpt,content,created_at,updated_at,tags")
+    .select("title,slug,excerpt,content,created_at,tags")
     .eq("published", true)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -24,7 +24,6 @@ export async function GET() {
     excerpt: string | null;
     content: string | null;
     created_at: string;
-    updated_at: string | null;
     tags: string[] | null;
   }[];
 
@@ -45,7 +44,6 @@ export async function GET() {
         summary: a.excerpt || undefined,
         content_html: renderArticleHtml(a.content),
         date_published: new Date(a.created_at).toISOString(),
-        ...(a.updated_at ? { date_modified: new Date(a.updated_at).toISOString() } : {}),
         ...(a.tags?.length ? { tags: a.tags } : {}),
       })),
   };

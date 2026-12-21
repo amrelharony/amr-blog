@@ -39,7 +39,7 @@ export async function getFeedArticles(limit = 50, offset = 0): Promise<ArticleCa
 // Explicit column list (not "*") so heavyweight non-render columns — notably
 // the 384-float `embedding` vector — never ride along on every article render.
 const ARTICLE_COLUMNS =
-  "id,created_at,updated_at,title,slug,excerpt,content,cover_image,tags,category," +
+  "id,created_at,title,slug,excerpt,content,cover_image,tags,category," +
   "source_url,published,views,reactions,scheduled_at,linkedin_posted,series_name," +
   "series_order,tldr,pdf_url,pdf_name";
 

@@ -3,7 +3,6 @@
 export interface Article {
   id: string;
   created_at: string;
-  updated_at: string;
   title: string;
   slug: string;
   excerpt: string;

@@ -72,7 +72,6 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       siteName: community.name,
       authors: [author.url],
       publishedTime: a.created_at,
-      modifiedTime: a.updated_at,
       tags: a.tags,
     },
     twitter: {
@@ -114,7 +113,6 @@ export default async function ArticlePage({ params }: Params) {
     headline: a.title,
     description: a.excerpt || a.title,
     datePublished: a.created_at,
-    dateModified: a.updated_at,
     inLanguage: "en",
     wordCount: words,
     ...(a.tldr ? { abstract: a.tldr } : {}),

@@ -1,0 +1,76 @@
+import { Children, isValidElement } from "react";
+import { describe, expect, it, vi } from "vitest";
+import ArticlePage, { generateMetadata } from "@/app/p/[slug]/page";
+import { GET as jsonFeed } from "@/app/feed.json/route";
+import { GET as rssFeed } from "@/app/feed.xml/route";
+import sitemap from "@/app/sitemap";
+import { author, SITE } from "./community";
+import { reviewDate, reviewLanguages } from "./review-capacity";
+
+// The published date belongs to the article. Later row writes can include engagement.
+const article = {
+  id: "1",
+  title: "The Chinese Housing Paradox",
+  slug: "the-chinese-housing-paradox-empty-homes-high-prices",
+  created_at: "2023-10-31T06:30:00+00:00",
+  updated_at: "2026-12-15T14:44:33.430068+00:00",
+  content: "Article text",
+  excerpt: "An introduction",
+  tags: [],
+  views: 3,
+};
+const path = "/p/" + article.slug;
+const url = SITE + path;
+
+vi.mock("@/lib/queries/articles", () => ({
+  getArticleBySlug: async () => article,
+  getReadNextAndRelated: async () => ({ readNext: null, related: [] }),
+  getAllPublishedForSitemap: async () => [article],
+}));
+vi.mock("@/lib/supabase/public", () => ({
+  createPublicClient: () => ({
+    from: () => ({
+      select() { return this; },
+      eq() { return this; },
+      order() { return this; },
+      limit: async () => ({ data: [article], error: null }),
+    }),
+  }),
+}));
+
+describe("Public article dates", () => {
+  it("keeps publication and authorship on the canonical page without implying an edit", async () => {
+    const params = Promise.resolve({ slug: article.slug });
+    const metadata = await generateMetadata({ params });
+    expect(metadata.alternates?.canonical).toBe(path);
+    expect(metadata.openGraph).toMatchObject({ publishedTime: article.created_at, url: path });
+    expect(metadata.openGraph).not.toHaveProperty("modifiedTime");
+    const page = await ArticlePage({ params });
+    const scripts = Children.toArray(page.props.children).flatMap(child => {
+      if (!isValidElement<{ dangerouslySetInnerHTML: { __html: string } }>(child) || child.type !== "script") return [];
+      return [JSON.parse(child.props.dangerouslySetInnerHTML.__html)];
+    });
+    const post = scripts.find(item => item["@type"] === "BlogPosting");
+    expect(post).toMatchObject({ url, datePublished: article.created_at, author: { "@id": author["@id"] } });
+    expect(post).not.toHaveProperty("dateModified");
+  });
+
+  it("keeps published articles discoverable and retains verified exercise dates", async () => {
+    const rows = await sitemap();
+    const entry = rows.find(row => row.url === url);
+    expect(entry).toBeDefined();
+    expect(entry).not.toHaveProperty("lastModified");
+    for (const language of ["en", "ar"] as const) {
+      expect(rows.find(row => row.url === reviewLanguages[language])?.lastModified).toBe(reviewDate);
+    }
+  });
+
+  it("preserves the same publication instant in both feeds", async () => {
+    const json = await (await jsonFeed()).json();
+    expect(json.items[0]).toMatchObject({ url, date_published: "2023-10-31T06:30:00.000Z" });
+    expect(json.items[0]).not.toHaveProperty("date_modified");
+    const rss = await (await rssFeed()).text();
+    expect(rss).toContain("<link>" + url + "</link>");
+    expect(rss).toContain("<pubDate>Tue, 31 Oct 2023 06:30:00 GMT</pubDate>");
+  });
+});
