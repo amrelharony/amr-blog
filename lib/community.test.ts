@@ -35,6 +35,7 @@ describe("Community search identity", () => {
     const body = await response.text();
     const urls = Array.from(body.matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]);
     expect(robots().sitemap).toBe(SITE + "/sitemap.xml");
+    expect(robots()).not.toHaveProperty("host");
     for (const path of ["/podcast", "/archive/2025", "/p/open-banking", "/series/Payments%20%26%20API"]) {
       expect(urls).toContain(SITE + path);
     }
