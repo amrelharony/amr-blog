@@ -17,9 +17,12 @@ import sanitizeHtmlLib from "sanitize-html";
 
 export function sanitizeHtml(html: string): string {
   return sanitizeHtmlLib(html, {
+    // The article template owns the page title. Imported Markdown and raw
+    // HTML headings should join the reader's section outline below it.
+    transformTags: { h1: "h2" },
     allowedTags: [
       "p", "br", "hr",
-      "h1", "h2", "h3", "h4", "h5", "h6",
+      "h2", "h3", "h4", "h5", "h6",
       "strong", "em", "del", "b", "i", "code", "pre", "a", "sup", "sub",
       "ul", "ol", "li", "blockquote",
       "table", "thead", "tbody", "tr", "th", "td",

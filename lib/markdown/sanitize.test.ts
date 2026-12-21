@@ -2,6 +2,16 @@ import { describe, it, expect } from "vitest";
 import { sanitizeHtml } from "@/lib/markdown/sanitize";
 
 describe("sanitizeHtml (text-only blog)", () => {
+  it("keeps the page title unique while retaining imported section text", () => {
+    const html = sanitizeHtml(
+      '<h1 onclick="test()">An <em>imported</em> heading</h1>' +
+        '<h2>Next</h2><pre><code>&lt;h1&gt;</code></pre>',
+    );
+    expect(html).toBe(
+      '<h2>An <em>imported</em> heading</h2><h2>Next</h2><pre><code>&lt;h1&gt;</code></pre>',
+    );
+  });
+
   it("strips <img> tags from content", () => {
     const out = sanitizeHtml('<p>Before</p><img src="https://x/a.png" alt="A"><p>After</p>');
     expect(out).not.toContain("<img");
