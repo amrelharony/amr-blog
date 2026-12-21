@@ -11,7 +11,7 @@ const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 // authenticated (db/migrations/0015). This module only ever runs server-side
 // (secret-authed cron route + session-authed admin route), never in a browser.
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fintechbilinguals.amrelharony.com";
 const BATCH = 90;
 
 export interface BulletinArticle {

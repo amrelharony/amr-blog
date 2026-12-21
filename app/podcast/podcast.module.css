@@ -1,0 +1,26 @@
+.show.show { max-width: 1020px; padding-block: 32px 165px; overflow-wrap: anywhere }
+.show a, .show em { color: var(--accent) }
+.show a { font-weight: 600; text-underline-offset: 4px }
+.show a:hover { text-decoration: underline }
+.show :is(h1,h2,h3) { color: var(--text); font: 400 clamp(28px,4vw,42px)/1.12 var(--fb-serif); letter-spacing: -.035em; margin: 0 0 18px }
+.show h1 { font-size: clamp(44px,7vw,78px); max-width: 17ch; margin-top: 14px }
+.show h3 { font-size: 29px }
+.show p { font-size: 17px; color: var(--sub); max-width: 64ch; line-height: 1.65 }
+.show header, .show section { padding-block: clamp(28px,5vw,52px) }
+.show section { border-top: 1px solid var(--border) }
+.show nav { display: flex; flex-wrap: wrap; margin-top: 24px; gap: 8px 14px }
+.show nav a, .picks a { display: inline-flex; align-items: center; min-height: 44px }
+.show nav a { padding-inline: 14px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg2); font-size: 15px }
+.show header nav a:first-child { background: var(--accent); color: var(--fb-action-ink) }
+.picks { display: grid; grid-template-columns: 1fr 1fr; gap: 18px }
+.picks article { background: var(--bg2); border: 1px solid var(--border); padding: 24px; border-radius: 16px }
+.picks a { margin-top: 12px }
+.list { list-style: none; margin: 0; padding: 0 }
+.list a { display: grid; grid-template-columns: 9rem auto; align-items: center; min-height: 56px; padding-block: 10px; gap: 3px }
+.list li + li { border-top: 1px solid var(--border) }
+.list time { font-size: 14px; font-weight: 400; color: var(--sub) }
+@media (max-width: 700px) {
+  .picks, .list a { grid-template-columns: minmax(0,1fr) }
+  .show nav, .list { padding-inline-end: 50px }
+  .picks article { padding: 18px }
+}

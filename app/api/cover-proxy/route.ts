@@ -8,7 +8,7 @@ const ALLOWED_HOST = "ninughddcomniliqimlu.supabase.co";
 const MAX_BYTES = 5 * 1024 * 1024;
 const FETCH_TIMEOUT = 8000;
 const ALLOWED_CT = /^image\/(png|jpe?g|webp|gif|avif)(;|$)/i;
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fintechbilinguals.amrelharony.com";
 
 export async function GET(req: NextRequest) {
   const imageUrl = new URL(req.url).searchParams.get("url");

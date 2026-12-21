@@ -8,7 +8,7 @@
 //   LINKEDIN_ACCESS_TOKEN, LINKEDIN_PERSON_URN
 //   LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET, LINKEDIN_REFRESH_TOKEN (for auto-refresh)
 
-const SITE = 'https://blog.amrelharony.com';
+const SITE = 'https://fintechbilinguals.amrelharony.com';
 
 const SB_URL = process.env.SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_KEY;

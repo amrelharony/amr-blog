@@ -1,6 +1,5 @@
+import { SITE } from "@/lib/community";
 import type { MetadataRoute } from "next";
-
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
 
 const PRIVATE = ["/admin", "/review"];
 

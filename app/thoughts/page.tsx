@@ -1,3 +1,4 @@
+import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import "@/app/thoughts.css";
 import { getThoughts } from "@/lib/queries/microblog";
@@ -6,9 +7,8 @@ import ThoughtsFeed from "@/components/ThoughtsFeed";
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: "Thoughts",
-  description: "Short-form thoughts on Agile, FinTech, and Data by Amr Elharony.",
-  alternates: { canonical: "/thoughts" },
+  ...collectionMetadata("/thoughts", "Notes on fintech, agile teams and data",
+    "Read short notes from Amr Elharony on the everyday decisions behind fintech products, agile delivery and data teams."),
 };
 
 export default async function ThoughtsPage() {
@@ -18,7 +18,7 @@ export default async function ThoughtsPage() {
     <div className="thoughts-page">
       <header className="thoughts-head">
         <h1>Thoughts</h1>
-        <p className="blog-subtitle">Short notes on agile teams, fintech and data.</p>
+        <p className="blog-subtitle">Short notes on agile teams, fintech and data by <a href="https://amrelharony.com/" rel="author">Amr Elharony</a>.</p>
       </header>
       <main id="main-content" tabIndex={-1}>
         <ThoughtsFeed initial={initial} />

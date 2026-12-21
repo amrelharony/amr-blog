@@ -19,7 +19,7 @@ const resendLimiter = createIpWindow({ limit: 3, windowMs: 10 * 60_000 });
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SB_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fintechbilinguals.amrelharony.com";
 
 function esc(s: string) {
   return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

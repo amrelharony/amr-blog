@@ -1,3 +1,4 @@
+import { SITE as siteUrl, author } from "@/lib/community";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./blog.css";
@@ -10,12 +11,12 @@ import Mascot from "@/components/Mascot";
 import ThemeManager from "@/components/ThemeManager";
 import PwaRegister from "@/components/PwaRegister";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
-
 // Keep first paint in sync with the public network and lib/theme.ts.
 const THEME_SCRIPT = `(function(){var t;try{var m=document.cookie.match(/(?:^|;\\s*)amr_theme=(dark|light|auto)(?:;|$)/);t=m?m[1]:localStorage.getItem("theme")}catch{}var l=t==="light"||(t!=="dark"&&matchMedia("(prefers-color-scheme: light)").matches);document.documentElement.classList.toggle("light-mode",l);document.documentElement.dataset.amrTheme=l?"light":"dark"})();`;
 
 export const metadata: Metadata = {
+  authors: [{ name: author.name, url: author.url }],
+  robots: { "max-image-preview": "large" },
   metadataBase: new URL(siteUrl),
   title: {
     default: "Fintech Bilinguals — Amr Elharony",
@@ -24,7 +25,6 @@ export const metadata: Metadata = {
   description:
     "Speaking both business and tech: deep dives on fintech, agile, and digital transformation by Amr Elharony.",
   alternates: {
-    canonical: "/",
     types: {
       "application/rss+xml": "/feed.xml",
       "application/feed+json": "/feed.json",

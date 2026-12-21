@@ -1,3 +1,4 @@
+import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAllPublishedForArchive } from "@/lib/queries/articles";
@@ -7,9 +8,8 @@ import TrendingStrip from "@/components/TrendingStrip";
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: "Archive",
-  description: "Every article ever published, by year.",
-  alternates: { canonical: "/archive" },
+  ...collectionMetadata("/archive", "Article archive by year",
+    "Browse Amr Elharony’s articles by year, covering banking, fintech, business, leadership and software."),
 };
 
 export default async function ArchivePage() {

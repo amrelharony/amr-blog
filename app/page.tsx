@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { author, blog, community, podcast, publisher } from "@/lib/community";
+import { author, blog, community, podcast, publisher, website } from "@/lib/community";
 import styles from "./community.module.css";
 import { getFeedArticles } from "@/lib/queries/articles";
 import { FEED_PAGE_SIZE } from "@/lib/constants";
@@ -29,14 +29,18 @@ const description =
 export const metadata: Metadata = {
   title: { absolute: title },
   description,
+  alternates: {
+    canonical: community.url,
+    types: { "application/rss+xml": "/feed.xml", "application/feed+json": "/feed.json" },
+  },
   authors: [{ name: author.name, url: author.url }],
   openGraph: { title, description, type: "website", url: community.url, siteName: community.name },
-  twitter: { title, description, card: "summary" },
+  twitter: { title, description, card: "summary_large_image" },
 };
 
 const communitySchema = {
   "@context": "https://schema.org",
-  "@graph": [author, publisher, blog, podcast],
+  "@graph": [author, publisher, website, blog, podcast],
 };
 
 function topTags(list: ArticleCard[], n = 10): string[] {
@@ -87,7 +91,7 @@ export default async function FeedPage() {
               <path d="M19 30a13 13 0 0026 0M32 43v7m-6 0h12M25 21h4m-4 5h4m6-5h4m-4 5h4" />
             </g>
           </svg>
-          <h2 id="podcast-title">The podcast</h2>
+          <h2 id="podcast-title"><Link href="/podcast">Podcast episodes →</Link></h2>
           <div className={styles.channels}>
             <a href={community.spotify} aria-label="Listen on Spotify">
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -161,6 +165,14 @@ export default async function FeedPage() {
               <Link href="/tags">All topics →</Link>
             </section>
           )}
+          <nav className={styles.explore} aria-label="More from Amr Elharony">
+            <h2>More from Amr</h2>
+            <Link href="/archive">Browse the article archive</Link>
+            <Link href="/podcast">Fintech Bilinguals podcast</Link>
+            <a href="https://amrelharony.com/speaking#sessions">Panels and talks</a>
+            <a href="https://bilingualexecutive.amrelharony.com/">The Bilingual Executive series</a>
+            <a href="https://agile.amrelharony.com/book">Agile at Work comics</a>
+          </nav>
           <ReaderStats />
           <ForYou />
           <CollectionsStrip />

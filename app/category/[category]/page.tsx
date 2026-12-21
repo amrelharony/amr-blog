@@ -1,3 +1,4 @@
+import { author, website, SITE as siteUrl } from "@/lib/community";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -11,8 +12,6 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import { categoryCrumbs, breadcrumbJsonLd } from "@/lib/breadcrumbs";
 
 export const revalidate = 300;
-
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
 
 type Params = { params: Promise<{ category: string }> };
 
@@ -60,7 +59,8 @@ export default async function CategoryPage({ params }: Params) {
     name: `${cat.label} Articles`,
     description: cat.blurb,
     url: `${siteUrl}/category/${cat.slug}`,
-    isPartOf: { "@type": "WebSite", name: "Fintech Bilinguals", url: siteUrl },
+    isPartOf: website,
+    author,
     mainEntity: {
       "@type": "ItemList",
       numberOfItems: total,

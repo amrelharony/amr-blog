@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { author, blog, community, publisher } from "@/lib/community";
+import { author, blog, community, publisher, SITE as siteUrl } from "@/lib/community";
 import {
   getArticleBySlug,
   getPrebuiltArticleSlugs,
@@ -42,8 +42,6 @@ export const revalidate = 3600;
 // they are requested, with the same metadata and invalidation as warm pages.
 export const dynamicParams = true;
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
-
 type Params = { params: Promise<{ slug: string }> };
 
 export async function generateStaticParams() {
@@ -71,6 +69,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       title: a.title,
       description,
       url: `/p/${a.slug}`,
+      siteName: community.name,
+      authors: [author.url],
       publishedTime: a.created_at,
       modifiedTime: a.updated_at,
       tags: a.tags,
@@ -107,6 +107,10 @@ export default async function ArticlePage({ params }: Params) {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
+    "@id": url + "#article",
+    url,
+    image: url + "/opengraph-image",
+    ...(a.category ? { articleSection: a.category } : {}),
     headline: a.title,
     description: a.excerpt || a.title,
     datePublished: a.created_at,
@@ -156,29 +160,25 @@ export default async function ArticlePage({ params }: Params) {
       <div id="lbArticle" aria-live="polite">
         <article
           className="lb-article"
-          itemScope
-          itemType="https://schema.org/BlogPosting"
           data-article-id={a.id}
         >
           <header className="lb-article-header">
             <div className="lb-article-date lb-reveal">
-              <time dateTime={isoDate(a.created_at)} itemProp="datePublished">
+              <time dateTime={isoDate(a.created_at)}>
                 {fmtDate(a.created_at)}
               </time>
             </div>
-            <h1 className="lb-article-h1 lb-reveal" itemProp="headline">
+            <h1 className="lb-article-h1 lb-reveal">
               {a.title}
             </h1>
             {a.excerpt && (
-              <p className="lb-article-excerpt lb-reveal" itemProp="description">
+              <p className="lb-article-excerpt lb-reveal">
                 {a.excerpt}
               </p>
             )}
             <div className="lb-article-meta lb-reveal">
-              <span itemProp="author" itemScope itemType="https://schema.org/Person">
-                <meta itemProp="name" content="Amr Elharony" />
-                {readingTime(a.content)}
-              </span>
+              <span>By <a href={author.url} rel="author">{author.name}</a></span>
+              <span>{readingTime(a.content)}</span>
               <span aria-label={`${a.views || 0} views`}>👁 {a.views || 0} views</span>
             </div>
           </header>
@@ -220,7 +220,6 @@ export default async function ArticlePage({ params }: Params) {
 
           <div
             className="lb-content has-dropcap"
-            itemProp="articleBody"
             dangerouslySetInnerHTML={{ __html: html }}
           />
 
@@ -239,7 +238,7 @@ export default async function ArticlePage({ params }: Params) {
           {(a.tags || []).length > 0 && (
             <div className="lb-article-tags lb-reveal">
               {a.tags.map((t) => (
-                <span key={t} className="lb-card-tag" itemProp="keywords">
+                <span key={t} className="lb-card-tag">
                   {t}
                 </span>
               ))}
@@ -323,8 +322,8 @@ export default async function ArticlePage({ params }: Params) {
               </div>
               <div className="lb-author-bio">
                 Fintech author, speaker and mentor. Founder and host of{" "}
-                <Link href="/#podcast">Fintech Bilinguals</Link> and author of{" "}
-                <a href={community.books}>The Bilingual Executive series</a>.
+                <Link href="/podcast">Fintech Bilinguals</Link> and author of{" "}
+                <a href="https://bilingualexecutive.amrelharony.com/">The Bilingual Executive series</a>.
               </div>
               <div className="lb-author-links">
                 <a

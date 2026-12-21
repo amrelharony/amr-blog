@@ -92,20 +92,20 @@ const PG_PAGE = 1000;
 
 /** Every published article's sitemap fields (slug/date), paged past the cap. */
 export async function getAllPublishedForSitemap(): Promise<
-  Pick<ArticleCard, "slug" | "created_at">[]
+  Pick<ArticleCard, "slug" | "created_at" | "series_name">[]
 > {
   const sb = createPublicClient();
-  const out: Pick<ArticleCard, "slug" | "created_at">[] = [];
+  const out: Pick<ArticleCard, "slug" | "created_at" | "series_name">[] = [];
   for (let from = 0; from < 200000; from += PG_PAGE) {
     const { data, error } = await sb
       .from("longform_articles")
-      .select("slug,created_at")
+      .select("slug,created_at,series_name")
       .eq("published", true)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .range(from, from + PG_PAGE - 1);
     if (error) throw error;
-    const rows = (data ?? []) as Pick<ArticleCard, "slug" | "created_at">[];
+    const rows = (data ?? []) as Pick<ArticleCard, "slug" | "created_at" | "series_name">[];
     out.push(...rows);
     if (rows.length < PG_PAGE) break;
   }

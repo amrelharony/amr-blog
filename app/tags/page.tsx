@@ -1,3 +1,4 @@
+import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAllPublishedTagRows } from "@/lib/queries/articles";
@@ -7,9 +8,8 @@ import { TagCloud } from "@/components/DiscoveryLinks";
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: "Topics",
-  description: "Every topic on the blog, weighted by how much has been written about it.",
-  alternates: { canonical: "/tags" },
+  ...collectionMetadata("/tags", "Article topics",
+    "Explore topics from Amr Elharony’s articles on banking, fintech, software and leadership."),
 };
 
 export default async function TagsPage() {

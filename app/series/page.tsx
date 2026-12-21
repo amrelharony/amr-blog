@@ -1,3 +1,4 @@
+import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAllSeriesRows } from "@/lib/queries/articles";
@@ -7,9 +8,8 @@ import { fmtDate } from "@/lib/format";
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: "Series",
-  description: "Multi-part deep dives, in reading order.",
-  alternates: { canonical: "/series" },
+  ...collectionMetadata("/series", "Article series",
+    "Read multi-part articles by Amr Elharony in the order they were published."),
 };
 
 export default async function SeriesIndexPage() {

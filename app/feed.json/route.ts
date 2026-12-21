@@ -1,3 +1,4 @@
+import { SITE, author } from "@/lib/community";
 // JSON Feed 1.1 (https://jsonfeed.org/version/1.1) — same 50 items as
 // /feed.xml with full sanitized content_html. Advertised from the layout's
 // alternates.types.
@@ -5,8 +6,6 @@ import { createPublicClient } from "@/lib/supabase/public";
 import { renderArticleHtml } from "@/lib/markdown/parse";
 
 export const revalidate = 3600;
-
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
 
 export async function GET() {
   const sb = createPublicClient();
@@ -36,7 +35,7 @@ export async function GET() {
     feed_url: `${SITE}/feed.json`,
     description: "Speaking both business and tech in fintech.",
     language: "en",
-    authors: [{ name: "Amr Elharony", url: "https://amrelharony.com" }],
+    authors: [{ name: author.name, url: author.url }],
     items: articles
       .filter((a) => !isNaN(new Date(a.created_at).getTime()))
       .map((a) => ({

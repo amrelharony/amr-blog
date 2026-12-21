@@ -1,3 +1,5 @@
+import { collectionMetadata } from "@/lib/community";
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -33,12 +35,21 @@ export async function generateStaticParams(): Promise<{ tag: string }[]> {
 
 type Params = { params: Promise<{ tag: string }> };
 
+// Share the same public query between the page and its indexing decision.
+const tagRows = cache(async (tag: string) => {
+  if (!tag || tag.length > MAX_TAG_PARAM) notFound();
+  const rows = await getArticlesByTag(tag, CATEGORY_PAGE_SIZE + 1, 0);
+  if (rows.length === 0) notFound();
+  return rows;
+});
+
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const tag = decodeRouteParam((await params).tag);
+  const rows = await tagRows(tag);
   return {
-    title: `Tagged: ${tag}`,
-    description: `Articles tagged "${tag}" by Amr Elharony.`,
-    alternates: { canonical: `/tag/${encodeURIComponent(tag)}` },
+    ...(rows.length === 1 ? { robots: { index: false, follow: true } } : {}),
+    ...collectionMetadata(`/tag/${encodeURIComponent(tag)}`, `Tagged: ${tag}`,
+      `Articles tagged "${tag}" by Amr Elharony.`),
   };
 }
 
@@ -46,14 +57,7 @@ export default async function TagPage({ params }: Params) {
   // Decoded: on Vercel the param can arrive still percent-encoded, which matched
   // no rows and cached a 404 for a real tag (see lib/route-param.ts).
   const tag = decodeRouteParam((await params).tag);
-  // No stored tag is this long: 404 without a database round-trip.
-  if (!tag || tag.length > MAX_TAG_PARAM) notFound();
-  // One indexed query: a page plus a sentinel row. Only a tag with more than a
-  // page of articles (42 of ~9,300) also needs the exact count for the header.
-  const rows = await getArticlesByTag(tag, CATEGORY_PAGE_SIZE + 1, 0);
-  // 404 an empty/nonexistent tag rather than serving an indexable soft-404, matching
-  // /category, /series, and /archive (and /feed/tag, which already 404s).
-  if (rows.length === 0) notFound();
+  const rows = await tagRows(tag);
   const hasMore = rows.length > CATEGORY_PAGE_SIZE;
   const articles = hasMore ? rows.slice(0, CATEGORY_PAGE_SIZE) : rows;
   const total = hasMore ? Math.max(await getTagCount(tag), rows.length) : rows.length;

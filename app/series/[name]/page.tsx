@@ -1,3 +1,4 @@
+import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,9 +19,8 @@ type Params = { params: Promise<{ name: string }> };
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const name = decodeRouteParam((await params).name);
   return {
-    title: `Series: ${name}`,
-    description: `All parts of the "${name}" series, in reading order.`,
-    alternates: { canonical: `/series/${encodeURIComponent(name)}` },
+    ...collectionMetadata(`/series/${encodeURIComponent(name)}`, `Series: ${name}`,
+      `All parts of the "${name}" series, in reading order.`),
   };
 }
 

@@ -1,3 +1,4 @@
+import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,9 +19,8 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { year } = await params;
   return {
-    title: `${year} Archive`,
-    description: `All articles published in ${year}.`,
-    alternates: { canonical: `/archive/${year}` },
+    ...collectionMetadata(`/archive/${year}`, `${year} Archive`,
+      `All articles published in ${year}.`),
   };
 }
 

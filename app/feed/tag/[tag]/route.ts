@@ -1,3 +1,4 @@
+import { SITE, author } from "@/lib/community";
 // Per-tag RSS 2.0 feed — /feed/tag/<tag> mirrors /feed/category/<slug> but
 // scoped to one tag (tags are free-form, so no generateStaticParams; ISR
 // caches each requested tag for an hour).
@@ -7,8 +8,6 @@ import { decodeRouteParam } from "@/lib/route-param";
 import { esc } from "@/lib/format";
 
 export const revalidate = 3600;
-
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ tag: string }> }) {
   // Decoded for the same reason as /tag/[tag]: the param can arrive percent-encoded.
@@ -43,6 +42,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tag: st
       const link = `${SITE}/p/${encodeURIComponent(a.slug)}`;
       const cats = (a.tags || []).map((t) => `<category>${esc(t)}</category>`).join("");
       return `    <item>
+      <dc:creator>${esc(author.name)}</dc:creator>
       <title>${esc(a.title)}</title>
       <link>${link}</link>
       <description>${esc(a.excerpt || "")}</description>
@@ -56,7 +56,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tag: st
 
   const self = `${SITE}/feed/tag/${encodeURIComponent(clean)}`;
   const rss = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom">
 <channel>
   <title>${esc(clean)} — Fintech Bilinguals</title>
   <link>${SITE}/tag/${encodeURIComponent(clean)}</link>

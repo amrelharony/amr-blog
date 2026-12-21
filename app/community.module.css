@@ -230,3 +230,14 @@
   }
   .categories a[aria-current]::after { display: none }
 }
+
+.podcast h2 a { display: inline-flex; align-items: center; min-height: 44px; color: inherit }
+.podcast h2 a:hover { text-decoration: underline; text-underline-offset: 6px }
+.explore { display: grid; padding: 20px 0; border-block: 1px solid var(--border) }
+.explore h2 { font: 400 27px/1.2 var(--fb-serif); margin: 0 0 10px }
+.explore a { display: flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 550 }
+.explore a:hover { text-decoration: underline; text-underline-offset: 4px }
+@media (max-width: 480px) {
+  .podcast h2 a { font-size: 21px }
+  .explore { padding-inline-end: 56px }
+}

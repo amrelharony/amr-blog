@@ -10,7 +10,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { logEvent } from "@/lib/log";
 import { withRetry } from "@/lib/retry";
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fintechbilinguals.amrelharony.com";
 const BATCH = 90; // proven Resend batch size (lib/newsletter/send.ts)
 const PG_PAGE = 1000;
 const RESEND_TIMEOUT_MS = 15_000; // mirrors lib/newsletter/send.ts — never let one hung send wedge the run

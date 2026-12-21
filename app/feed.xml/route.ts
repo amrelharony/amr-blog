@@ -1,3 +1,4 @@
+import { SITE, author } from "@/lib/community";
 // RSS 2.0 feed — ported from api/rss.js. Served at /feed.xml.
 // Full-content: each item carries the sanitized rendered HTML in
 // <content:encoded> (readers get whole articles), excerpt stays in
@@ -8,8 +9,6 @@ import { esc } from "@/lib/format";
 import { renderArticleHtml } from "@/lib/markdown/parse";
 
 export const revalidate = 3600;
-
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://blog.amrelharony.com";
 
 /** CDATA-wrap arbitrary HTML; a literal "]]>" inside is split across sections. */
 function cdata(html: string): string {
@@ -48,6 +47,7 @@ export async function GET() {
       const link = `${SITE}/p/${encodeURIComponent(a.slug)}`;
       const cats = (a.tags || []).map((t) => `<category>${esc(t)}</category>`).join("");
       return `    <item>
+      <dc:creator>${esc(author.name)}</dc:creator>
       <title>${esc(a.title)}</title>
       <link>${link}</link>
       <description>${esc(a.excerpt || "")}</description>
@@ -61,7 +61,7 @@ export async function GET() {
     .join("\n");
 
   const rss = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
 <channel>
   <title>Fintech Bilinguals — Amr Elharony</title>
   <link>${SITE}/</link>

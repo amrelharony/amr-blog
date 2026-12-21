@@ -1,13 +1,13 @@
+import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import SearchPageClient from "@/components/SearchPageClient";
 
 export const metadata: Metadata = {
-  title: "Search",
-  description: "Full-text search across every article and thought.",
-  alternates: { canonical: "/search" },
-  robots: { index: true, follow: true },
+  ...collectionMetadata("/search", "Search articles and notes",
+    "Search Amr Elharony’s articles and short notes on banking, technology and agile delivery."),
+  robots: { index: false, follow: true },
 };
 
 export default function SearchPage() {

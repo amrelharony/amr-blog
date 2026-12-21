@@ -1,0 +1,85 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { author, community, podcast, preview, publisher, website } from "@/lib/community";
+import { getEpisodes } from "@/lib/podcast";
+import styles from "./podcast.module.css";
+
+export const revalidate = 86400;
+const title = "Fintech Bilinguals Podcast with Amr Elharony";
+const description = "Listen to Amr Elharony interview banking and technology practitioners about AI, data governance, risk and the people behind financial services.";
+export const metadata: Metadata = {
+  title: { absolute: title }, description,
+  alternates: { canonical: community.podcast, types: { "application/rss+xml": community.podcastFeed } },
+  openGraph: { type: "website", siteName: community.name, title, description, url: community.podcast, images: [preview] },
+  twitter: { card: "summary_large_image", title, description, images: [preview] },
+};
+
+export default async function PodcastPage() {
+  const episodes = await getEpisodes();
+  const structured = {
+    "@context": "https://schema.org",
+    "@graph": [author, publisher, website, {
+      ...podcast,
+      episode: episodes.map(e => ({
+        "@type": "PodcastEpisode", name: e.title, url: e.url, datePublished: e.date,
+        partOfSeries: { "@id": podcast["@id"] }, creator: { "@id": author["@id"] },
+      })),
+    }, {
+      "@type": "WebPage", name: title, description, url: community.podcast,
+      isPartOf: { "@id": website["@id"] }, mainEntity: { "@id": podcast["@id"] },
+    }],
+  };
+  return (
+    <main id="main-content" tabIndex={-1} className={"lb-wrap " + styles.show}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structured).replace(/</g, "\\u003c") }} />
+      <Link href="/">← Fintech Bilinguals articles</Link>
+      <header>
+        <p>Hosted by <a href={author.url} rel="author">Amr Elharony</a></p>
+        <h1>Fintech Bilinguals <em>Podcast</em></h1>
+        <p>How does a bank decide when an AI system is ready for customers? Who takes responsibility when a model gets it wrong? Amr asks the people making those decisions about the trade-offs behind their work.</p>
+        <nav aria-label="Follow the podcast">
+          <a href={community.spotify}>Listen on Spotify ↗</a>
+          <a href={community.streams}>Watch on YouTube ↗</a>
+          <a href={community.podcastFeed}>Podcast RSS</a>
+        </nav>
+      </header>
+      <section>
+        <h2>Two conversations to start with</h2>
+        <div className={styles.picks}>
+          <article>
+            <h3>Is your data ready for AI?</h3>
+            <p>Bishoy Sawiris explains how inconsistent records affect predictions and how a data team can show the business value of fixing them.</p>
+            <a href="https://www.youtube.com/watch?v=JE3kBQcxmuQ">Watch with Bishoy Sawiris ↗</a>
+          </article>
+          <article>
+            <h3>What does a risk officer bring to HR?</h3>
+            <p>Mariam Borai brings a market risk perspective to a question every bank faces. How should compensation reflect the risks people take?</p>
+            <a href="https://www.youtube.com/watch?v=OiFMbtWgm9Q">Watch with Mariam Borai ↗</a>
+          </article>
+        </div>
+      </section>
+      {episodes.length > 0 && (
+        <section id="episodes">
+          <h2>Listen by guest</h2>
+          <ul className={styles.list}>
+            {episodes.map(e => <li key={e.url}>
+              <a href={e.url}>
+                <time dateTime={e.date}>{new Date(e.date).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })}</time>
+                <span>{e.title.replace(/^Fintech Bilinguals with /i, "")} ↗</span>
+              </a>
+            </li>)}
+          </ul>
+        </section>
+      )}
+      <section>
+        <h2>About the host</h2>
+        <p><a href={author.url}>Amr Elharony</a> is a Cairo-based fintech author, speaker and mentor. His books explore how business and technology teams make decisions together.</p>
+        <nav aria-label="Explore Amr’s work">
+          <a href={community.books}>Books and comics</a>
+          <a href="https://amrelharony.com/speaking#sessions">Panels and talks</a>
+          <a href={community.companyLinkedin}>Fintech Bilinguals on LinkedIn</a>
+        </nav>
+      </section>
+    </main>
+  );
+}
