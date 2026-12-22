@@ -1,6 +1,7 @@
 "use client";
 import { ViewTransition, useLayoutEffect, useRef } from "react";
 import { engrave, motifFor, type Motif } from "@/lib/engraving";
+import { drawEngraving } from "@/lib/engraving-flat";
 import { relief } from "@/lib/scene/relief";
 
 // Plates redraw when the site theme or the reader's sepia setting changes. Both
@@ -22,23 +23,22 @@ function onThemeClass(redraw: () => void) {
 /** Small plates get fewer lines, or the hairlines would close up into a tint. */
 const densityFor = (height: number) => Math.min(1, Math.max(0.55, height / 190));
 
-/** The same strokes without light or depth, for browsers without WebGL2. */
+/** The same engraving on a plain canvas, for browsers without WebGL2. */
 function drawFlat(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, seed: string, motif: Motif, focus?: number) {
   const scale = Math.min(window.devicePixelRatio || 1, 2);
-  const w = (canvas.width = Math.round(canvas.clientWidth * scale));
-  const h = (canvas.height = Math.round(canvas.clientHeight * scale));
-  if (!w || !h) return;
+  const width = (canvas.width = Math.round(canvas.clientWidth * scale));
+  const height = (canvas.height = Math.round(canvas.clientHeight * scale));
+  if (!width || !height) return;
   const css = getComputedStyle(canvas);
-  const inks = [css.getPropertyValue("--ink-tech"), css.getPropertyValue("--ink-business")];
-  ctx.lineWidth = Math.max(1, 0.62 * scale);
-  ctx.lineJoin = "round";
-  for (const { ink, alpha, points } of engrave(seed, { motif, aspect: w / h, density: densityFor(canvas.clientHeight), focus })) {
-    ctx.strokeStyle = inks[ink];
-    ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    for (let i = 0; i < points.length; i += 3) ctx.lineTo(points[i] * h, points[i + 1] * h);
-    ctx.stroke();
-  }
+  const root = document.documentElement.classList;
+  drawEngraving(ctx, engrave(seed, { motif, aspect: width / height, density: densityFor(canvas.clientHeight), focus, detail: 0.5 }), {
+    width,
+    height,
+    inks: [css.getPropertyValue("--ink-tech").trim(), css.getPropertyValue("--ink-business").trim()],
+    ground: css.getPropertyValue("--plate").match(/#[\da-f]{6}/i)?.[0] ?? "#10282e",
+    light: root.contains("light-mode") || root.contains("lb-sepia"),
+    lineWidth: Math.max(1, 0.62 * scale),
+  });
   canvas.dataset.drawn = "";
 }
 

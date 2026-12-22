@@ -1,114 +1,78 @@
 // Raised, lit engravings for the article plates.
 //
 // Every plate on the page shares one hidden WebGL canvas, since browsers allow only
-// a handful of contexts, and copies its picture out into its own 2D canvas. The ink
-// stands above the paper: strands pass over and under each other, cast shadows, and
-// catch the light along their length the way engine-turned metal does. The pointer
-// is the lamp for all plates in view. On touch screens, scrolling moves it.
-import type { Stroke } from "@/lib/engraving";
+// a handful of contexts, and copies its picture out into its own 2D canvas. Lines of
+// ink stand above the paper, pass over and under each other and catch the light the
+// way engine-turned metal does. Solid figures are shaded with ruled lines. Both cast
+// shadows. The pointer is the lamp for all plates in view. On touch screens,
+// scrolling moves it.
+import type { Plate as Engraved, Surface } from "@/lib/engraving";
 import { prefersReducedMotion } from "@/lib/reveal";
 import { program, rgb, type Program } from "./gl";
+import { LINE_FRAGMENT, LINE_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from "./plate-shaders";
 
-const VERTEX = `
-layout(location = 0) in vec4 from; // x, y, z and ink: 1 + alpha for technology, 3 + alpha for business
-layout(location = 1) in vec4 to;
-uniform vec2 plate;  // width in plate heights, height in device pixels
-uniform vec2 tilt;
-uniform vec3 lamp;   // in plate units
-uniform float width; // in device pixels
-uniform int pass;    // 0 shadow, 1 mask, 2 ink
-out vec3 at;
-out vec3 run;
-out float strength;
-out float across;
-flat out int ink;
-const float DISTANCE = 2.6;
-vec3 lean(vec3 p) {
-  p -= vec3(plate.x * 0.5, 0.5, 0.0);
-  p.y = -p.y;
-  float c = cos(tilt.x), s = sin(tilt.x);
-  p = vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
-  c = cos(tilt.y); s = sin(tilt.y);
-  return vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);
+interface Batch { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number }
+interface Programs { lines: Program; solid: Program }
+
+function build(gl: WebGL2RenderingContext): Programs | null {
+  const lines = program(gl, LINE_VERTEX, LINE_FRAGMENT);
+  const solid = program(gl, SOLID_VERTEX, SOLID_FRAGMENT);
+  return lines && solid && { lines, solid };
 }
-vec2 flatten(vec3 p) { return p.xy * DISTANCE / (DISTANCE - p.z); }
-void main() {
-  int end = gl_VertexID & 1;
-  float edge = float(gl_VertexID >> 1) * 2.0 - 1.0;
-  float code = floor(from.w);
-  // A stroke's last point carries no ink, which leaves a gap before the next stroke.
-  if (from.w == 0.0 || to.w == 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  ink = code > 2.0 ? 1 : 0;
-  strength = from.w - code;
-  vec3 a = from.xyz, b = to.xyz;
-  if (pass == 0) {
-    // Ink further above the paper throws its shadow further from the lamp.
-    vec2 away = normalize(vec2(plate.x * 0.5, 0.5) - lamp.xy + 1e-4) * 0.42;
-    a = vec3(a.xy + away * a.z, 0.0);
-    b = vec3(b.xy + away * b.z, 0.0);
-  }
-  vec3 la = lean(a), lb = lean(b);
-  vec2 pa = flatten(la), pb = flatten(lb);
-  vec2 along = pb - pa;
-  along = along / max(length(along), 1e-6);
-  vec3 l = end == 0 ? la : lb;
-  vec2 p = end == 0 ? pa : pb;
-  // Nearer ink is wider. The mask is wider still: it clears a gap around the upper strand.
-  float half_ = 0.5 * width * (pass == 0 ? 2.6 : pass == 1 ? 2.7 : 0.8 + 2.2 * max(l.z, 0.0));
-  half_ = max(half_, 0.5);
-  p += vec2(-along.y, along.x) * edge * half_ / plate.y + along * float(end * 2 - 1) * 0.3 / plate.y;
-  at = l;
-  run = normalize(lb - la);
-  across = edge;
-  // The mask sits just below its own strand, so a strand never hides itself or its neighbours.
-  float depth = l.z - (pass == 1 ? 0.042 : 0.0);
-  gl_Position = vec4(p.x * 2.0 / plate.x, p.y * 2.0, -depth * 1.4, 1.0);
-}`;
 
-const FRAGMENT = `
-in vec3 at;
-in vec3 run;
-in float strength;
-in float across;
-flat in int ink;
-uniform vec3 lamp, inks[2];
-uniform vec2 plate;
-uniform float light;
-uniform int pass;
-out vec4 result;
-void main() {
-  if (pass == 0) {
-    float soft = (1.0 - across * across) * strength * mix(0.34, 0.11, light);
-    result = vec4(mix(vec3(0.0), vec3(0.09, 0.16, 0.16), light) * soft, soft);
-    return;
+/** Point, normal, ruling, crossing and ink for every corner of a surface's grid. */
+function mesh(surfaces: Surface[]) {
+  const corners = surfaces.reduce((n, s) => n + (s.rows + 1) * (s.cols + 1), 0);
+  const faces = surfaces.reduce((n, s) => n + s.rows * s.cols, 0);
+  const vertices = new Float32Array(corners * 9);
+  const indices = new Uint32Array(faces * 6);
+  let base = 0, v = 0, f = 0;
+  for (const { ink, rows, cols, points, rulings, crossings } of surfaces) {
+    const row = cols + 1;
+    const point = (i: number, j: number) => (i * row + j) * 3;
+    // The first and last columns of a closed loop are the same points.
+    const near = (a: number, b: number) => Math.abs(points[a] - points[b]) + Math.abs(points[a + 1] - points[b + 1]) + Math.abs(points[a + 2] - points[b + 2]) < 1e-5;
+    const loopV = cols > 2 && near(point(rows >> 1, 0), point(rows >> 1, cols)) && near(point(0, 0), point(0, cols));
+    const loopU = rows > 2 && near(point(0, cols >> 1), point(rows, cols >> 1)) && near(point(0, 0), point(rows, 0));
+    const normal = (i: number, j: number) => {
+      const up = point(i < rows ? i + 1 : loopU ? 1 : i, j), down = point(i > 0 ? i - 1 : loopU ? rows - 1 : i, j);
+      const right = point(i, j < cols ? j + 1 : loopV ? 1 : j), left = point(i, j > 0 ? j - 1 : loopV ? cols - 1 : j);
+      const ax = points[up] - points[down], ay = points[up + 1] - points[down + 1], az = points[up + 2] - points[down + 2];
+      const bx = points[right] - points[left], by = points[right + 1] - points[left + 1], bz = points[right + 2] - points[left + 2];
+      const n = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+      return [n, Math.hypot(...n)] as const;
+    };
+    for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) {
+      let [n, size] = normal(i, j);
+      // At a pole a whole row or column shares one point, so borrow the normal beside it.
+      if (size < 1e-9) [n, size] = normal(i, j < cols ? j + 1 : j - 1);
+      if (size < 1e-9) [n, size] = normal(i < rows ? i + 1 : i - 1, j);
+      const p = point(i, j);
+      size ||= 1;
+      vertices.set([
+        points[p], points[p + 1], points[p + 2], n[0] / size, n[1] / size, n[2] / size,
+        (j / cols) * rulings, (i / rows) * crossings, ink,
+      ], v);
+      v += 9;
+      if (i < rows && j < cols) {
+        const a = base + i * row + j;
+        indices.set([a, a + row, a + 1, a + 1, a + row, a + row + 1], f);
+        f += 6;
+      }
+    }
+    base += (rows + 1) * row;
   }
-  if (pass == 1) { result = vec4(0.0); return; }
-  vec3 source = vec3(lamp.x - plate.x * 0.5, 0.5 - lamp.y, lamp.z);
-  vec3 l = source - at;
-  float reach = 1.0 / (1.0 + dot(l, l) * 0.3);
-  l = normalize(l);
-  vec3 h = normalize(l + vec3(0.0, 0.0, 1.0));
-  // Light on a thread depends on its direction, not on a surface normal.
-  float t = dot(run, l), g = dot(run, h);
-  float lit = sqrt(max(1.0 - t * t, 0.0)) * reach;
-  float sheen = pow(sqrt(max(1.0 - g * g, 0.0)), 130.0) * reach;
-  vec3 base = inks[ink], other = inks[1 - ink];
-  // Colour-shifting ink: the edge of the sheen leans towards the other ink.
-  vec3 shifted = mix(base, other, smoothstep(0.05, 0.4, sheen) * (1.0 - smoothstep(0.4, 0.9, sheen)) * 0.45);
-  vec3 dark = shifted * (0.62 + 0.55 * lit) + mix(vec3(1.0), base, 0.5) * sheen * 0.62;
-  vec3 paper = mix(shifted * (0.96 - 0.3 * lit), mix(base, vec3(1.0, 0.93, 0.80), 0.55), smoothstep(0.35, 0.95, sheen) * 0.42);
-  vec3 color = mix(dark, paper, light);
-  float cover = clamp(strength * mix(0.74 + 0.4 * lit + sheen, 0.92 + 0.2 * lit, light), 0.0, 1.0);
-  result = vec4(color * cover, cover);
-}`;
+  return { vertices, indices };
+}
 
 interface Plate {
   canvas: HTMLCanvasElement;
   out: CanvasRenderingContext2D;
-  /** Rebuilds the strokes for the plate's current shape. */
-  strokes: (aspect: number, height: number) => Stroke[];
-  buffer: WebGLBuffer | null;
-  points: number;
+  /** Rebuilds the engraving for the plate's current shape. */
+  engrave: (aspect: number, height: number) => Engraved;
+  lines: Batch | null;
+  solid: Batch | null;
+  shadow: boolean;
   width: number;
   height: number;
   visible: boolean;
@@ -147,11 +111,11 @@ class Relief {
   static create(): Relief | null {
     const canvas = document.createElement("canvas");
     const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, depth: true });
-    const built = gl && program(gl, VERTEX, FRAGMENT);
+    const built = gl && build(gl);
     return gl && built ? new Relief(canvas, gl, built) : null;
   }
 
-  private constructor(private canvas: HTMLCanvasElement, private gl: WebGL2RenderingContext, private built: Program) {
+  private constructor(private canvas: HTMLCanvasElement, private gl: WebGL2RenderingContext, private built: Programs) {
     canvas.width = canvas.height = 2;
     this.watcher = new IntersectionObserver((entries) => {
       for (const e of entries) {
@@ -171,11 +135,11 @@ class Relief {
     // picture meanwhile, and are drawn again once the context is back.
     canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
     canvas.addEventListener("webglcontextrestored", () => {
-      const again = program(gl, VERTEX, FRAGMENT);
+      const again = build(gl);
       if (!again) return;
       this.built = again;
       for (const plate of this.plates) {
-        plate.buffer = null;
+        plate.lines = plate.solid = null;
         plate.width = 0;
         plate.dirty = true;
       }
@@ -190,9 +154,9 @@ class Relief {
     window.addEventListener("scroll", () => this.stir(), { passive: true });
   }
 
-  mount(canvas: HTMLCanvasElement, out: CanvasRenderingContext2D, strokes: Plate["strokes"]): ReliefPlate {
+  mount(canvas: HTMLCanvasElement, out: CanvasRenderingContext2D, engrave: Plate["engrave"]): ReliefPlate {
     const plate: Plate = {
-      canvas, out, strokes, buffer: null, points: 0, width: 0, height: 0,
+      canvas, out, engrave, lines: null, solid: null, shadow: true, width: 0, height: 0,
       visible: false, lifted: false, tilt: { x: 0, y: 0 }, dirty: true,
     };
     this.plates.add(plate);
@@ -216,7 +180,7 @@ class Relief {
         this.byCanvas.delete(canvas);
         this.watcher.unobserve(canvas);
         this.sizer.unobserve(canvas);
-        this.gl.deleteBuffer(plate.buffer);
+        this.discard(plate);
       },
     };
   }
@@ -253,32 +217,68 @@ class Relief {
     if (more) this.frame = requestAnimationFrame(this.tick);
   };
 
+  private discard(plate: Plate) {
+    for (const batch of [plate.lines, plate.solid]) {
+      if (!batch) continue;
+      this.gl.deleteVertexArray(batch.array);
+      batch.buffers.forEach((b) => this.gl.deleteBuffer(b));
+    }
+    plate.lines = plate.solid = null;
+  }
+
+  private batch(count: number, data: Float32Array, stride: number, sizes: number[], step: number): Batch {
+    const { gl } = this;
+    const array = gl.createVertexArray(), buffer = gl.createBuffer();
+    gl.bindVertexArray(array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    let offset = 0;
+    sizes.forEach((size, at) => {
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, size, gl.FLOAT, false, stride, offset);
+      gl.vertexAttribDivisor(at, step);
+      offset += size * 4;
+    });
+    return { array, buffers: [buffer], count };
+  }
+
   private load(plate: Plate, width: number, height: number) {
     const { gl } = this;
-    const strokes = plate.strokes(width / height, plate.canvas.clientHeight);
+    const { strokes, surfaces, shadow } = plate.engrave(width / height, plate.canvas.clientHeight);
+    this.discard(plate);
     const total = strokes.reduce((n, s) => n + s.points.length / 3 + 1, 0);
-    const data = new Float32Array(total * 4);
-    let i = 0;
-    for (const { ink, alpha, points } of strokes) {
-      for (let p = 0; p < points.length; p += 3) {
-        data[i++] = points[p];
-        data[i++] = points[p + 1];
-        data[i++] = points[p + 2];
-        data[i++] = ink * 2 + 1 + Math.min(alpha, 0.99);
+    if (total) {
+      const data = new Float32Array(total * 4);
+      let i = 0;
+      for (const { ink, alpha, points } of strokes) {
+        for (let p = 0; p < points.length; p += 3) {
+          data[i++] = points[p];
+          data[i++] = points[p + 1];
+          data[i++] = points[p + 2];
+          data[i++] = ink * 2 + 1 + Math.min(alpha, 0.99);
+        }
+        i += 4;
       }
-      i += 4;
+      // One instance per segment, which reads its own point and the next.
+      plate.lines = this.batch(total - 1, data, 16, [4, 4], 1);
     }
-    plate.buffer ??= gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, plate.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    plate.points = total;
+    if (surfaces.length) {
+      const { vertices, indices } = mesh(surfaces);
+      plate.solid = this.batch(indices.length, vertices, 36, [3, 3, 3], 0);
+      const order = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, order);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+      plate.solid.buffers.push(order);
+    }
+    gl.bindVertexArray(null);
+    plate.shadow = shadow;
     plate.width = width;
     plate.height = height;
   }
 
   /** Draws one plate. Returns whether it is still settling and wants another frame. */
   private draw(plate: Plate, box: DOMRect): boolean {
-    const { gl, built } = this;
+    const { gl } = this;
     const { canvas, out, tilt } = plate;
     // Always at least two device pixels per CSS pixel: hairlines need them.
     const scale = Math.max(2, Math.min(window.devicePixelRatio || 1, 2.5));
@@ -300,8 +300,10 @@ class Relief {
     const x = (from.x - box.left) / box.height;
     const y = (from.y - box.top) / box.height;
     const aspect = width / height;
+    // Solids turn further. Wide plates can't, or their edges would show.
+    const swing = plate.solid && aspect < 1.6 ? 1.7 : 1;
     const aim = plate.lifted && this.moving
-      ? { x: (y - 0.5) * 0.42, y: (x / aspect - 0.5) * 0.5 }
+      ? { x: (y - 0.5) * 0.42 * swing, y: (x / aspect - 0.5) * 0.5 * swing }
       : { x: Math.max(-0.16, Math.min(0.16, ((box.top + box.height / 2) / window.innerHeight - 0.5) * 0.32)), y: 0 };
     if (this.moving && canvas.dataset.drawn !== undefined) {
       tilt.x += (aim.x - tilt.x) * 0.14;
@@ -312,43 +314,74 @@ class Relief {
     }
 
     const css = getComputedStyle(canvas);
+    const inks = [...rgb(css.getPropertyValue("--ink-tech")), ...rgb(css.getPropertyValue("--ink-business"))];
     const root = document.documentElement.classList;
+    const light = root.contains("light-mode") || root.contains("lb-sepia") ? 1 : 0;
+    const { lines, solid } = plate;
+    const start = ({ handle, at }: Program, batch: Batch) => {
+      gl.useProgram(handle);
+      gl.bindVertexArray(batch.array);
+      gl.uniform2f(at.plate, aspect, height);
+      gl.uniform2f(at.tilt, tilt.x, tilt.y);
+      gl.uniform3f(at.lamp, x, y, 0.62);
+      gl.uniform1f(at.light, light);
+      gl.uniform3fv(at.inks, inks);
+      return at;
+    };
+    const drawSolid = (at: Program["at"], pass: number) => {
+      gl.uniform1i(at.pass, pass);
+      gl.drawElements(gl.TRIANGLES, solid!.count, gl.UNSIGNED_INT, 0);
+    };
+    /** Fills in depth alone, so that whatever is drawn next is hidden behind it. */
+    const depthOnly = (draw: () => void) => {
+      gl.colorMask(false, false, false, false);
+      gl.depthMask(true);
+      draw();
+      gl.colorMask(true, true, true, true);
+      gl.depthMask(false);
+    };
+
     gl.viewport(0, 0, width, height);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.depthMask(true);
-    gl.colorMask(true, true, true, true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(built.handle);
-    gl.uniform2f(built.at.plate, aspect, height);
-    gl.uniform2f(built.at.tilt, tilt.x, tilt.y);
-    gl.uniform3f(built.at.lamp, x, y, 0.62);
-    gl.uniform1f(built.at.width, 0.95 * scale);
-    gl.uniform1f(built.at.light, root.contains("light-mode") || root.contains("lb-sepia") ? 1 : 0);
-    gl.uniform3fv(built.at.inks, [...rgb(css.getPropertyValue("--ink-tech")), ...rgb(css.getPropertyValue("--ink-business"))]);
-    gl.bindBuffer(gl.ARRAY_BUFFER, plate.buffer);
-    for (const at of [0, 1]) {
-      gl.enableVertexAttribArray(at);
-      gl.vertexAttribPointer(at, 4, gl.FLOAT, false, 16, at * 16);
-      gl.vertexAttribDivisor(at, 1);
-    }
-    const pass = (n: number) => {
-      gl.uniform1i(built.at.pass, n);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, plate.points - 1);
-    };
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.disable(gl.DEPTH_TEST);
-    pass(0);
     gl.enable(gl.DEPTH_TEST);
+    if (solid) {
+      const at = start(this.built.solid, solid);
+      gl.uniform1f(at.gap, 2.1 * scale);
+      // Each layer of shadow lies just above the last, so it darkens a spot only once.
+      gl.depthFunc(gl.LESS);
+      for (let layer = 0; plate.shadow && layer < 6; layer++) {
+        gl.uniform1f(at.layer, layer / 5);
+        drawSolid(at, 0);
+      }
+      gl.depthFunc(gl.LEQUAL);
+      depthOnly(() => drawSolid(at, 1));
+    }
     gl.depthFunc(gl.LEQUAL);
-    gl.colorMask(false, false, false, false);
-    pass(1);
-    gl.colorMask(true, true, true, true);
-    gl.depthMask(false);
-    pass(2);
+    if (lines) {
+      const at = start(this.built.lines, lines);
+      gl.uniform1f(at.width, 0.95 * scale);
+      const pass = (n: number) => {
+        gl.uniform1i(at.pass, n);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lines.count);
+      };
+      if (!solid) {
+        gl.disable(gl.DEPTH_TEST);
+        pass(0);
+        gl.enable(gl.DEPTH_TEST);
+        depthOnly(() => pass(1));
+      }
+      gl.depthMask(false);
+      pass(2);
+    }
+    if (solid) drawSolid(start(this.built.solid, solid), 2);
     gl.depthMask(true);
+    gl.bindVertexArray(null);
 
     out.clearRect(0, 0, width, height);
     out.drawImage(this.canvas, 0, this.canvas.height - height, width, height, 0, 0, width, height);

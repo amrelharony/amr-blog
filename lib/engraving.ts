@@ -1,22 +1,52 @@
-// Banknote-style line engravings, generated from a seed (an article slug, a
-// category, a series name). The same seed always gives the same plate, so the
-// feed card, the article header and the share image of one article match without
-// storing any artwork. Pure math, no DOM: lib/scene/relief.ts lights it as raised
-// ink on the page and lib/og.tsx serializes it, seen flat, to SVG for the share images.
+// Banknote-style engravings, generated from a seed (an article slug, a category, a
+// series name). The same seed always gives the same plate, so the feed card, the
+// article header and the share image of one article match without storing any artwork.
+// Pure math, no DOM: lib/scene/relief.ts lights it on the page, and
+// lib/engraving-flat.ts draws it for share images and older browsers.
+//
+// This file holds the four figures made of lines alone. The solids are in lib/figures.ts,
+// and lib/figure-order.ts decides which article gets which.
 //
 // Two inks are always interwoven, one for each language the site speaks:
 // ink 0 is technology (teal) and ink 1 is business (copper).
 
-export type Motif = "rosette" | "orbits" | "ribbon" | "lattice";
+import { figureIndex, hash } from "./figure-order";
+import { FIGURES, Kit, type FigureName } from "./figures";
+
+type LineFigure = "rosette" | "orbits" | "ribbon" | "lattice";
+/** What a plate shows: one of the four flat line figures, or a solid from lib/figures.ts. */
+export type Motif = LineFigure | FigureName;
+export type Ink = 0 | 1;
 
 /**
  * A polyline as [x0, y0, z0, x1, y1, z1, …]. The plate is 1 unit high and `aspect`
  * wide, and z is the height of the ink above the paper in the same unit.
  */
 export interface Stroke {
-  ink: 0 | 1;
+  ink: Ink;
   alpha: number;
   points: Float32Array;
+}
+
+/**
+ * A curved face as a grid of (rows + 1) × (cols + 1) points in the same space as a
+ * stroke. Engraved lines run along the rows, `rulings` of them side by side, and
+ * `crossings` more run across them in deep shade.
+ */
+export interface Surface {
+  ink: Ink;
+  rows: number;
+  cols: number;
+  points: Float32Array;
+  rulings: number;
+  crossings: number;
+}
+
+export interface Plate {
+  strokes: Stroke[];
+  surfaces: Surface[];
+  /** Whether solids cast a shadow on the paper behind them. */
+  shadow: boolean;
 }
 
 export interface EngravingOptions {
@@ -27,10 +57,12 @@ export interface EngravingOptions {
   density?: number;
   /** Horizontal centre of the figure, 0–1. Seeded when omitted. Also centres a rosette vertically. */
   focus?: number;
+  /** 0–1. Fewer facets on solids, for drawing without a graphics card. */
+  detail?: number;
 }
 
 const TAU = Math.PI * 2;
-const MOTIFS: Motif[] = ["rosette", "orbits", "ribbon", "lattice"];
+export const MOTIFS = ["rosette", "orbits", "ribbon", "lattice", ...(Object.keys(FIGURES) as FigureName[])] as const;
 const CATEGORY_MOTIF: Record<string, Motif> = {
   fintech: "rosette",
   leadership: "orbits",
@@ -40,8 +72,7 @@ const CATEGORY_MOTIF: Record<string, Motif> = {
 
 /** FNV-1a, folded into a mulberry32 stream of numbers in [0, 1). */
 export function seeded(seed: string): () => number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 0x01000193);
+  let h = hash(seed) | 0;
   return () => {
     h = (h + 0x6d2b79f5) | 0;
     let t = Math.imul(h ^ (h >>> 15), 1 | h);
@@ -50,9 +81,9 @@ export function seeded(seed: string): () => number {
   };
 }
 
-/** Each category has its own figure. Uncategorized pieces pick one by seed. */
+/** Category pages have figures of their own. Everything else, articles included, goes by its slug or name. */
 export function motifFor(category: string | null | undefined, seed: string): Motif {
-  return CATEGORY_MOTIF[(category || "").toLowerCase()] ?? MOTIFS[Math.floor(seeded("motif:" + seed)() * MOTIFS.length)];
+  return CATEGORY_MOTIF[(category || "").toLowerCase()] ?? MOTIFS[figureIndex(seed)];
 }
 
 function trace(steps: number, at: (t: number) => [number, number, number]): Float32Array {
@@ -81,8 +112,8 @@ function ring(
   }
 }
 
-export function engrave(seed: string, options: EngravingOptions): Stroke[] {
-  const { motif, aspect, density = 1 } = options;
+export function engrave(seed: string, options: EngravingOptions): Plate {
+  const { motif, aspect, density = 1, detail = 1 } = options;
   const random = seeded(seed);
   const pick = (min: number, max: number) => min + random() * (max - min);
   const whole = (min: number, max: number) => Math.floor(pick(min, max + 1));
@@ -91,6 +122,12 @@ export function engrave(seed: string, options: EngravingOptions): Stroke[] {
   // article go on to use the same numbers.
   const drift = pick(0.36, 0.64);
   const cx = aspect * (options.focus ?? drift);
+  if (motif in FIGURES) {
+    // Solids stay near the middle, where they can fill the plate.
+    const kit = new Kit(random, aspect, options.focus === undefined ? aspect * (0.5 + (drift - 0.5) * 0.5) : cx, detail);
+    FIGURES[motif as FigureName](kit);
+    return kit;
+  }
   const out: Stroke[] = [];
 
   if (motif === "rosette") {
@@ -181,23 +218,5 @@ export function engrave(seed: string, options: EngravingOptions): Stroke[] {
       }
     });
   }
-  return out;
-}
-
-/** The plate as one SVG document, for renderers without a canvas. */
-export function engravingSvg(
-  strokes: Stroke[], width: number, height: number, inks: readonly [string, string], lineWidth = 1,
-): string {
-  // Strokes that share an ink and an alpha collapse into one path.
-  const paths = new Map<string, string>();
-  for (const { ink, alpha, points } of strokes) {
-    let d = "";
-    for (let i = 0; i < points.length; i += 3) {
-      d += `${i ? "L" : "M"}${(points[i] * height).toFixed(1)} ${(points[i + 1] * height).toFixed(1)}`;
-    }
-    const key = `stroke="${inks[ink]}" stroke-opacity="${alpha.toFixed(2)}"`;
-    paths.set(key, (paths.get(key) || "") + d);
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" stroke-width="${lineWidth}">${
-    [...paths].map(([key, d]) => `<path ${key} d="${d}"/>`).join("")}</svg>`;
+  return { strokes: out, surfaces: [], shadow: true };
 }

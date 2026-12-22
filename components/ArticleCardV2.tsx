@@ -19,7 +19,7 @@ export default function ArticleCardV2({ a, idx, travels = true }: { a: ArticleCa
       href={`/p/${a.slug}`}
       aria-label={a.title}
     >
-      <Engraving seed={a.slug} category={a.category} travels={travels} />
+      <Engraving seed={a.slug} travels={travels} />
       <div className="lb-card-v2-body">
         <div className="lb-card-v2-date">
           {fmtDate(a.created_at)}

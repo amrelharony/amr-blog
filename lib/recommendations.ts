@@ -14,7 +14,6 @@ export function recommendation(a: ArticleCard, includeExcerpt = false) {
   return {
     id: a.id,
     slug: a.slug,
-    category: a.category,
     title: a.title,
     date: fmtDate(a.created_at),
     excerpt: includeExcerpt ? a.excerpt : undefined,

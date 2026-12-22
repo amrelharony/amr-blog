@@ -23,7 +23,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
     title: (article?.title || "Fintech Bilinguals").slice(0, 140),
     label: article?.category || "Fintech Bilinguals",
     seed: slug,
-    motif: motifFor(article?.category, slug),
+    motif: motifFor(null, slug),
     footer: article ? "Amr Elharony · Fintech Bilinguals" : "Amr Elharony",
   });
 }

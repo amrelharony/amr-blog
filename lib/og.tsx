@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
-import { engrave, engravingSvg, type Motif } from "@/lib/engraving";
+import { engrave, type Motif } from "@/lib/engraving";
+import { engravingSvg } from "@/lib/engraving-flat";
 
 // One layout for every generated share image. The engraving comes from the same
 // seed as the on-site plate, so a shared link and the page behind it match. No
@@ -26,8 +27,8 @@ export function shareImage({ title, label, detail, seed, motif, footer }: {
   footer: string;
 }) {
   const svg = engravingSvg(
-    engrave(seed, { motif, aspect: PLATE / ogSize.height, focus: 0.5, density: 1.15 }),
-    PLATE, ogSize.height, [INK.tech, INK.business], 1.15,
+    engrave(seed, { motif, aspect: PLATE / ogSize.height, focus: 0.5, density: 1.15, detail: 0.45 }),
+    { width: PLATE, height: ogSize.height, inks: [INK.tech, INK.business], ground: "#13343c", light: false, lineWidth: 1.15 },
   );
   return new ImageResponse(
     (
