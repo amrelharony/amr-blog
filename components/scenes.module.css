@@ -95,3 +95,5 @@
 .talk.talk { --ink-tech: #80d7c6; --ink-business: #e7b576; position: relative; overflow: hidden; padding: 0 }
 .talk svg { display: block; width: 100%; height: 100%; transition: opacity .6s }
 .talk canvas[data-drawn] + svg { opacity: 0 }
+
+@media print { .figure, .caseload { display: none } }
