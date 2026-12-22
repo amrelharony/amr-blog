@@ -213,7 +213,9 @@ export default function LibraryClient() {
                   <ul>
                     {list.map((a) => (
                       <li key={a.id} className={`lb-library-ann hl-${a.color}`}>
-                        <span className="lb-library-ann-text">“{a.text.slice(0, 160)}”</span>
+                        {h?.slug
+                          ? <Link className="lb-library-ann-text" prefetch={false} href={`/p/${h.slug}#hl-${encodeURIComponent(a.id)}`}>“{a.text.slice(0, 160)}”</Link>
+                          : <span className="lb-library-ann-text">“{a.text.slice(0, 160)}”</span>}
                         {a.note && <span className="lb-library-ann-note">{a.note}</span>}
                       </li>
                     ))}

@@ -3,6 +3,8 @@ import { useEffect } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { ensureAnonSession } from "@/lib/supabase/anon";
 import { recordReadingDay } from "@/lib/reader-stats";
+import { blockAt, readShare } from "@/lib/reader/progress";
+import { articleText, blocksOf } from "./reader/dom";
 
 // Reading-history tracker — ported from Js/blog-reader-data.js. Tracks scroll
 // progress + time on an article, persists to localStorage (_lb_reading_history),
@@ -37,6 +39,8 @@ interface ReadingEntry {
   time_spent: number;
   progress: number;
   completed: boolean;
+  /** The paragraph the reader was at, to pick up from there (components/reader/Reader.tsx). */
+  at?: number;
 }
 
 export default function ReadingTracker({
@@ -79,12 +83,14 @@ export default function ReadingTracker({
     recordReadingDay();
 
     const curProgress = () => {
-      const el = document.querySelector(".lb-article");
-      if (!el || !window.innerHeight) return 0;
-      const r = el.getBoundingClientRect();
-      const scrolled = Math.max(0, -r.top);
-      const total = Math.max(1, r.height - window.innerHeight);
-      return Math.max(0, Math.min(100, Math.round((scrolled / total) * 100)));
+      const text = articleText();
+      if (!text) return 0;
+      const { top, height } = text.getBoundingClientRect();
+      return Math.round(readShare(top, height, window.innerHeight) * 100);
+    };
+    const curPlace = () => {
+      const text = articleText();
+      return text ? blockAt(blocksOf(text).map((block) => block.getBoundingClientRect().top), window.innerHeight * 0.42) : -1;
     };
 
     const tick = setInterval(() => {
@@ -96,6 +102,9 @@ export default function ReadingTracker({
         hh[articleId].time_spent = timeSpent;
         hh[articleId].progress = Math.max(hh[articleId].progress || 0, progress);
         if (progress >= 95) hh[articleId].completed = true;
+        // A look at the title alone does not lose the place from last time.
+        const place = progress > 0 ? curPlace() : -1;
+        if (place > 0) hh[articleId].at = place;
         hh[articleId].last_read_at = new Date().toISOString();
         set(hh);
       }

@@ -1,0 +1,360 @@
+/* The article reader: components/reader. Colours come from app/editorial.css. */
+
+/* ── Page ─────────────────────────────────────────────── */
+.lb-wrap.rd-page { max-width: 1248px }
+.rd-page .lb-breadcrumbs { margin-top: 10px }
+.rd-page .lb-article { max-width: none }
+.lb-wrap.rd-page .lb-article-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
+  grid-template-rows: 1fr repeat(4, auto) 1fr;
+  column-gap: clamp(28px, 4vw, 56px);
+  align-items: start;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+.lb-article-header > :not(.fb-plate) { grid-column: 1 }
+.lb-article-header > .lb-article-h1 { grid-row: 2 }
+.lb-article-header > .lb-article-excerpt { grid-row: 3 }
+.lb-article-header > .lb-article-meta { grid-row: 4 }
+.lb-article-header > .rd-listen { grid-row: 5 }
+.rd-page .lb-article-header > .fb-plate { grid-column: 2; grid-row: 1 / -1; height: clamp(280px, 28vw, 356px); margin: 0 }
+.rd-page .lb-article-h1 { font-size: clamp(32px, 3.5vw, 50px); margin-bottom: 14px; text-wrap: balance }
+.rd-page .lb-article-excerpt { font-size: clamp(17px, 1.5vw, 20px); margin-bottom: 14px }
+.rd-page .lb-article-meta { flex-wrap: wrap; gap: 4px 18px }
+.rd-page .lb-article-meta a { color: inherit }
+.rd-listen {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 9px;
+  min-height: 44px;
+  margin-top: 16px;
+  padding: 0 18px 0 15px;
+  border: 1px solid var(--accent);
+  border-radius: 22px;
+  background: none;
+  color: var(--accent);
+  font: 600 14px/1.2 Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+.rd-listen:hover { background: var(--glow) }
+
+/* Contents, text, and a margin that the drawings hang into. */
+.rd-body {
+  display: grid;
+  grid-template-columns: 212px minmax(0, var(--rd-measure)) minmax(0, 1fr);
+  column-gap: clamp(32px, 4.4vw, 60px);
+  margin-top: clamp(26px, 3vw, 40px);
+  --rd-measure: var(--rd-width, 36em);
+  font-size: var(--rd-size, 19px);
+}
+.rd-column { grid-column: 2; min-width: 0 }
+.rd-after { max-width: 800px; margin: 44px auto 0 }
+.rd-page .rd-column > .lb-tldr { margin: 0 0 30px }
+.rd-page .lb-article-footer { margin-top: 26px; padding: 16px 18px }
+
+.lb-wrap .rd-column > .lb-content {
+  font-family: var(--rd-font, "Source Serif 4", Georgia, serif);
+  font-size: var(--rd-size, 19px);
+  line-height: var(--rd-spacing, 1.72);
+  hanging-punctuation: first;
+  text-wrap: pretty;
+}
+.rd-column > .lb-content p { margin-bottom: 1.25em }
+.rd-column > .lb-content :is(h2, h3, h4) { scroll-margin-top: 28px; text-transform: none; outline: none; text-wrap: balance }
+.rd-column > .lb-content h2 { margin: 1.5em 0 .6em; padding-top: 0; border-top: 0; font-size: 1.62em }
+.rd-column > .lb-content h2::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin-bottom: 1.1em;
+  background: linear-gradient(90deg, var(--fb-copper) 44px, var(--border) 44px);
+  transform-origin: 0 0;
+}
+.rd-column > .lb-content :is(hr + h2, .fb-vignette:first-child + h2, h2:first-child)::before { display: none }
+.rd-column > .lb-content h3 { font-size: 1.28em }
+.rd-column > .lb-content hr { height: 1px; opacity: 1; background: var(--border) }
+.rd-column > .lb-content.has-dropcap > p:first-of-type::first-letter {
+  font: 400 3.4em/.8 var(--fb-serif);
+  color: var(--fb-copper);
+  margin: .05em .1em 0 0;
+}
+.rd-column > .lb-content blockquote { padding: .2em 0 .2em 1.3em; border: 0; border-left: 3px solid var(--fb-copper); border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none }
+.rd-column > .lb-content blockquote::before { display: none }
+/* A rule is ruled as it comes into view, off the main thread. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .rd-column > .lb-content h2::before {
+      animation: rd-rule linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 32%;
+    }
+  }
+}
+@keyframes rd-rule { from { transform: scaleX(0) } }
+[data-rd-figures=off] .rd-column > .lb-content .fb-vignette { display: none }
+
+/* Dimming: colour only, so that nothing moves. */
+[data-rd-focus] .rd-column > .lb-content > * { transition: opacity .3s }
+[data-rd-focus] .rd-column > .lb-content > :not([data-now]) { opacity: .34 }
+[data-rd-focus] .rd-column > .lb-content:not(:has(> [data-now])) > * { opacity: 1 }
+
+/* ── Contents ─────────────────────────────────────────── */
+.rd-rail {
+  position: sticky;
+  top: 28px;
+  align-self: start;
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-bottom: 8px;
+}
+.rd-rail::-webkit-scrollbar { display: none }
+.rd-rail > p { margin: 0 0 10px; font: 600 13px/1.4 Inter, system-ui, sans-serif; color: var(--text) }
+.rd-thread { position: relative; --reach: 0px }
+.rd-thread::before, .rd-thread > i {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 3px;
+  width: 1px;
+  height: 100%;
+  background: var(--border);
+}
+.rd-thread > i { width: 2px; margin-left: -.5px; height: var(--reach); background: var(--accent) }
+/* The knot at the end of the thread is where the reader is. */
+.rd-thread > i::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: var(--fb-copper);
+}
+.rd-contents { list-style: none; margin: 0; padding: 0 }
+.rd-contents a {
+  display: block;
+  padding: 7px 0 7px 20px;
+  font: 500 13px/1.4 Inter, system-ui, sans-serif;
+  color: var(--sub);
+  text-decoration: none;
+}
+.rd-contents [data-depth="3"] a { padding-left: 34px }
+.rd-contents a:hover { color: var(--accent) }
+.rd-contents a[aria-current] { color: var(--text); font-weight: 650 }
+.rd-panel .rd-contents a { display: flex; align-items: center; min-height: 44px; padding: 6px 10px; font-size: 15px; border-radius: 9px }
+.rd-panel .rd-contents [data-depth="3"] a { padding-left: 26px }
+.rd-panel .rd-contents a[aria-current] { background: var(--glow); color: var(--accent) }
+
+/* ── Progress and the bar of tools ────────────────────── */
+.rd-progress { position: fixed; inset: 0 0 auto; z-index: 1002; height: 3px; pointer-events: none }
+.rd-progress i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: 0 0 }
+
+.rd-dock {
+  position: fixed;
+  z-index: 991;
+  left: max(env(safe-area-inset-left), 12px);
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  width: 344px;
+  color: var(--text);
+  font: 500 14px/1.4 Inter, system-ui, sans-serif;
+  transition: transform .28s cubic-bezier(.3, .8, .3, 1), visibility .28s;
+}
+.rd-dock :is(button, a), .rd-floating button, .rd-quote button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent }
+:is(.rd-dock, .rd-floating, .rd-quote, .rd-page) :is(button, a, select, textarea, mark):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.rd-tools, .rd-player, .rd-panel, .rd-resume, .rd-failed, .rd-floating, .rd-quote-sheet {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg2);
+  box-shadow: 0 6px 22px rgb(7 29 31 / 16%);
+}
+.rd-tools, .rd-player { display: flex; align-items: center; padding: 4px }
+.rd-tools > button, .rd-player > button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+}
+.rd-tools > button:is(:hover, [aria-expanded=true]), .rd-player > button:not(.rd-primary):hover { background: var(--glow); color: var(--accent) }
+.rd-tools > .rd-where { display: flex; flex: 1; gap: 10px; min-width: 0; padding: 0 8px; text-align: left }
+.rd-where:disabled { cursor: default; color: inherit; background: none }
+.rd-where svg { flex: none; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
+.rd-where circle { stroke: var(--border); transform: rotate(-90deg); transform-origin: center }
+.rd-where circle + circle { stroke: var(--accent); stroke-dasharray: 1; stroke-dashoffset: 1; stroke-linecap: butt }
+.rd-where path { stroke: currentColor; stroke-width: 1.5 }
+.rd-where > span { min-width: 0 }
+.rd-where :is(b, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.rd-where b { font-weight: 600; font-size: 13px }
+.rd-where small { font-size: 12px; color: var(--sub) }
+.rd-aa span { font: 500 20px/1 var(--fb-serif) }
+.rd-tools sup { position: absolute; top: 5px; right: 4px; font: 650 10px/15px Inter, system-ui, sans-serif; min-width: 15px; border-radius: 8px; text-align: center; background: var(--accent); color: var(--fb-action-ink) }
+.rd-player { gap: 2px; margin-bottom: 8px }
+.rd-primary { background: var(--accent) !important; color: var(--fb-action-ink) !important; border-color: var(--accent) !important }
+.rd-player > .rd-time { flex: 1; align-content: center; justify-items: stretch; gap: 5px; padding: 0 10px; font-variant-numeric: tabular-nums; font-size: 13px; text-align: left }
+.rd-time > span { height: 3px; border-radius: 2px; background: var(--border); overflow: hidden }
+.rd-time i { display: block; height: 100%; background: var(--accent); transform-origin: 0 0; transition: transform .3s }
+.rd-failed { margin: 0 0 8px; padding: 12px 14px }
+.rd-resume { display: flex; align-items: center; margin-bottom: 8px }
+.rd-resume button { min-height: 52px; padding: 8px 14px; border: 0; background: none; text-align: left; font-weight: 600 }
+.rd-resume button:first-child { flex: 1; min-width: 0; border-radius: 14px 0 0 14px }
+.rd-resume button:first-child:hover { color: var(--accent) }
+.rd-resume small { display: block; font-weight: 500; font-size: 12px; color: var(--sub) }
+
+.rd-panel { margin-bottom: 8px; padding: 6px 14px 14px; max-height: min(620px, calc(100dvh - 100px)); overflow-y: auto; overscroll-behavior: contain }
+.rd-panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px }
+.rd-panel-head h2 { margin: 0; font: 600 16px/1.4 Inter, system-ui, sans-serif }
+.rd-panel-head button { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; border: 0; border-radius: 12px; background: none }
+body:has(#rd-panel) .amr-launcher { visibility: hidden }
+
+.rd-setting { display: block; margin-bottom: 12px }
+.rd-setting-name { display: block; margin-bottom: 5px; font-size: 13px; color: var(--sub) }
+.rd-choices { display: flex; gap: 6px }
+.rd-choices button { flex: 1; min-height: 44px; padding: 0 4px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); font-size: 14px }
+.rd-choices button:hover:enabled { border-color: var(--accent) }
+.rd-choices button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 650 }
+.rd-choices button:disabled { opacity: .4; cursor: default }
+/* Papers look like what they turn the page into. */
+.rd-choices [data-sample=Light] { background: #faf9f5; color: #102f35 }
+.rd-choices [data-sample=Sepia] { background: #f4e8cd; color: #4b3a24 }
+.rd-choices [data-sample=Dark] { background: #102329; color: #f7f4eb }
+.rd-size { align-items: center }
+.rd-size button { font-family: var(--fb-serif); flex: 0 0 72px }
+.rd-size small { font-size: 15px }
+.rd-size big { font-size: 25px }
+.rd-steps { flex: 1; display: flex; gap: 5px; justify-content: center }
+.rd-steps i { width: 7px; height: 7px; border-radius: 50%; background: var(--border) }
+.rd-steps [data-on] { background: var(--accent) }
+.rd-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left }
+.rd-switch span { position: relative; flex: none; width: 42px; height: 24px; border-radius: 12px; border: 1px solid var(--sub); transition: background .18s }
+.rd-switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--sub); transition: transform .18s }
+.rd-switch[aria-checked=true] span { background: var(--accent); border-color: var(--accent) }
+.rd-switch[aria-checked=true] span::after { background: var(--fb-action-ink); transform: translateX(18px) }
+.rd-voice { margin-top: 6px }
+.rd-voice select { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px }
+.rd-text-button { display: inline-flex; align-items: center; min-height: 44px; margin-right: 18px; padding: 0; border: 0; background: none; color: var(--accent) !important; font-weight: 600 !important; text-decoration: none }
+.rd-text-button:hover { text-decoration: underline }
+
+.rd-list { list-style: none; margin: 0 0 6px; padding: 0 }
+.rd-list li { display: flex; align-items: center; border-left: 3px solid var(--rd-tint); margin-bottom: 8px }
+.rd-list button { min-height: 44px; border: 0; background: none; border-radius: 8px }
+.rd-list button:first-child { flex: 1; min-width: 0; padding: 4px 10px; text-align: left; font: 400 15px/1.45 var(--fb-serif) }
+.rd-list button:last-child { flex: none; width: 44px; color: var(--sub) }
+.rd-list button:hover { background: var(--glow) }
+.rd-list small { display: block; margin-top: 3px; font: 400 13px/1.45 Inter, system-ui, sans-serif; color: var(--sub) }
+
+/* ── Highlights ───────────────────────────────────────── */
+[data-color] { --rd-tint: #e2a93f }
+[data-color=green] { --rd-tint: #3fae86 }
+[data-color=blue] { --rd-tint: #4a96d6 }
+[data-color=pink] { --rd-tint: #dc6f96 }
+.rd-mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--rd-tint) 34%, transparent);
+  border-radius: 2px;
+  padding: .08em 0;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: pointer;
+}
+.rd-mark:hover { background: color-mix(in srgb, var(--rd-tint) 50%, transparent) }
+::highlight(rd-sentence) { background-color: rgb(63 174 134 / 24%) }
+::highlight(rd-word) { background-color: #e7b576; color: #102329 }
+.rd-spoken { background: rgb(63 174 134 / 20%) }
+
+.rd-floating {
+  position: absolute;
+  z-index: 1003;
+  top: var(--top, 0);
+  left: var(--left, 0);
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+  color: var(--text);
+  font: 500 14px/1.4 Inter, system-ui, sans-serif;
+}
+.rd-actions { display: flex; align-items: center; flex-wrap: wrap }
+.rd-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 9px; background: none; font-size: 13px }
+.rd-actions button:hover { background: var(--glow); color: var(--accent) }
+.rd-colors { display: flex }
+.rd-actions .rd-color { padding: 0; width: 34px }
+.rd-color span { width: 20px; height: 20px; border-radius: 50%; background: var(--rd-tint) }
+.rd-color[aria-pressed=true] span { box-shadow: 0 0 0 2px var(--bg2), 0 0 0 4px var(--rd-tint) }
+.rd-note { width: min(480px, calc(100vw - 34px)) }
+.rd-note textarea { display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); font: 400 16px/1.5 Inter, system-ui, sans-serif; resize: vertical }
+.rd-note .rd-actions { padding-top: 4px }
+.rd-actions .rd-done { margin-left: auto; color: var(--accent); font-weight: 650 }
+.rd-said { position: fixed; z-index: 1004; left: 50%; bottom: 92px; transform: translateX(-50%); padding: 9px 16px; border-radius: 20px; background: var(--text); color: var(--bg); font: 500 14px/1.4 Inter, system-ui, sans-serif; opacity: 0; pointer-events: none; transition: opacity .2s }
+.rd-said[data-on] { opacity: 1 }
+
+.rd-quote { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 0; border-radius: 16px; background: none; color: var(--text); font: 500 14px/1.4 Inter, system-ui, sans-serif }
+.rd-quote::backdrop { background: rgb(5 16 19 / 62%) }
+.rd-quote-sheet { padding: 6px 16px 14px }
+.rd-quote canvas { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(100dvh - 330px); margin: 0 auto 12px; border: 1px solid var(--border); border-radius: 10px }
+.rd-quote-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px }
+.rd-quote-actions button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-weight: 600 }
+.rd-quote-actions button:first-child:nth-last-child(3) { grid-column: 1 / -1 }
+.rd-quote-sheet > p { min-height: 20px; margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--sub) }
+
+/* ── Sizes ────────────────────────────────────────────── */
+@media (min-width: 1100px) {
+  .rd-column > .lb-content .fb-vignette { width: 290px; height: 272px; margin: 26px calc(-1 * clamp(130px, 15vw, 210px)) 12px 28px }
+  .rd-column > .lb-content .fb-vignette + h2 { margin-top: 1.5em }
+  /* The rail says where the reader is, so the bar only says how long is left. */
+  .rd-dock { width: 296px }
+  .rd-where b { display: none }
+  .rd-where small { font-size: 13px; color: inherit }
+}
+@media (max-width: 1099px) {
+  .rd-body { display: block; max-width: var(--rd-measure); margin-inline: auto }
+  .rd-rail { display: none }
+  /* It covers the text here, so it is there only when the reader scrolls back up. */
+  .rd-dock[data-away]:not(:focus-within) { transform: translateY(calc(100% + 24px)); visibility: hidden }
+}
+@media (max-width: 740px) {
+  .rd-body { font-size: var(--rd-size, 18px); max-width: none }
+  .lb-wrap .rd-column > .lb-content { font-size: var(--rd-size, 18px); line-height: var(--rd-spacing, 1.66) }
+  .rd-page .lb-breadcrumbs { margin-block: 0 }
+  .rd-page .lb-breadcrumbs li:last-child { display: none }
+  .lb-wrap.rd-page .lb-article-header { display: block; margin-top: 0 }
+  .rd-page .lb-article-header > .fb-plate { height: clamp(190px, 54vw, 340px); margin: 0 -16px 18px }
+  .rd-page .lb-article-h1 { font-size: clamp(28px, 7.8vw, 40px); margin-bottom: 10px }
+  /* The key takeaway right below says the same. */
+  .rd-page .rd-has-summary { display: none }
+  /* The bar of tools is on the screen when an article opens, and it has the same button. */
+  .rd-listen { display: none }
+  .rd-body { margin-top: 18px }
+  .rd-page .rd-column > .lb-tldr { margin-bottom: 22px; padding: 13px 16px }
+  .rd-wide-only { display: none }
+  .rd-dock { width: min(344px, calc(100vw - 92px)) }
+  .rd-dock:has(.rd-panel) { width: calc(100vw - 24px) }
+  .rd-panel { max-height: calc(100dvh - 90px) }
+}
+/* For a thumb, and clear of the phone's own menu above the selection. */
+@media (pointer: coarse), (max-width: 740px) {
+  .rd-floating { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px) }
+  .rd-actions { justify-content: space-between }
+  .rd-actions button { min-height: 46px; padding: 0 8px }
+  .rd-actions .rd-color { width: 40px }
+  .rd-color span { width: 24px; height: 24px }
+  .rd-colors { flex: 1 1 100%; justify-content: space-around }
+  .rd-note { width: auto }
+  body:has(.rd-floating) :is(.rd-dock, .amr-launcher) { visibility: hidden }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-dock, .rd-said, .rd-time i, .rd-switch span, .rd-switch span::after, [data-rd-focus] .lb-content > * { transition: none !important }
+}
+@media print {
+  .rd-rail, .rd-dock, .rd-progress, .rd-floating, .rd-listen, .rd-after { display: none !important }
+  .rd-body, .lb-wrap.rd-page .lb-article-header { display: block; max-width: none }
+  .rd-column > .lb-content > * { opacity: 1 !important }
+}

@@ -12,6 +12,7 @@ import Mascot from "@/components/Mascot";
 import Tide from "@/components/Tide";
 import ThemeManager from "@/components/ThemeManager";
 import PwaRegister from "@/components/PwaRegister";
+import { PREFS_SCRIPT } from "@/lib/reader/prefs";
 
 // Keep first paint in sync with the public network and lib/theme.ts.
 const THEME_SCRIPT = `(function(){var t;try{var m=document.cookie.match(/(?:^|;\\s*)amr_theme=(dark|light|auto)(?:;|$)/);t=m?m[1]:localStorage.getItem("theme")}catch{}var l=t==="light"||(t!=="dark"&&matchMedia("(prefers-color-scheme: light)").matches);document.documentElement.classList.toggle("light-mode",l);document.documentElement.dataset.amrTheme=l?"light":"dark"})();`;
@@ -47,7 +48,7 @@ export default function RootLayout({
         <a href="#main-content" className="lb-skip-link">
           Skip to content
         </a>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + PREFS_SCRIPT }} />
         <ThemeManager />
         <link rel="stylesheet" href="/amr-network.css" />
         <SiteControls />
