@@ -182,7 +182,7 @@
       }
       // A 3° lean moves the head only four pixels on a phone. Keep a quiet
       // center, then move the head about 9–15 pixels on a deliberate turn.
-      const lean = Math.sign(offset) * Math.min(playful ? 10 : 6, Math.max(0, Math.abs(offset) - .05) * 52)
+      const lean = Math.sign(offset) * Math.min(10, Math.max(0, Math.abs(offset) - .05) * 52)
       const value = lean.toFixed(1) + 'deg'
       if (value !== lastLean) figure.style.setProperty('--amr-lean', value)
       if (figure.dataset && value !== lastLean) {
@@ -289,6 +289,10 @@
         .some(el=>el.getClientRects().length && getComputedStyle(el).visibility==='visible') &&
       !document.activeElement?.matches('input,textarea,select,[contenteditable=true]');
     const available = () => !pose || pose==='rest' || pose==='gaze' || pose==='blink';
+    // The greeting may still be downloading when the visitor looks around.
+    // Let a fresh glance replace that greeting, never an intentional gesture.
+    let greetingSequence = -1;
+    const canLook = () => available() || sequence===greetingSequence;
     const url = file => new URL(file+'.webp',folder).href;
     function load(file) {
       if (!cache.has(file)) {
@@ -442,7 +446,7 @@
     // A trailing sample catches a quick flick without a render on every pointer event.
     function look() {
       trailingGaze=undefined;
-      if (!available() || !calm()) return;
+      if (!canLook() || !calm()) return;
       nextGaze=performance.now()+60;
       const r=host.getBoundingClientRect();
       const x=pendingPoint.x-r.left-r.width/2, y=pendingPoint.y-r.top-r.height*.19;
@@ -453,7 +457,7 @@
       gazeTimer=setTimeout(()=>{if (pose==='gaze') react('rest');},1550);
     }
     function gaze(event) {
-      if (!available() || hold || quiet() || !live() ||
+      if (!canLook() || hold || quiet() || !live() ||
         (event.type==='pointermove' && (event.pointerType==='touch' || event.buttons))) return;
       pendingPoint={x:event.clientX,y:event.clientY};
       if (trailingGaze==null) trailingGaze=setTimeout(look,Math.max(0,nextGaze-performance.now()));
@@ -629,7 +633,12 @@
         react(next);
       } else play('rest');
       if (!greeted && !quiet()) {
-        greetTimer=setTimeout(()=>{greeted=true;welcome();},inline?160:950);
+        greetTimer=setTimeout(()=>{
+          greeted=true;
+          const before=sequence;
+          welcome();
+          if (!inline && sequence!==before) greetingSequence=sequence;
+        },inline?160:950);
       }
       if (!inline && !quiet() && site==='portfolio') weatherTimer=setTimeout(weather,14000);
     }

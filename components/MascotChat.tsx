@@ -492,7 +492,7 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
     setRequestingTilt(false);
     setTilt(!!on);
     if (!panel.current?.open) return;
-    const note = on ? "Tilt enabled. Lean your phone gently to try it." : "Tilt is off. Check motion access, then try Chat options.";
+    const note = on ? "Tilt is on. Close chat and lean the top of your phone left or right." : "Tilt is off. Check motion access, then try Chat options.";
     if (fromOffer) {
       setStatus(note);
       if (document.activeElement !== inputEl.current) more.current?.focus({ preventScroll: true });
