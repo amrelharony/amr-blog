@@ -2,9 +2,13 @@
 # this repository's releases, voice-0 to voice-15. The article reader plays them.
 name: Record articles
 
-# By hand only, until the voice has been chosen.
 on:
+  schedule:
+    - cron: "20 */6 * * *"
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths: [scripts/record.py, .github/workflows/record-articles.yml]
 
 # Two runs would record the same articles.
 concurrency:
@@ -16,6 +20,7 @@ permissions:
 
 env:
   GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   plan:
