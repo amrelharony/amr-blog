@@ -55,7 +55,7 @@ export default function FeedLoadMore({
 
   // Reset when the feed identity changes. The App Router reuses this instance across
   // /category/a -> /category/b and /tag/x -> /tag/y (same route file, only the dynamic
-  // segment differs) - the same hazard ArticleReader/TtsButton/ArticleEngagement key
+  // segment differs) - the same hazard ArticleExtras/Reader/ArticleEngagement key
   // their effects on `slug` for. Without this the new feed inherited the previous
   // one's pagination: the old page-2 cards stayed portalled into the grid, `offset`
   // still pointed past them so the new feed's next page was skipped, `seen` suppressed

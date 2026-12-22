@@ -4,7 +4,7 @@
 //
 // Store shapes (established elsewhere — do not change here):
 //   _lb_reading_lists   {lists: ReadingList[]}            lib/collections.ts
-//   _lb_annotations     Record<articleId, Ann[]>          components/Annotations.tsx
+//   _lb_annotations     Record<articleId, Ann[]>          components/reader/useHighlights.ts
 //   _lb_reading_history Record<articleId, HistoryEntry>   components/ReadingTracker.tsx
 
 export const READER_KEYS = {

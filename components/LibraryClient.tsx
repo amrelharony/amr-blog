@@ -16,7 +16,7 @@ import {
 } from "@/lib/reader-data";
 
 // The reader's device-local library: saved lists (lib/collections.ts),
-// highlights (components/Annotations.tsx store), and reading history
+// highlights (components/reader/useHighlights.ts store), and reading history
 // (components/ReadingTracker.tsx store) — plus JSON export/import for data
 // ownership. Import merges (never replaces); clears are per-section.
 // Everything renders after mount: the stores are localStorage-only.

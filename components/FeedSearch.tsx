@@ -11,7 +11,7 @@ import Engraving from "./Engraving";
 
 // Wires the homepage search box to the /api/search full-text endpoint. The
 // feed (hero + cards) is static server markup, so — like FeedAnimations /
-// ArticleReader — this client layer enhances the existing DOM: it hides
+// ArticleExtras — this client layer enhances the existing DOM: it hides
 // #lbGrid while a server search is active and portals a results panel in
 // after the search bar. If the endpoint is unreachable it degrades to the
 // original in-place DOM filter over the rendered cards.
