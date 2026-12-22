@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { getEventListeners } from "node:events";
 import { runInNewContext } from "node:vm";
 
@@ -94,7 +94,33 @@ test("gyro distinguishes all axes, rejects noise, ignores the return and remaps 
   assert.equal(d.sample(null,1400),null);
 });
 
-test("diagonal balance keeps the planted toe fixed and the knees under the hips", () => {
+test("stationary drawings keep both shoes planted across opposing turns", () => {
+  const root = new URL("../public/amr/",import.meta.url);
+  const source = readFileSync(new URL("rig.js",root),"utf8");
+  const engine = runInNewContext(source.replaceAll("export const","const")+"\nAmrSkeleton", {
+    window: {}, document: {}, atob, matchMedia: () => ({matches:true})
+  });
+  let checked = 0;
+  for (const name of readdirSync(root,{recursive:true,encoding:"utf8"})) {
+    if (!name.endsWith(".webp")) continue;
+    const file=name.slice(0,-5).replaceAll("\\","/");
+    const count=file==="amr-character"?16:file==="amr-gaze"?9:file.startsWith("scenes/")?4:8;
+    for(let index=0;index<count;index++) {
+      const rig=engine.bind({file,index});
+      assert(rig,file+" "+index);
+      if(rig.air || rig.gait || rig.seated) continue;
+      for (const x of [-1,1]) {
+        const gyro={continuous:true,x,y:-.6*x,turn:x,lagX:0,lagY:0,brace:1,nod:0};
+        const bones=engine.sample(rig,.7,.4,x,gyro.y,null,null,0,x,0,null,null,{gyro,lean:x,accent:0});
+        for (const leg of [11,19]) assert.deepEqual([...bones[leg]],[1,0,0,0],file+" "+index);
+      }
+      checked++;
+    }
+  }
+  assert(checked>=250);
+});
+
+test("diagonal balance keeps both soles level and the knees under the hips", () => {
   const source = readFileSync(new URL("../public/amr/rig.js", import.meta.url), "utf8");
   const engine = runInNewContext(source.replaceAll("export const", "const") + "\nAmrSkeleton", {
     window: {}, document: {}, atob, matchMedia: () => ({matches:true})
@@ -116,9 +142,7 @@ test("diagonal balance keeps the planted toe fixed and the knees under the hips"
     const gyro={continuous:true,x,y,turn,lagX:0,lagY:0,brace:1,nod:0};
     const bones=engine.sample(rig,1,1,x,y,null,null,0,0,0,null,null,{gyro});
     for (let side=0;side<2;side++) {
-      const [a,b,dx,dy]=bones[11+8*side],toe=side ? 57 : 139;
-      assert(Math.abs(a*toe-b*246+dx-toe)<1e-5);
-      assert(Math.abs(b*toe+a*246+dy-246)<1e-5);
+      assert.deepEqual([...bones[11+8*side]],[1,0,0,0]);
       const [u,v,tx,ty]=bones[10+8*side], [kx,ky]=rig.p[9+side];
       assert(Math.hypot(u*kx-v*ky+tx-kx,v*kx+u*ky+ty-ky)<3);
     }

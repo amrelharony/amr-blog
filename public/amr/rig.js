@@ -238,10 +238,23 @@ export const AmrSkeleton = (() => {
             return balanceSignal(s,blocked ? null : target,elapsed,now);
         }
         s.balance=null;
-        if (scrolling || !sheet && (!sample || pointer || s.pose!=='rest' && s.pose!=='gaze') ||
+        if (scrolling || !sheet && (!sample || pointer) ||
             s.tracking.closest?.('[data-yielding],[data-dragging]') ||
             document.activeElement?.matches('input,textarea,select,[contenteditable=true]')) return;
         const sign=s.tracking.amrGyroMirror ? -1 : 1;
+        if (!sheet && s.pose!=='rest' && s.pose!=='gaze') {
+            // A nearby hand, a prop, or a line of dialogue owns the gaze.
+            // Otherwise let a standing character acknowledge a slow turn
+            // without moving the wrists away from the current task.
+            const r=s.rig;
+            if (r.air || r.gait || r.faceGrip || r.dialogue || r.ear || r.atHead ||
+                r.look || r.writing || r.seated || r.fixed || r.intent==='studying' ||
+                r.intent==='focused' || emotions[s.pose]==='focused' ||
+                now-sample.at>200 || now<sample.at-25) return;
+            const x=clamp(.7*sample.roll+.6*sample.yaw),y=clamp(sample.pitch);
+            if (!(Math.abs(x)+Math.abs(y)>.03)) return;
+            return {glance:true,look:[sign*.73*x,.65*y],x:0,y:0,turn:0,roll:0,brace:0};
+        }
         let yaw,roll,pitch,follow,lead;
         if (sheet) {
             [yaw,roll,pitch]=sheet;
@@ -279,7 +292,8 @@ export const AmrSkeleton = (() => {
             pitched:!!sheet && !!pitch};
     }
     function gesture(s,u) {
-        const {rig,pose,gyro}=s;
+        const {rig,pose}=s;
+        const gyro=s.gyro?.glance ? null : s.gyro;
         const t=progress(s,u);
         const weight=stance[pose] || 0;
         const lean=gyro ? clamp(.9*gyro.x+.45*gyro.y) : weight*arc(t,0,.33)*(1-arc(t,.58,1));
@@ -549,14 +563,17 @@ export const AmrSkeleton = (() => {
         const load=clamp(.95*across+.26*turn+.44*pitch-.1*lagX);
         const breath=breathing(t);
         const bend=.48*brace+1.07*down+.35*Math.abs(turn);
-        const pelvis=bone(identity,hips,.017*load,2.9*load,bend+.24*breath-4.4);
-        const chest=bone(identity,shoulders,.091*across+.055*turn,
-            7.55*across+1.5*turn,bend+.86*down-2.1*up-.93*breath);
-        const spine=bone(identity,hips,.062*across,5.25*across,bend-.55*breath-3.1);
+        // The pelvis stays between the planted feet. Let the jacket follow
+        // the neck a beat later, with the elbows taking up a quick turn.
+        const follow=clamp(across-.25*lagX);
+        const pelvis=bone(identity,hips,.006*load,.85*load,bend+.24*breath-4.4);
+        const chest=bone(identity,shoulders,.042*follow+.022*turn,
+            3.5*follow+.8*turn,bend+.86*down-2.1*up-.93*breath);
+        const spine=bone(identity,hips,.022*follow,1.95*follow,bend-.55*breath-3.1);
         // Level the original eye line at rest. Let the gaze lead and keep
         // the jaw centred on the collar through a diagonal counter-turn.
-        const head=bone(identity,[88,84],.103-.112*across+.134*turn+.028*x,
-            1+8.3*across+2.65*turn+1.55*x,bend+2.12*pitch+.96*nod+.78*y-.81*breath);
+        const head=bone(identity,[88,84],.103-.095*across+.11*turn+.035*x,
+            1+5.15*across+1.4*turn+1.55*x,bend+2.12*pitch+.96*nod+.78*y-.81*breath);
         const parts=[pelvis,spine,chest,head,chest];
         for(let k=0;k<2;k++) {
             const side=k?-1:1;
@@ -573,8 +590,8 @@ export const AmrSkeleton = (() => {
             parts.push(chest,upper,fore,hand);
             const hip=p[7+k],knee=p[9+k],ankle=p[11+k];
             const unload=Math.max(0,-side*load);
-            const boot=bone(identity,[side>0?139:57,246],side*.052*unload);
-            const rise=move(boot,ankle);
+            const boot=identity;
+            const rise=ankle;
             const goal=move(pelvis,hip);
             // With a planted foot the knee tracks between hip and ankle.
             // Pitch moves both knees together rather than bowing them out.
@@ -717,12 +734,9 @@ export const AmrSkeleton = (() => {
             const hip=p[7+k],knee=p[9+k],ankle=p[11+k];
             // Let the striking heel settle before lifting the opposite toe.
             const lift=air ? side*stride*1.9 : gait ? Math.max(0,side*stride)*pulse*2.3 : 0;
-            // Roll over the toe of the unloaded shoe. The other sole stays
-            // planted and the ankle drives the two-link knee solution.
-            const unload=Math.max(0,-side*lean);
-            const boot=transfer && k===1 ? bone(identity,[ankle[0]-14,247],-.067*transfer)
-                : unload ? bone(identity,[ankle[0]+side*14,247],side*.054*unload)
-                : lift ? bone(identity,ankle,-.045*lift,.45*lift,-lift) : identity;
+            // Only a drawn step or airborne movement lifts a boot. Static
+            // reactions absorb the change of weight at the hip and knee.
+            const boot=lift ? bone(identity,ankle,-.045*lift,.45*lift,-lift) : identity;
             parts.push(...reach(hip,knee,ankle,pelvis,boot,low&(4<<k)));
             const seam=midpoint(shoulder,hip,.55);
             parts.push(bone(spine,seam,side*.022*breathing(t-.26)+.039*stride-.018*(gyro?.x || 0)));
@@ -948,7 +962,8 @@ export const AmrSkeleton = (() => {
         offset[nx*ny]=ids.length;
         const result={offset,ids:new Uint8Array(ids),weights:new Float32Array(values),
             outfit:rig.outfit,wind:rig.file==='scenes/weather-wind',cold:rig.file==='scenes/weather-cold',
-            umbrella:rig.file==='amr-character' && rig.slot===9};
+            umbrella:rig.file==='amr-character' && rig.slot===9,
+            planted:!rig.air && !rig.gait && !rig.seated};
         // Cap cached geometry for gallery sessions on memory-limited phones.
         if (meshes.size>=18) meshes.delete(meshes.keys().next().value);
         meshes.set(rig,result);
@@ -982,6 +997,11 @@ export const AmrSkeleton = (() => {
                     const fringe=(1-arc(Math.abs(x-97),8,23))*arc(y,107,137)*(1-arc(y,146,162));
                     sx+=fringe*(1.35*gyro.x-2.2*gyro.lagX);
                 }
+            } else if (mesh.planted && y>184) {
+                // Blended grid weights can pull nearby trousers even when
+                // the boot bone itself is fixed. Fade to zero above the cuff.
+                const flex=1-arc(y,184,216);
+                sx*=flex;sy*=flex;
             }
             const limit=Math.min(mesh.outfit?7:4.25,x*.43,(W-x)*.43,y*.43,(H-y)*.43);
             const scale=Math.min(1,limit/Math.max(.001,Math.abs(sx),Math.abs(sy)));
@@ -1025,7 +1045,7 @@ export const AmrSkeleton = (() => {
                 mix(0,17,thigh,(1-side)*(1-sleeve));
             }
             else if (y<216) mix(leg,leg+1,arc(y,196,212),1);
-            else mix(leg+1,leg+2,arc(y,216,232),1);
+            else mix(leg+1,leg+2,arc(y,216,224),1);
             if (sleeve && y<188) {
                 if (y<136) mix(arm,arm+1,arc(y,117,135),sleeve);
                 else mix(arm+1,arm+2,arc(y,137,149),sleeve);

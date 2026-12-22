@@ -735,7 +735,7 @@
     }
     function upgrade() {
       if (rig || rigPending || quiet() || !live()) return;
-      rigPending = import(new URL('rig.js?v=gyro-4',folder).href).then(engine => {
+      rigPending = import(new URL('rig.js?v=gyro-5',folder).href).then(engine => {
         if (disposed) return;
         rig = engine;
         if (live() && frame) render(frame);
@@ -1001,6 +1001,8 @@
       const index=repeat?(contactIndex+1)%sequences[zone].length:0;
       const name=sequences[zone][index];
       figure.amrGyro=null;
+      figure.amrTilt=null;
+      delete figure.dataset.lean;
       const slot=zone==='pat'?1:zone==='balance'||zone==='label'?7:event.clientX<host.getBoundingClientRect().left+host.offsetWidth/2?3:5;
       clearTimeout(greetTimer);greeted=true;
       clearTimeout(gazeTimer);clearTimeout(trailingGaze);trailingGaze=undefined;
