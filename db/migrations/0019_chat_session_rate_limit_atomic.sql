@@ -1,3 +1,9 @@
+-- DO NOT APPLY. Skipped in production on 2026-12-22.
+-- The description below is wrong about the live check_chat_rate_limit(): it already locks
+-- per user and inserts a chat_usage row at admission, so there is no race to close.
+-- record_chat_usage() writes tokens to that row, so applying this file would break token
+-- records. See docs/upgrade-rollout.md, section 1b.
+--
 -- Close the check-then-act race in the per-session chat rate limit.
 --
 -- The dashboard-managed check_chat_rate_limit() is a pure READ: it reports usage that
