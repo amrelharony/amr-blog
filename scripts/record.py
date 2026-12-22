@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zlib
 
 SITE = os.environ.get("SITE_URL", "https://fintechbilinguals.amrelharony.com")
 VOICE, NAME = "am_michael", "Michael"
@@ -154,7 +155,8 @@ def save(sound, path):
 def work(machine, machines):
     stop = time.time() + MINUTES * 60
     say, recorded, failed = kokoro(), 0, 0
-    for article in list(due())[machine::machines]:
+    # Shared out by name, so that a machine that starts late takes nobody else's articles.
+    for article in [article for article in due() if zlib.crc32(article["slug"].encode()) % machines == machine]:
         if time.time() > stop:
             break
         slug, release = article["slug"], article["release"]
