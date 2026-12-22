@@ -46,10 +46,10 @@ header.) Max request body ≈ 1 MB.
 ### `linkedin`
 LinkedIn distribution is handled by an existing hourly job, not by this endpoint.
 Set `linkedin: true` to opt an article in; it then posts (title + excerpt + link)
-on the next hourly run.
+on the next run (scheduled hourly, but GitHub often runs it several hours apart).
 
 > **Important:** the job only posts **published or scheduled** articles, and only
-> within a ~6-hour freshness window. So `linkedin: true` works with `status:"publish"`
+> within a 48-hour freshness window. So `linkedin: true` works with `status:"publish"`
 > or `status:"schedule"`. With `status:"draft"` it has no effect until the article is
 > published (and may then be too old to auto-post) — the response returns a `warnings`
 > entry in that case.

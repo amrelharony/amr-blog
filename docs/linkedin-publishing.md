@@ -4,11 +4,17 @@ The blog auto-posts published **articles** (`longform_articles`) and **microblog
 (`microblog`) to a single LinkedIn account.
 
 - **Worker:** [`scripts/publish-linkedin.mjs`](../scripts/publish-linkedin.mjs) — pulls due rows
-  from Supabase where `linkedin_posted = false`, posts them, then flips `linkedin_posted = true`.
+  from Supabase where `linkedin_posted = false`, flips `linkedin_posted = true`, then posts them.
 - **Schedule:** [`.github/workflows/publish-linkedin.yml`](../.github/workflows/publish-linkedin.yml)
-  runs it **hourly** (`0 * * * *`) and on manual **Run workflow** (`workflow_dispatch`).
-- **Safety guards:** never posts items older than `LINKEDIN_MAX_AGE_HOURS` (default 6) and at most
+  is scheduled **hourly** (`0 * * * *`) and on manual **Run workflow** (`workflow_dispatch`).
+- **Safety guards:** never posts items older than `LINKEDIN_MAX_AGE_HOURS` (default 48, never more than 72) and at most
   `LINKEDIN_MAX_PER_RUN` (default 5) per run, so a re-enable can't dump the back catalogue.
+  The window must stay above the longest gap between runs: GitHub drops most hourly ticks, and gaps
+  up to 41h were seen in Oct–Dec 2026.
+- **No repeats:** each row is claimed (`linkedin_posted = true`) before it is posted. If LinkedIn
+  rejects the post (4xx), the claim is released and the next run retries. If the outcome is unknown
+  (timeout, dropped connection, 5xx), the row stays claimed and the run fails with its id: check
+  LinkedIn, and set `linkedin_posted = false` only if the post is not there.
 
 The worker is **account-agnostic**: it reads the LinkedIn identity entirely from the secrets below.
 Switching which account it posts as is therefore a **secrets change, not a code change**.
@@ -67,7 +73,7 @@ The app must grant scopes **`w_member_social`** (post via `/rest/posts`) and
 - `gh workflow run "Publish Scheduled Posts to LinkedIn"` (or Actions → **Run workflow**).
 - In the run logs, look for `LinkedIn post created` and that image-upload logs show
   `owner: urn:li:person:<new sub>`.
-- End-to-end: create one test thought/article with a near-now publish time (inside the 6h window),
+- End-to-end: create one test thought/article with a near-now publish time (inside the 48h window),
   run the workflow, confirm it appears on the **new** account's feed and **not** the old one, and
   that the Supabase row flipped `linkedin_posted = true`. Then delete the test post.
 
@@ -77,7 +83,7 @@ The app must grant scopes **`w_member_social`** (post via `/rest/posts`) and
   existing app, create a new app (step 1).
 - **Missing `w_member_social`** → `/rest/posts` returns 403.
 - **Switch blast radius:** after swapping secrets, the next run posts any due items with
-  `linkedin_posted = false` within the 6h window (max `LINKEDIN_MAX_PER_RUN`) to the new account.
+  `linkedin_posted = false` within the 48h window (max `LINKEDIN_MAX_PER_RUN`) to the new account.
   Already-posted items have `linkedin_posted = true` and won't re-post. To avoid a surprise burst,
   swap when nothing fresh is pending, or temporarily lower `LINKEDIN_MAX_PER_RUN`, and test with
   `workflow_dispatch` first.
