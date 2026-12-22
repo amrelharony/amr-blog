@@ -451,10 +451,8 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
       const html = await renderMarkdown(full);
       if (ac.signal.aborted) return;
       patch({ text: full, html });
-      // Completing a reply is not a reason to congratulate someone. Reserve
-      // the palms-together gesture for an explicit expression of gratitude.
-      if (/^(?:thanks?|thank you|شكرا|شكرًا)(?:[.!، ,؟]*| so much[.! ]*)$/iu.test(q) && !inputEl.current?.value)
-        inline.current?.react("thanks");
+      const gesture = window.AmrSprite?.replyPose?.(q);
+      if (gesture && !inputEl.current?.value && !recognition.current) inline.current?.react(gesture);
       history.current.push({ role: "user", content: q }, { role: "assistant", content: full });
       history.current = history.current.slice(-20);
       if (id && (!owner.current || owner.current === id)) {
@@ -556,7 +554,8 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
                 <button onClick={toggleHidden} aria-pressed={!hidden}>
                   <Icon name="user" />Show Amr on page<span>{hidden ? "Off" : "On"}</span>
                 </button>
-                <p>Open Ask Amr again from Quick actions in the top menu.</p>
+                {hidden ? <p>Open Ask Amr again from Quick actions in the top menu.</p> :
+                  <p className="amr-gestures">Hold the Ask Amr label on the page to meet a little bird, or focus it and press Shift+Enter. Try holding his hand or shoes twice.</p>}
               </section>
             )}
           </div>
