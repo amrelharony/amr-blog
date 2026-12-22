@@ -54,6 +54,35 @@ test("chat matches the question and reserves playful greetings for direct messag
   } finally { actor.destroy(); }
 });
 
+test("gyro distinguishes all axes, rejects noise, ignores the return and remaps landscape", () => {
+  const start = script.indexOf("function createGyro()");
+  const create = runInNewContext("(" + script.slice(start,script.indexOf("function followDevice",start)).trim() + ")");
+  const sweep = (alpha: number, beta: number, gamma: number, angle=0) => {
+    const detector=create(), seen=[];
+    for (let i=0; i<52; i++) {
+      const sign=i<22?1:i<30?0:-1;
+      const result=detector.sample({alpha:sign*alpha,beta:sign*beta,gamma:sign*gamma},i*17,angle);
+      if (result) seen.push(result);
+    }
+    detector.reset();
+    assert.equal(detector.active(900),false);
+    assert.equal(detector.vector.x,0);
+    return seen;
+  };
+  assert.deepEqual(sweep(8,5,14),[]);
+  assert.deepEqual(sweep(80,0,0),["turn-left"]);
+  assert.deepEqual(sweep(-85,0,0),["turn-right"]);
+  assert.deepEqual(sweep(0,82,0),["pitch-forward"]);
+  assert.deepEqual(sweep(0,-78,0),["pitch-back"]);
+  assert.deepEqual(sweep(0,0,65),["sweep-right"]);
+  assert.deepEqual(sweep(0,0,-65),["sweep-left"]);
+  assert.deepEqual(sweep(0,78,0,90),["sweep-right"]);
+  assert.deepEqual(sweep(180,0,0),["twist"]);
+  const d=create();
+  for (let i=0; i<80; i++) assert.equal(d.sample({alpha:i%2?120:-120},i*16),null);
+  assert.equal(d.sample(null,1400),null);
+});
+
 test("tilt waits for consent, survives bandwidth changes and detaches when hidden or disabled", async () => {
   const { actor, figure, tilt, listeners, connection } = mount();
   try {

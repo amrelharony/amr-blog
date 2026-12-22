@@ -491,7 +491,7 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
     setRequestingTilt(false);
     setTilt(!!on);
     if (!panel.current?.open) return;
-    const note = on ? "Tilt is on. Close chat and lean the top of your phone left or right." : "Tilt is off. Check motion access, then try Chat options.";
+    const note = on ? "Tilt is on. Close chat, then gently turn or tip your phone to see Amr react." : "Tilt is off. Check motion access, then try Chat options.";
     if (fromOffer) {
       setStatus(note);
       if (document.activeElement !== inputEl.current) more.current?.focus({ preventScroll: true });
@@ -510,7 +510,7 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
   if (!open) return null;
   const tiltOffer = offerTilt && (
     <section className="amr-offer" aria-labelledby="amr-tilt-question">
-      <div><strong id="amr-tilt-question">Let Amr lean with your phone?</strong>
+      <div><strong id="amr-tilt-question">Let Amr react to tilts and turns?</strong>
         <small>Motion stays on this device.</small></div>
       <button className="amr-allow" onClick={toggleTilt}><Icon name="phone" />Allow tilt</button>
       <button onClick={() => {
