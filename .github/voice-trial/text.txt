@@ -1,0 +1,3 @@
+Let's be honest about what a typical Tuesday looks like for most corporate professionals. You spend a massive percentage of your day acting as a human bridge between software applications that refuse to talk to each other. You pull data from a CRM, sanitize it in a spreadsheet, draft a summary, and paste it into an email.
+
+It is repetitive, mind-numbing, and frankly, a terrible use of human intelligence. Imagine an AI that doesn't just chat with you in a browser window, but actually takes control of your mouse and keyboard, and does the work.
