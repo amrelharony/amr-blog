@@ -52,3 +52,4 @@ elif engine == "qwen":
             parts.append(w[0])
         save("qwen-" + v.lower(), parts, rate, time.time() - t)
 json.dump(rows, open(f"out/{engine}.json", "w"))
+# second run: pinned versions

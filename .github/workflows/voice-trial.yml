@@ -14,10 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { engine: kokoro, packages: "kokoro soundfile pip", python: "3.12" }
-          - { engine: pocket, packages: "pocket-tts soundfile", python: "3.12" }
-          - { engine: chatterbox, packages: "chatterbox-tts soundfile setuptools<81", python: "3.11" }
-          - { engine: qwen, packages: "qwen-tts soundfile", python: "3.12" }
+          - { engine: kokoro, packages: "kokoro soundfile pip torch<2.9 transformers<5", python: "3.12" }
+          - { engine: pocket, packages: "pocket-tts soundfile tokenizers<0.23 torch<2.9", python: "3.12" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
