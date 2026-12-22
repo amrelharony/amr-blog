@@ -70,17 +70,48 @@ test("gyro distinguishes all axes, rejects noise, ignores the return and remaps 
     return seen;
   };
   assert.deepEqual(sweep(8,5,14),[]);
-  assert.deepEqual(sweep(80,0,0),["turn-left"]);
-  assert.deepEqual(sweep(-85,0,0),["turn-right"]);
-  assert.deepEqual(sweep(0,82,0),["pitch-forward"]);
-  assert.deepEqual(sweep(0,-78,0),["pitch-back"]);
-  assert.deepEqual(sweep(0,0,65),["sweep-right"]);
-  assert.deepEqual(sweep(0,0,-65),["sweep-left"]);
-  assert.deepEqual(sweep(0,78,0,90),["sweep-right"]);
-  assert.deepEqual(sweep(180,0,0),["twist"]);
+  assert.deepEqual(sweep(80,0,0),[]);
+  assert.deepEqual(sweep(145,0,0),["turn-left"]);
+  assert.deepEqual(sweep(-145,0,0),["turn-right"]);
+  assert.deepEqual(sweep(0,144,0),["pitch-forward"]);
+  assert.deepEqual(sweep(0,-140,0),["pitch-back"]);
+  assert.deepEqual(sweep(0,0,140),["sweep-right"]);
+  assert.deepEqual(sweep(0,0,-140),["sweep-left"]);
+  assert.deepEqual(sweep(0,140,0,90),["sweep-right"]);
+  assert.deepEqual(sweep(235,0,0),["twist"]);
+  const g=create();
+  for (let i=0;i<25;i++) assert.equal(g.sample({alpha:-45,beta:56,gamma:-54},i*16),null);
+  assert(g.pose.x<-.5 && g.pose.y>.5 && g.pose.z>.45);
+  for (let i=25;i<100;i++) g.sample({alpha:0,beta:0,gamma:0},i*16,0,{x:-18,y:21,z:13});
+  assert(g.active(1600) && g.pose.x<-.5 && g.pose.y>.6 && g.pose.z>.35);
+  for (let i=100;i<170;i++) g.sample({alpha:0,beta:0,gamma:0},i*16,0,{x:0,y:0,z:0});
+  assert(!g.active(2720));
+  assert(Math.hypot(g.pose.x,g.pose.y,g.pose.z)<1e-6);
+  g.sample({alpha:0,beta:0,gamma:0},2800,90);
+  assert.equal(g.pose.y,0);
   const d=create();
   for (let i=0; i<80; i++) assert.equal(d.sample({alpha:i%2?120:-120},i*16),null);
   assert.equal(d.sample(null,1400),null);
+});
+
+test("diagonal balance keeps the planted toe fixed and the knees under the hips", () => {
+  const source = readFileSync(new URL("../public/amr/rig.js", import.meta.url), "utf8");
+  const engine = runInNewContext(source.replaceAll("export const", "const") + "\nAmrSkeleton", {
+    window: {}, document: {}, atob, matchMedia: () => ({matches:true})
+  });
+  const rig = engine.bind({file:"life/physical",index:3});
+  assert(rig.balance);
+  for (const x of [-1,0,1]) for (const y of [-1,0,1]) for (const turn of [-1,0,1]) {
+    const gyro={continuous:true,x,y,turn,lagX:0,lagY:0,brace:1,nod:0};
+    const bones=engine.sample(rig,1,1,x,y,null,null,0,0,0,null,null,{gyro});
+    for (let side=0;side<2;side++) {
+      const [a,b,dx,dy]=bones[11+8*side],toe=side ? 57 : 139;
+      assert(Math.abs(a*toe-b*246+dx-toe)<1e-5);
+      assert(Math.abs(b*toe+a*246+dy-246)<1e-5);
+      const [u,v,tx,ty]=bones[10+8*side], [kx,ky]=rig.p[9+side];
+      assert(Math.hypot(u*kx-v*ky+tx-kx,v*kx+u*ky+ty-ky)<3);
+    }
+  }
 });
 
 test("tilt waits for consent, survives bandwidth changes and detaches when hidden or disabled", async () => {

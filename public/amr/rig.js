@@ -179,8 +179,62 @@ export const AmrSkeleton = (() => {
         'gyro-twist':[1,0,0]
     };
     const progress=(s,u)=>clamp((s.offset+s.duration*u)/s.total,0,1);
+    // The volunteered sensor vector is a continuous pose, independent of
+    // one-shot gesture clips. A critically damped spring would arrive at
+    // exactly zero. A little lighter damping gives the hands one soft
+    // follow-through without a repeated bounce. Integrate at bounded steps
+    // so a slow frame or a phone changing refresh rate cannot amplify it.
+    function balanceSignal(s,sample,elapsed,now) {
+        const state=s.balance ||= {x:0,y:0,z:0,vx:0,vy:0,vz:0,nodAt:-Infinity,nodReady:true};
+        const age=sample ? now-sample.at : Infinity;
+        const fade=Number.isFinite(age) && age>=-25 ? 1-arc(age,120,350) : 0;
+        const curve=v=>{
+            const a=Math.abs(v);
+            return Number.isFinite(a) ? clamp(v)*arc(a,.015,.085)*1.84/(1+.84*Math.min(a,1))*fade : 0;
+        };
+        const lateral=curve(sample?.roll),y=curve(sample?.pitch),z=curve(sample?.yaw);
+        const x=clamp(lateral+.44*z);
+        const seconds=elapsed/1000,steps=Math.ceil(seconds/.012);
+        for (let i=0;i<steps;i++) {
+            const h=seconds/steps;
+            state.vx+=h*(324*(x-state.x)-29*state.vx);
+            state.vy+=h*(324*(y-state.y)-29*state.vy);
+            state.vz+=h*(225*(z-state.z)-24*state.vz);
+            state.x+=h*state.vx;state.y+=h*state.vy;state.z+=h*state.vz;
+        }
+        const demand=Math.abs(state.y);
+        if (demand<.43) state.nodReady=true;
+        if (demand>.75 && state.nodReady && now-state.nodAt>900) {
+            state.nodAt=now;state.nodReady=false;
+        }
+        const nod=Math.sin(Math.PI*clamp((now-state.nodAt)/455,0,1))**2;
+        const brace=clamp(Math.max(Math.abs(state.x),demand,.84*Math.abs(state.z)),0,1);
+        const moving=brace>.003 || Math.abs(x)+Math.abs(y)+Math.abs(z)>.003 || nod>.01;
+        return {continuous:true,x:clamp(state.x),y:clamp(state.y),turn:clamp(state.z),roll:lateral,
+            lagX:clamp(state.vx*.095),lagY:clamp(state.vy*.095),brace,nod,moving,
+            look:[clamp(1.12*x+.12*z),clamp(1.15*y)]};
+    }
     function gyroscope(s,u,now,elapsed,scrolling,pointer) {
         const sheet=turns[s.pose],sample=s.tracking.amrGyro;
+        if (s.rig.balance) {
+            const blocked=scrolling || document.activeElement?.matches('input,textarea,select,[contenteditable=true]') ||
+                s.tracking.closest?.('[data-yielding],[data-dragging]');
+            let target=sample;
+            if (!blocked && sheet) {
+                // A large gesture accents the live pose without swapping his
+                // face or mirroring the jacket. Preserve the other axes.
+                const t=progress(s,u);
+                const strength=arc(t,0,.23)*(1-arc(t,.48,.93));
+                const [z,x,y]=sheet;
+                const twist=s.pose==='gyro-twist';
+                const active=sample && now-sample.at<140 ? sample : null;
+                const mix=(key,value)=>(active?.[key]||0)*(1-strength*Math.abs(value))+value*strength;
+                const steering=twist ? (s.twist||1)*(1-1.42*arc(t,.33,.63)) : z;
+                target={at:now,yaw:mix('yaw',steering),roll:mix('roll',x),pitch:mix('pitch',twist ? .52 : y)};
+            }
+            return balanceSignal(s,blocked ? null : target,elapsed,now);
+        }
+        s.balance=null;
         if (scrolling || !sheet && (!sample || pointer || s.pose!=='rest' && s.pose!=='gaze') ||
             s.tracking.closest?.('[data-yielding],[data-dragging]') ||
             document.activeElement?.matches('input,textarea,select,[contenteditable=true]')) return;
@@ -403,6 +457,7 @@ export const AmrSkeleton = (() => {
             file==='executive/overtime' && slot===7 ? 0 :
             file==='executive/keepsakes' && slot>=6 || file==='executive/overtime' && slot===1 ? 1 : -1;
         const rig={file,slot,p,shoulders,hips,neck,grip:propHand<0?grip:p[5+propHand],propHand,gait,air,free,low:bytes.charCodeAt(26),
+            balance:file==='life/physical' && slot===3,
             detail,occluded,...contact,look:sightline(file,slot),intent:acting[file]?.[slot],
             fixed,seated:file==='executive/perch' && slot<4,
             faceGrip:!free && (Math.min(distance(p[0],p[5]),distance(p[0],p[6]))<48 ||
@@ -479,9 +534,59 @@ export const AmrSkeleton = (() => {
             return [.7*side*pulse,-2.1*pulse,.018*follow];
         return [.6*side*pulse,-.9*pulse-.36*breath,.012*follow];
     }
+    // Full-body balance stance. Reference joints are measured in the open
+    // sleeve drawing. The spine follows the hips, while the head counters
+    // the shoulder roll to keep the eyes on the reader.
+    function balancing(rig,t,gyro,x,y) {
+        const {p,hips,shoulders}=rig;
+        const {x:across,y:pitch,turn,lagX,lagY,brace,nod}=gyro;
+        const down=Math.max(0,pitch),up=Math.max(0,-pitch);
+        const load=clamp(.95*across+.26*turn+.44*pitch-.1*lagX);
+        const breath=breathing(t);
+        const bend=.48*brace+1.07*down+.35*Math.abs(turn);
+        const pelvis=bone(identity,hips,.017*load,2.9*load,bend+.24*breath-4.4);
+        const chest=bone(identity,shoulders,.091*across+.055*turn,
+            7.55*across+1.5*turn,bend+.86*down-2.1*up-.93*breath);
+        const spine=bone(identity,hips,.062*across,5.25*across,bend-.55*breath-3.1);
+        // Level the original eye line at rest. Let the gaze lead and keep
+        // the jaw centred on the collar through a diagonal counter-turn.
+        const head=bone(identity,[88,84],.103-.112*across+.134*turn+.028*x,
+            1+8.3*across+2.65*turn+1.55*x,bend+2.12*pitch+.96*nod+.78*y-.81*breath);
+        const parts=[pelvis,spine,chest,head,chest];
+        for(let k=0;k<2;k++) {
+            const side=k?-1:1;
+            const shoulder=p[1+k],elbow=p[3+k],wrist=p[5+k];
+            // The downhill arm catches his weight. The far arm raises
+            // first and the thumb and cuff settle after the elbow.
+            const lead=side*across;
+            const catchWeight=clamp(brace-.24*lead+.12*side*lagX,0,1);
+            const reachOut=.83*catchWeight+.16*up+.09*down;
+            const upper=bone(chest,shoulder,-side*.139*reachOut);
+            const fore=bone(upper,elbow,-side*(.184*reachOut+.08*down-.036*lagY));
+            const hand=bone(fore,wrist,side*(.18*reachOut-.12*pitch)+.17*turn+.087*lagX,
+                k ? .92*(1-brace) : 0,0);
+            parts.push(chest,upper,fore,hand);
+            const hip=p[7+k],knee=p[9+k],ankle=p[11+k];
+            const unload=Math.max(0,-side*load);
+            const boot=bone(identity,[side>0?139:57,246],side*.052*unload);
+            const rise=move(boot,ankle);
+            const goal=move(pelvis,hip);
+            // With a planted foot the knee tracks between hip and ankle.
+            // Pitch moves both knees together rather than bowing them out.
+            const bendX=.52*(goal[0]-hip[0])+.48*(rise[0]-ankle[0])+.48*down;
+            const joint=[knee[0]+bendX,knee[1]+.48*(bend-4.4)-.55*unload];
+            function leg(a,b,c,d) {
+                const angle=Math.atan2(d[1]-c[1],d[0]-c[0])-Math.atan2(b[1]-a[1],b[0]-a[0]);
+                return bone(identity,midpoint(a,b),angle,(c[0]+d[0]-a[0]-b[0])*.5,(c[1]+d[1]-a[1]-b[1])*.5);
+            }
+            parts.push(leg(hip,knee,goal,joint),leg(knee,ankle,joint,rise),boot,spine);
+        }
+        return parts;
+    }
     // Bone order matches the skin weights below. All transforms use the
     // original bind pose, so there is no cumulative drift on looping clips.
     function sample(rig,t,u=1,x=0,y=0,beat,phase,emphasis=0,shoulderX=x,acknowledgment=0,face,entry,gesture={lean:0,accent:0}) {
+        if (rig.balance && gesture.gyro?.continuous) return balancing(rig,t,gesture.gyro,x,y);
         const {p,hips,shoulders,neck,grip,gait,air,free,low}=rig;
         const breath=breathing(t),sway=Math.sin(.89*t+.27*Math.sin(.45*t)),pulse=Math.sin(Math.PI*u);
         const shift=gait || air || rig.seated || rig.fixed ? 0 : Math.sin(.68*t)*.64;
@@ -635,18 +740,26 @@ export const AmrSkeleton = (() => {
         const tilt=Math.atan2(right[1]-left[1],right[0]-left[0]);
         // Both eyes settle on the same spot. Tiny refocusing movements
         // subside during eye contact and resume with the next glance.
-        const gaze=s.contact ? 0 : Math.sin(1.45*t)*.12+Math.sin(.77*t)*.08;
+        const live=s.gyro?.continuous ? s.gyro : null;
+        const gaze=s.contact || live?.moving ? 0 : Math.sin(1.45*t)*.12+Math.sin(.77*t)*.08;
         const lift=['invalid','worse'].includes(phase) ? -.36 : phase==='improved' ? .75 : 0;
         s.fine.fill(0);
         for(const [i,eye] of eyes.entries()) {
             const strength=clamp((eye.confidence-.59)*4,0,1);
             const side=i?1:-1;
-            const targetX=(s.eyeX ?? x)*.95+gaze;
-            const targetY=(s.eyeY ?? y)*.56+(s.contact ? 0 : .08*Math.cos(t*1.6));
+            const targetX=(s.eyeX ?? x)*(live ? .86 : .95)+gaze;
+            const targetY=(s.eyeY ?? y)*(live ? .47 : .56)+(s.contact ? 0 : .08*Math.cos(t*1.6));
             const closed=s.closed && (!s.wink || i===0);
             if (!closed && !rig.fixedEyes && distance(left,right)>9) {
                 const center=i?right:left;
-                stamp(s,center,targetX*strength,targetY*strength,5.5,3.5,tilt);
+                stamp(s,center,targetX*strength,targetY*strength,live ? 6.6 : 5.5,live ? 4 : 3.5,tilt);
+                if (live) {
+                    // The upper lid eases down on a nod. The cheek on
+                    // the loaded side lifts, without changing the smile.
+                    const lift=live.brace*.34+.26*side*live.x+.26*live.nod;
+                    stamp(s,move(head,[eye.iris[0]+side*3,eye.iris[1]+8]),side*.23*lift,-lift,8,5,tilt);
+                    stamp(s,move(head,[eye.iris[0],eye.iris[1]-2]),0,.5*live.nod+.1*live.brace,6.5,2.7,tilt);
+                }
                 // A smile also lifts the lower lid. Follow the roll of the
                 // eyes so the crease doesn't drift on a three-quarter view.
                 const smile=(s.expression?.squint || 0)*strength;
@@ -660,13 +773,14 @@ export const AmrSkeleton = (() => {
             if (!closed && !rig.dialogue && !rig.fixedEyes) {
                 const mood=i ? s.expression?.right : s.expression?.left;
                 const attention=.22*Math.sin(t*2.15+side*.7)+lift+(s.brow || 0)*(i ? .74 : 1)+(mood || 0);
-                const brow=clamp(attention+.54*side*x-.3*y);
+                const brow=live ? clamp(attention+.54*side*live.x-.32*live.y-.23*live.nod,-.88,.95)
+                    : clamp(attention+.54*side*x-.3*y);
                 // Slide along the brow's own normal. A small inward pull
                 // during concentration must also rotate with the face.
                 const pinch=rig.intent==='effort' || rig.intent==='studying';
                 const across=side*(pinch ? -.26 : .14*attention);
                 const a=Math.sin(tilt),b=Math.cos(tilt);
-                stamp(s,move(head,eye.brow),strength*(across*b+brow*a),strength*(across*a-brow*b),9,3.35,tilt);
+                stamp(s,move(head,eye.brow),strength*(across*b+brow*a),strength*(across*a-brow*b),9,live ? 4.3 : 3.35,tilt);
             }
         }
         const impulse=Math.sin(Math.PI*u),tap=beat?.move ? ['press','mark','stamp'].includes(beat.move) :
@@ -677,6 +791,17 @@ export const AmrSkeleton = (() => {
         for(const {i,k,root,tip,confidence} of digits) {
             if (confidence<=.16) continue;
             const hand=parts[8+8*k];
+            if (live) {
+                // Thumb and index separate first. The three curled fingers
+                // use a shared knuckle arc to keep the painted gaps clean.
+                const side=k?-1:1;
+                const open=clamp(live.brace+.25*side*live.x-.15*live.y-.04*i*live.lagY,0,1);
+                const at=move(hand,tip);
+                if (i===0) stamp(s,at,-1.4*open*side,.51*open,5.2,5.6);
+                else if (i===1) stamp(s,at,.83*open*side,1.25*open,6,5);
+                else if (i===3) stamp(s,at,.66*open*side,-.36*open,5,4);
+                continue;
+            }
             // Extend the index on a press, oppose the thumb to a pen or
             // dial, and uncurl the little finger first when letting go.
             const press=tap && i===1 ? impulse*impulse*.58 : 0;
@@ -811,9 +936,96 @@ export const AmrSkeleton = (() => {
         }
         return uv;
     }
+    // A wide reach would leave the original skin grid. For this one
+    // registered stance, project a finer mesh forward instead. The seams
+    // run through the transparent gaps beside the hands and between legs.
+    // This preserves the silhouette even when the wrist travels 20px.
+    let stanceMesh;
+    function sleeveMesh() {
+        const vertices=[];
+        for(let y=4;y<=252;y+=4) for(let col=24;col<=168;col+=2) {
+            const right=col>=96,leg=right?9:17,arm=right?6:14;
+            // Measure the contour between his thumb, jacket and trouser
+            // pocket explicitly. The final row runs below all fingertips.
+            const seam=y>=176 ? (right ? 138 : 52) : right ? 125+6*arc(y,140,156) :
+                y<144 ? 62 : [61.5,62,66,68,70,66,67,64.5][(y-144)/4] ?? 63;
+            // Duplicate each underarm edge. The two vertices share their
+            // position until the painted sleeve separates from the coat.
+            const outside=right ? col>=134 : col<=58;
+            const edge=right ? (outside?134:132) : (outside?58:60);
+            const x=col+(seam-edge)*(1-arc(Math.abs(col-edge),0,26));
+            const split=right ? arc(y,129,144) : arc(y,120,133);
+            const shoulder=arc(y,100,125)*arc((right?1:-1)*(x-seam),-7,7);
+            const sleeve=y<=172 ? shoulder*(1-split)+(outside?split:0) : 0;
+            const weights=[];
+            function mix(a,b,f,w) {
+                if(w*(1-f)>.0001) weights.push(a,w*(1-f));
+                if(w*f>.0001) weights.push(b,w*f);
+            }
+            if (y<=100) mix(3,2,arc(y,83,100),1);
+            else if (y<136) mix(2,1,arc(y,110,136),1-sleeve);
+            else if (y<156) mix(1,0,arc(y,136,156),1-sleeve);
+            else if (y<196) {
+                const split=arc(y,165,196),side=arc(x,96-10*(1-split)-1,96+10*(1-split)+1);
+                const thigh=arc(y,156,184);
+                mix(0,9,thigh,side*(1-sleeve));
+                mix(0,17,thigh,(1-side)*(1-sleeve));
+            }
+            else if (y<216) mix(leg,leg+1,arc(y,196,212),1);
+            else mix(leg+1,leg+2,arc(y,216,232),1);
+            if (sleeve && y<188) {
+                if (y<136) mix(arm,arm+1,arc(y,117,135),sleeve);
+                else mix(arm+1,arm+2,arc(y,137,149),sleeve);
+            }
+            vertices.push({x,y,weights,dx:0,dy:0});
+        }
+        return vertices;
+    }
+    function balanceMap(s,parts) {
+        const mesh=stanceMesh ||= sleeveMesh();
+        const {width}=s,scale=width/W;
+        const map=s.map ||= new Float32Array(width*H*scale*2);
+        map.fill(0);
+        for (const v of mesh) {
+            let dx=0,dy=0;
+            for(let i=0;i<v.weights.length;i+=2) {
+                const m=parts[v.weights[i]],w=v.weights[i+1];
+                dx+=w*(m[0]*v.x-m[1]*v.y+m[2]);
+                dy+=w*(m[1]*v.x+m[0]*v.y+m[3]);
+            }
+            v.dx=dx*scale;v.dy=dy*scale;
+        }
+        function triangle(a,b,c) {
+            const bx=b.dx-a.dx,by=b.dy-a.dy,cx=c.dx-a.dx,cy=c.dy-a.dy;
+            const area=bx*cy-by*cx;
+            if (area<.01) return;
+            const left=Math.max(1,Math.floor(Math.min(a.dx,b.dx,c.dx)));
+            const right=Math.min(width-1,Math.ceil(Math.max(a.dx,b.dx,c.dx)));
+            const top=Math.max(1,Math.floor(Math.min(a.dy,b.dy,c.dy)));
+            const bottom=Math.min(H*scale-1,Math.ceil(Math.max(a.dy,b.dy,c.dy)));
+            for (let y=top;y<bottom;y++) {
+                let i=2*(y*width+left);
+                let u=(left+.5-a.dx)*cy-(y+.5-a.dy)*cx;
+                let v=(y+.5-a.dy)*bx-(left+.5-a.dx)*by;
+                for(let x=left;x<right;x++,i+=2,u+=cy,v-=by) {
+                    if (u<-.00001 || v<-.00001 || u+v>area+.00001) continue;
+                    map[i]=(a.x+((b.x-a.x)*u+(c.x-a.x)*v)/area)*scale-.5;
+                    map[i+1]=(a.y+((b.y-a.y)*u+(c.y-a.y)*v)/area)*scale-.5;
+                }
+            }
+        }
+        const columns=73;
+        for(let i=0;i<mesh.length-columns;i++) {
+            const column=i%columns;
+            if (column===columns-1 || column===17 || column===54) continue;
+            if (mesh[i].y===172 && (column<17 || column>54)) continue;
+            triangle(mesh[i],mesh[i+1],mesh[i+columns]);
+            triangle(mesh[i+columns+1],mesh[i+columns],mesh[i+1]);
+        }
+    }
     // Bilinear filtering in premultiplied alpha avoids dark fringes on hair
     // and hands. Only visit occupied tiles and the pixels they can reach.
-    function tiles(src,width,height) {
+    function tiles(src,width,height,wide=false) {
         const block=width*step/W;
         const used=new Uint8Array(nx*ny);
         for(let y=0;y<height;y++) {
@@ -828,11 +1040,11 @@ export const AmrSkeleton = (() => {
             }
         }
         const list=[];
-        for(let i=0;i<used.length;i++) if (used[i] && i%nx<nx-1 && i<nx*(ny-1)) list.push(i);
+        for(let i=0;i<used.length;i++) if ((wide || used[i]) && i%nx<nx-1 && i<nx*(ny-1)) list.push(i);
         return list;
     }
     function raster(s) {
-        const {src,dst,uv,width,list,fine}=s;
+        const {src,dst,uv,width,list,fine,map}=s;
         const scale=width/W,block=step*scale;
         for(let tile=0;tile<list.length;tile++) {
             const cell=list[tile],i=cell*2,j=i+nx*2;
@@ -851,8 +1063,9 @@ export const AmrSkeleton = (() => {
                         dst[out]=src[out];continue;
                     }
                     const fx=fine[out*2],fy=fine[out*2+1];
-                    const px=fx ? clamp(a+clamp(fx,-scale,scale),0,width-1.01) : a;
-                    const py=fy ? clamp(b+clamp(fy,-scale,scale),0,H*scale-1.01) : b;
+                    if(map && !map[out*2]) {dst[out]=0;continue;}
+                    const px=map ? map[out*2]+fx : fx ? clamp(a+clamp(fx,-scale,scale),0,width-1.01) : a;
+                    const py=map ? map[out*2+1]+fy : fy ? clamp(b+clamp(fy,-scale,scale),0,H*scale-1.01) : b;
                     const ix=px|0,iy=py|0,k=iy*width+ix;
                     const c=src[k],d=src[k+1],e=src[k+width],h=src[k+width+1];
                     if (!(c|d|e|h)) {dst[out]=0;continue;}
@@ -967,7 +1180,8 @@ export const AmrSkeleton = (() => {
             if (s.neutralPixels) {
                 s.src=s.closed ? blinkLids(s.neutralPixels,s.src,s.rig.detail.eyes,s.closed,s.wink) : s.neutralPixels;
             }
-            s.list=tiles(s.src,width,height);
+            s.map=null;
+            s.list=tiles(s.src,width,height,s.rig.balance);
             s.mesh=mesh(s.rig);
             return true;
         } catch {
@@ -1013,9 +1227,9 @@ export const AmrSkeleton = (() => {
         const rect=pointer && sprite.getBoundingClientRect();
         // Read only the already-authorized lean state. The controller owns
         // permissions and sensors. Don't compete with reading or typing.
-        const lean=!pointer && !scrolling && (s.pose==='rest' || s.pose==='gaze') && s.tracking.dataset.lean;
+        const lean=!rig.balance && !pointer && !scrolling && (s.pose==='rest' || s.pose==='gaze') && s.tracking.dataset.lean;
         const side=lean==='left' ? -1 : lean==='right' ? 1 : 0;
-        const look=!scrolling && (rig.look || s.gyro?.look);
+        const look=!scrolling && (rig.look || (s.gyro?.continuous && !s.gyro.moving ? null : s.gyro?.look));
         const x=look ? clamp(look[0]+sign*side*.72) : rect ? sign*clamp((target.x-rect.left-rect.width*.5)/Math.max(95,rect.width*1.7)) : sign*side*.72;
         const y=look ? look[1] : rect ? clamp((target.y-rect.top-rect.height*.21)/Math.max(110,rect.height)) : 0;
         // Eyes arrive first. The head follows and the jacket settles last.
@@ -1046,16 +1260,40 @@ export const AmrSkeleton = (() => {
         const mood=expression(s,elapsed,clip?.phase);
         const entry=settle(s.entry,now-s.start,s.duration);
         const parts=sample(rig,s.time,u,s.x,s.y,motion,clip?.phase,s.emphasis,s.shoulderX,acknowledge,mood,entry,s.gesture);
-        deform(s.mesh,parts,s.uv);
+        if (s.gyro?.continuous) balanceMap(s,parts);
+        else deform(s.mesh,parts,s.uv);
         fineMotion(s,parts,u);
         raster(s);
         s.surface.g.putImageData(s.output,0,0);
+        if (s.gyro?.continuous) {
+            // In the drawing his hand covers part of the jacket. Finish the
+            // exposed seam behind it as he lifts his wrist away from the hip.
+            const g=s.surface.g,scale=s.width/W;
+            const [a,b,dx,dy]=parts[0];
+            g.save();
+            g.globalCompositeOperation='destination-over';
+            g.scale(scale,scale);
+            g.transform(a,b,-b,a,dx,dy);
+            const cloth=g.createLinearGradient(59,152,74,155);
+            cloth.addColorStop(0,'#503919');
+            cloth.addColorStop(1,'#806528');
+            g.fillStyle=cloth;
+            g.strokeStyle='#362818';
+            g.lineWidth=1;
+            const hem=new Path2D('M67 144 Q60 150 62 162 Q67 166 78 162 L79 145 Z');
+            g.fill(hem);
+            g.stroke(hem);
+            g.restore();
+        }
         if (s.lids) {
             const [a,b,x,y]=parts[3];
             s.lids.style.transform='translate('+(x/W*100)+'%,'+(y/H*100)+'%) rotate('+Math.atan2(b,a)+'rad)';
         }
-        const moving=age<700 || pointer || s.gyro || Math.abs(x-s.eyeX)>.02 || u<1 || rig.gait || rig.air;
-        s.interval=coarse.matches ? (moving ? 48 : 142) :
+        const moving=age<700 || pointer || (s.gyro?.moving ?? s.gyro) || Math.abs(x-s.eyeX)>.02 || u<1 || rig.gait || rig.air;
+        const g=s.gyro;
+        const responding=g?.continuous && (Math.abs(g.lagX)+Math.abs(g.lagY)>.008 ||
+            Math.abs(s.balance.vz)>.08 || g.nod>.01 || Math.abs(x-s.eyeX)>.015);
+        s.interval=g?.continuous && moving ? (responding ? 31 : 81) : coarse.matches ? (moving ? 48 : 142) :
             contact || pointer ? 36 : moving ? 46 : 81;
     }
     function tick(now) {
@@ -1071,7 +1309,7 @@ export const AmrSkeleton = (() => {
             const motion=s.interval>100 && (s.pose==='rest' || s.pose==='gaze') && s.tracking.amrGyro;
             const wake=motion && now-motion.at<100 && !s.tracking.hasAttribute('data-scrolling') &&
                 Math.max(Math.abs(motion.yaw),Math.abs(motion.roll),Math.abs(motion.pitch))>.03;
-            if (now-s.last>=(wake ? 42 : s.interval)) render(sprite,s,now);
+            if (now-s.last>=(wake ? 31 : s.interval)) render(sprite,s,now);
         }
         if (visible) start();
     }
@@ -1114,7 +1352,7 @@ export const AmrSkeleton = (() => {
             s.twist=input && startAt-input.at<500 && input.yaw<0 ? -1 : 1;
         }
         if ((pose==='blink' || pose==='wink') && rig.file==='amr-character' && rig.slot<2 &&
-            s.rig?.file==='amr-gaze' && s.rig.slot===4 && s.src && s.width===W && surface.canvas.width===W) {
+            (s.rig?.balance || s.rig?.file==='amr-gaze' && s.rig.slot===4) && s.src && s.width===W && surface.canvas.width===W) {
             s.neutralPixels ||= s.src;
             s.closed=rig.slot===1 ? rig.detail.eyes : null;
             s.wink=pose==='wink' && !!s.closed;
