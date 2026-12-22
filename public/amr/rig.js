@@ -6,8 +6,16 @@ const coarse=matchMedia('(pointer:coarse)');
 export const AmrProportions = (() => {
     'use strict';
     const master = Object.freeze({temple:62,crown:8,waist:157,ankle:229,sole:249});
-    // Only these three two-row atlases require belt and shoulder registration.
+    // Belt and shoulder registration for the two-row atlases.
     const groups={
+        'life/suit':    [58,150,8,250,90,6,26,166],
+        'life/play':    [57,146,10,246,88,5,21,178],
+        'life/surprise':[58,153,10,248,92,4,36,149],
+        'life/errands': [56,146,8,250,92,5,4,156],
+        'life/desk':    [61,158,9,251,91,5,39,156],
+        'executive/curiosity10':[62,158,10,249,93,3,25,166],
+        'executive/keepsakes':[55,153,10,248,89,3,9,165],
+        'executive/overtime':[58,150,10,248,91,2,1,183],
         'life/coach':   [58,152,9,250,92,5,0,160],
         'life/physical':[56,147,8,247,92,3,2,178],
         'life/reading': [62,167,10,251,88,7,32,164]
@@ -105,29 +113,145 @@ export const AmrSkeleton = (() => {
         pleased:  [.42,.42,.013,-.18,.22],
         amused:   [.67,.39,.019,-.16,.33],
         shy:      [.17,.33,-.025,.67,.18],
-        listening:[.72,.33,-.019,-.1,.06]
+        listening:[.72,.33,-.019,-.1,.06],
+        surprise: [.89,.89,-.015,-.83,0],
+        effort:   [-.41,-.23,.013,.64,.13],
+        discovery:[.36,.9,.027,-.63,.17],
+        studying: [-.19,.15,-.014,.75,.16],
+        relief:   [.2,.18,.015,.41,.36],
+        inviting: [.29,.71,.029,-.22,.11],
+        alert:    [.39,.39,0,-.12,.04],
+        braced:   [.15,.15,0,.12,.16]
     };
     const emotions={
         listen:'curious',attentive:'curious',approve:'pleased',thanks:'pleased',
         write:'focused',think:'focused',read:'focused',highlight:'focused',
         wave:'pleased',pickup:'pleased','pickup-book':'pleased',play:'amused',
-        'high-five':'amused',bashful:'shy',pat:'pleased',peek:'curious'
+        'high-five':'amused',bashful:'shy',pat:'pleased',peek:'curious',
+        online:'relief',offline:'uncertain',nod:'pleased',shake:'surprise',
+        cold:'effort',rain:'uncertain',lantern:'pleased',celebrate:'amused'
     };
+    // Give each illustrated action a change of intention. Follow the
+    // drawing's slot, even when the controller holds or skips a frame.
+    const acting={
+        'amr-motion-startle':['neutral','surprise','alert','braced','amused','relief','pleased','neutral'],
+        'amr-motion-eyes-up':['neutral','alert','curious','discovery','inviting','curious','pleased','curious'],
+        'amr-motion-think':['focused','studying','curious','studying','curious','discovery','inviting','pleased'],
+        'amr-motion-coffee':['pleased','curious','studying','focused','relief','relief','pleased','pleased'],
+        'life/suit':['studying','pleased','focused','pleased','surprise','curious','shy','relief'],
+        'life/play':['curious','focused','amused','inviting','surprise','surprise','focused','relief'],
+        'life/surprise':['inviting','focused','discovery','amused','studying','focused','studying','inviting'],
+        'life/errands':['studying','focused','surprise','relief','surprise','effort','studying','relief'],
+        'life/desk':['pleased','studying','focused','inviting','focused','curious','effort','focused'],
+        'executive/curiosity10':['inviting','curious','studying','uncertain','pleased','discovery','amused','inviting'],
+        'executive/keepsakes':['inviting','focused','studying','pleased','amused','focused','pleased','amused'],
+        'executive/overtime':['focused','studying','listening','amused','studying','effort','surprise','surprise']
+    };
+    // Eye targets in head space for the watch, pen, flying paper, laptop,
+    // camera and phone. The look anticipates the head and fades on release.
+    function sightline(file,slot) {
+        switch(file) {
+            case 'life/suit': return slot>=4 && slot<=5 ? [.38,-.8] : null;
+            case 'life/errands': return slot===2 ? [.48,.74] : slot===5 ? [-.8,-.68] : slot===6 ? [-.66,.1] : null;
+            case 'life/play': return slot===2 ? [-.68,.02] : slot===4 || slot===5 ? [-.45,.76] : null;
+            case 'life/surprise': return slot===2 ? [0,.66] : null;
+            case 'executive/curiosity10': return slot===5 || slot===6 ? [.74,.69] : null;
+            case 'executive/keepsakes': return slot>=6 ? [-.8,-.3] : null;
+            case 'executive/overtime': return slot===2 ? [.4,-.6] : slot===7 ? [.76,-.58] : null;
+            case 'amr-motion-think': return slot>=2 && slot<=4 ? [.52,-.6] : null;
+        }
+    }
+    // One continuous weight transfer per clip, with the return delayed
+    // until the arm has finished. A held touch settles without looping.
+    const stance={wave:.72,pickup:.72,'high-five':-.95,play:.86,attentive:-.48,listen:-.48,
+        bashful:.65,hair:.54,bird:-.68,catch:-.84,mini:.52,selfie:-.62,call:.47};
+    function arc(value,from,to) {
+        const u=clamp((value-from)/(to-from),0,1);
+        return u*u*(3-2*u);
+    }
+    // Axes are in screen space. The controller has already normalized
+    // orientation and obtained permission. A mirrored sheet needs the
+    // horizontal component in its own space exactly once.
+    const turns={
+        'gyro-turn-left':[-1,0,0], 'gyro-turn-right':[1,0,0],
+        'gyro-sweep-left':[0,-1,0], 'gyro-sweep-right':[0,1,0],
+        'gyro-pitch-forward':[0,0,1], 'gyro-pitch-back':[0,0,-1],
+        'gyro-twist':[1,0,0]
+    };
+    const progress=(s,u)=>clamp((s.offset+s.duration*u)/s.total,0,1);
+    function gyroscope(s,u,now,elapsed,scrolling,pointer) {
+        const sheet=turns[s.pose],sample=s.tracking.amrGyro;
+        if (scrolling || !sheet && (!sample || pointer || s.pose!=='rest' && s.pose!=='gaze') ||
+            s.tracking.closest?.('[data-yielding],[data-dragging]') ||
+            document.activeElement?.matches('input,textarea,select,[contenteditable=true]')) return;
+        const sign=s.tracking.amrGyroMirror ? -1 : 1;
+        let yaw,roll,pitch,follow,lead;
+        if (sheet) {
+            [yaw,roll,pitch]=sheet;
+            // Across the entire clip, the eyes find the target first.
+            // A fast twist unwinds once. His feet settle after his palms.
+            const t=progress(s,u);
+            lead=arc(t,0,.17)*(1-arc(t,.49,.88));
+            follow=arc(t,.06,.35)*(1-arc(t,.62,1));
+            if (s.pose==='gyro-twist') {
+                yaw=s.twist || 1;
+                lead-=.36*arc(t,.53,.71)*(1-arc(t,.73,.98));
+            }
+        } else {
+            // A low-speed cue only. Discard invalid or stale samples and
+            // let the shoulders ease home when the device stops turning.
+            const age=now-sample.at;
+            if (!Number.isFinite(age) || age < -25 || age>=550) return;
+            const rate=v=>Number.isFinite(v) ? clamp(v) : 0;
+            yaw=rate(sample.yaw);roll=rate(sample.roll);pitch=rate(sample.pitch);
+            const speed=Math.max(Math.abs(yaw),Math.abs(roll),Math.abs(pitch));
+            const gain=(1-arc(age,80,295))*arc(speed,.015,.08);
+            if (gain*speed<.003 && !s.gyro) return;
+            // Redistribute sensitivity toward gentle turns without
+            // changing the direction of a diagonal movement.
+            lead=1.56*gain/(1+1.36*speed);
+            follow=lead*.72;
+        }
+        const across=sign*clamp(.87*yaw+.71*roll);
+        const mix=sheet ? 1 : 1-Math.exp(-elapsed/108);
+        const trail=(key,target)=>target*mix+(s.gyro?.[key] || 0)*(1-mix);
+        const x=trail('x',across*follow),y=trail('y',pitch*follow);
+        if (!sheet && Math.max(Math.abs(x),Math.abs(y),Math.abs(across*lead),Math.abs(pitch*lead))<.003) return;
+        return {x,y,look:[across*lead,.83*pitch*lead],turn:sign*yaw*follow,
+            roll:sign*roll*follow,brace:sheet ? follow : Math.max(Math.abs(x),Math.abs(y)),
+            pitched:!!sheet && !!pitch};
+    }
+    function gesture(s,u) {
+        const {rig,pose,gyro}=s;
+        const t=progress(s,u);
+        const weight=stance[pose] || 0;
+        const lean=gyro ? clamp(.9*gyro.x+.45*gyro.y) : weight*arc(t,0,.33)*(1-arc(t,.58,1));
+        const reveal=rig.look || rig.thumbs || rig.point || rig.pinching;
+        // A single intake of breath for a surprise. Resist the unexpected
+        // movement, then ease the shoulders and eyebrows back down.
+        const accent=(reveal || rig.intent==='surprise') && s.duration>=175 ?
+            arc(u,0,.3)*(1-arc(u,.44,1)) : 0;
+        return {lean,accent,gyro};
+    }
     function expression(s,elapsed,phase) {
         const e=s.expression ||= {left:0,right:0,angle:0,dip:0,squint:0};
         const still=s.still || !s.tracking || s.rig?.dialogue || s.rig?.faceGrip ||
             s.tracking.closest?.('[data-scrolling],[data-yielding],[data-dragging]');
-        let name=still?'neutral':s.rig?.ear?'listening':emotions[s.pose];
+        let name=still?'neutral':s.rig?.ear?'listening':s.rig?.intent || emotions[s.pose];
         if (!still && s.pose==='glance' && s.rig?.slot===3) name='curious';
         if (!still && (phase==='invalid' || phase==='worse')) name='uncertain';
         if (name==='pleased' && ['same','preview','changed','calculating'].includes(phase)) name='focused';
         const [left,right,angle,dip,squint]=Object.hasOwn(expressions,name)?expressions[name]:expressions.neutral;
         const face=1-Math.exp(-elapsed/82),neck=1-Math.exp(-elapsed/165);
-        e.left+=(left-e.left)*face;
-        e.right+=(right-e.right)*face;
-        e.squint+=(squint-e.squint)*face;
-        e.angle+=(angle-e.angle)*neck;
-        e.dip+=(dip-e.dip)*neck;
+        const emphasis=still ? 0 : s.gesture?.accent || 0;
+        const gyro=still ? null : s.gyro;
+        const arch=gyro ? .44*gyro.brace-.29*gyro.y : 0;
+        const tilt=gyro ? .38*gyro.x : 0;
+        e.left+=(left+.14*emphasis+arch-tilt-e.left)*face;
+        e.right+=(right+.24*emphasis+arch+tilt-e.right)*face;
+        e.squint+=(squint+(gyro?.brace || 0)*.19-e.squint)*face;
+        e.angle+=(angle+(gyro?.roll || 0)*.024-e.angle)*neck;
+        e.dip+=(dip-.52*emphasis+(gyro?.y || 0)*(gyro?.pitched ? .18 : .59)-e.dip)*neck;
         return e;
     }
     const move=(m,[x,y])=>[m[0]*x-m[1]*y+m[2],m[1]*x+m[0]*y+m[3]];
@@ -171,9 +295,13 @@ export const AmrSkeleton = (() => {
         'amr-motion-delight':[2], 'amr-motion-eyes-down':[1,2],
         'amr-motion-high-five':[4,6], 'amr-motion-idle':[4,5],
         'amr-motion-pat':[1,2,3], 'amr-motion-poke':[4,6],
-        'amr-motion-think':[0], 'amr-motion-wave':[5],
+        'amr-motion-think':[0], 'amr-motion-wave':[5], 'amr-motion-startle':[5],
         'amr-motion-write':[1,2,3,4,5,7], 'life/coach':[4,5],
-        'life/physical':[6], 'life/reading':[1,2,3,5,6]
+        'life/physical':[6], 'life/reading':[1,2,3,5,6],
+        'life/suit':[0], 'life/play':[6,7], 'life/desk':[1,2,4,5,6,7],
+        'life/errands':[0,1,7], 'life/surprise':[1,4,5,6],
+        'executive/curiosity10':[2], 'executive/keepsakes':[1,2,5],
+        'executive/overtime':[0,1,4,5]
     };
     // One entry per slot, bit 0 for the screen-right hand, bit 1 for
     // screen-left. Wrists inside pockets follow the pelvis. In those frames
@@ -185,7 +313,16 @@ export const AmrSkeleton = (() => {
         'amr-motion-curious':'33311113', 'amr-motion-delight':'30000003',
         'amr-motion-eyes-down':'33333333', 'amr-motion-high-five':'31111113',
         'amr-motion-pat':'33333103', 'amr-motion-poke':'32000003',
-        'amr-motion-think':'11111111', 'amr-motion-wave':'11111111'
+        'amr-motion-think':'11111111', 'amr-motion-wave':'11111111',
+        'amr-motion-startle':'33000003'
+    };
+    const palms={
+        'amr-motion-startle':'00331000','life/physical':'03300000',
+        'amr-motion-poke':'00031030','amr-motion-cheer':'03030000',
+        'amr-motion-curious':'00000220','executive/dialogue':'00000200',
+        'life/suit':'00003202','life/play':'00031300','life/errands':'00000200',
+        'executive/curiosity10':'00000002','executive/keepsakes':'00000010',
+        'executive/overtime':'00110002'
     };
     function contacts(file,slot) {
         // The ear-to-palm contact is measured in the listening keys.
@@ -193,14 +330,26 @@ export const AmrSkeleton = (() => {
         const ear=file==='amr-motion-curious' ? (slot===3?[67,84]:slot===4?[76,79]:null)
             : file==='executive/dialogue' && slot===6 ? [72,68] : null;
         const atHead=file==='amr-motion-pat' && slot===5 ||
-            file==='amr-motion-bashful' && slot>=3 && slot<=5;
+            file==='amr-motion-bashful' && slot>=3 && slot<=5 ||
+            file==='amr-motion-think' && [2,3,4,7].includes(slot) ||
+            file==='life/suit' && slot===6 || file==='life/coach' && slot===4 ||
+            file==='life/desk' && slot===1 || file==='executive/curiosity10' && slot===3 ||
+            file==='executive/overtime' && (slot===2 || slot===3);
         const clasp=file==='amr-motion-cheer' && (slot===2 || slot===4) ||
             file==='executive/expression' || file==='executive/dialogue' && slot<4;
         const wave=file==='amr-motion-wave' && slot>=2 && slot<=5;
         const highFive=file==='amr-motion-high-five' && slot===3;
-        const open=wave || highFive ? 2 : file==='amr-motion-poke' && (slot===3 || slot===6) ? 3
-            : file==='amr-motion-poke' && slot===4 ? 1 : 0;
-        return {ear,atHead,clasp,wave,highFive,open,pockets:Number(pockets[file]?.[slot] || 0),
+        // For a one-handed prop, only the other side can gesture. The
+        // laptop, signed book, phone and papers must never follow a wave.
+        const open=wave || highFive ? 2 : Number(palms[file]?.[slot] || 0);
+        const thumbs=file==='amr-motion-delight' && slot===6 ? 3 :
+            file==='life/coach' && slot===7 || file==='amr-motion-cheer' && slot===6 ? 2 : 0;
+        const point=file==='amr-motion-think' && slot===6 || file==='executive/dialogue' && slot===4;
+        const pinching=file==='life/play' && (slot===1 || slot===2);
+        const lapels=file==='life/suit' && slot>0 && slot<4 || file==='amr-motion-pat' && slot===6;
+        const writing=file==='life/desk' && (slot===4 || slot>=6) || file==='amr-motion-write' && [2,3,5,7].includes(slot) ||
+            file==='executive/keepsakes' && slot===2 || file==='life/reading' && (slot===5 || slot===6);
+        return {ear,atHead,clasp,wave,highFive,open,thumbs,point,pinching,lapels,writing,pockets:Number(pockets[file]?.[slot] || 0),
             fixedEyes:!!fixedEyes[file]?.includes(slot)};
     }
     // Read the silhouette of the registered drawing. On a crossover step
@@ -229,6 +378,9 @@ export const AmrSkeleton = (() => {
             const radius=file==='amr-motion-high-five' || file==='life/suit' ? 56 : 45;
             if (contact.pockets&(1<<digit.k) || contact.clasp ||
                 contact.atHead && digit.k===1 || occluded===5+digit.k ||
+                file==='executive/curiosity10' && (slot===2 || slot>=4 && digit.k===0) ||
+                file==='executive/overtime' && (slot===5 || slot===6) ||
+                file==='life/play' && slot===6 ||
                 distance(digit.tip,p[5+digit.k])>radius) digit.confidence=0;
         }
         const shoulders=midpoint(p[1],p[2]),hips=midpoint(p[7],p[8]);
@@ -237,16 +389,25 @@ export const AmrSkeleton = (() => {
         const air=/^amr-motion-(carry|swing|fall|fly)$/.test(file);
         const free=file==='run' || air || /^amr-(motion-(walk|wave|attention|eyes-up|eyes-down|idle|high-five|pat|poke|cheer|land|delight|startle|curious|bashful)|gaze)$/.test(file) ||
             (file==='amr-character' && slot<8) || (file==='executive/dialogue' && slot>=4) || file==='executive/expression' ||
-            file==='executive/outfits10' || file==='life/physical' || (file==='life/day' && slot<4);
+            file==='executive/outfits10' || file==='life/physical' || (file==='life/day' && slot<4) ||
+            file==='life/suit' || file==='life/play' && slot<4 || file==='amr-motion-think' ||
+            file==='executive/overtime' && slot!==1 && slot<4;
         // The ladder, trolley, vault, lever and toolbox stand on the ground.
         // Their registered contact frames provide the large changes of grip.
         const fixed=(file==='executive/summit10' || file==='executive/burden10') && slot>=4 ||
             (file==='executive/vault' || file==='executive/controls') && slot<4 ||
-            file==='executive/efficiency' || (file==='executive/atelier10' && slot===3);
-        const rig={file,slot,p,shoulders,hips,neck,grip,gait,air,free,low:bytes.charCodeAt(26),
-            detail,occluded,...contact,
+            file==='executive/efficiency' || (file==='executive/atelier10' && slot===3) ||
+            file==='life/play' && slot===6;
+        const propHand=contact.writing || file==='executive/curiosity10' && slot>=3 || file==='life/coach' && slot>=4 ||
+            file==='life/desk' && slot===1 || file==='life/errands' && slot===5 ||
+            file==='executive/overtime' && slot===7 ? 0 :
+            file==='executive/keepsakes' && slot>=6 || file==='executive/overtime' && slot===1 ? 1 : -1;
+        const rig={file,slot,p,shoulders,hips,neck,grip:propHand<0?grip:p[5+propHand],propHand,gait,air,free,low:bytes.charCodeAt(26),
+            detail,occluded,...contact,look:sightline(file,slot),intent:acting[file]?.[slot],
             fixed,seated:file==='executive/perch' && slot<4,
-            faceGrip:!free && Math.min(distance(p[0],p[5]),distance(p[0],p[6]))<48,
+            faceGrip:!free && (Math.min(distance(p[0],p[5]),distance(p[0],p[6]))<48 ||
+                file==='executive/curiosity10' && slot===2 || file==='executive/overtime' && slot===6 ||
+                file==='amr-motion-coffee' && (slot===3 || slot===4)),
             dialogue:file==='executive/dialogue' && slot<4};
         cached.set(cell,rig);
         return rig;
@@ -284,6 +445,18 @@ export const AmrSkeleton = (() => {
         const check=phase==='invalid' || phase==='worse' || phase==='changed';
         const present=phase==='improved' || phase==='positive';
         const pen=rig.file==='amr-motion-write' || beat?.icon==='pencil' || rig.file==='life/desk' && rig.slot>3;
+        // Keep the laptop base and the tall paper stack level. The upper
+        // arms absorb their weight while the free hand greets the reader.
+        if (rig.file==='executive/curiosity10' && rig.slot>=4) return [0,-.42*breath,0];
+        if (rig.file==='executive/overtime' && (rig.slot===5 || rig.slot===6))
+            return [0,(rig.slot===6 ? 1.65 : .95)*pulse*pulse,0];
+        if (rig.writing) return [0,-.38*breath,0];
+        if (rig.file==='executive/keepsakes') {
+            if (rig.slot===5) return [0,-1.28*pulse,0];
+            if (rig.slot>=6) return [-.55*pulse,-.84*pulse,-.009*follow];
+        }
+        if (rig.file==='life/surprise' && (rig.slot===3 || rig.slot===7))
+            return [0,-1.76*pulse,0];
         const stamp=action==='stamp' || rig.file==='life/audit' && rig.slot>5;
         if (stamp || action==='tap' || action==='pulse' || rig.file==='life/desk' && !pen) {
             const press=stamp?2.6:1.5;
@@ -308,7 +481,7 @@ export const AmrSkeleton = (() => {
     }
     // Bone order matches the skin weights below. All transforms use the
     // original bind pose, so there is no cumulative drift on looping clips.
-    function sample(rig,t,u=1,x=0,y=0,beat,phase,emphasis=0,shoulderX=x,acknowledgment=0,face,entry) {
+    function sample(rig,t,u=1,x=0,y=0,beat,phase,emphasis=0,shoulderX=x,acknowledgment=0,face,entry,gesture={lean:0,accent:0}) {
         const {p,hips,shoulders,neck,grip,gait,air,free,low}=rig;
         const breath=breathing(t),sway=Math.sin(.89*t+.27*Math.sin(.45*t)),pulse=Math.sin(Math.PI*u);
         const shift=gait || air || rig.seated || rig.fixed ? 0 : Math.sin(.68*t)*.64;
@@ -318,12 +491,16 @@ export const AmrSkeleton = (() => {
         // then returns. Carry the same phase through the successive cells.
         const transfer=rig.file==='amr-motion-idle' ?
             Math.sin(Math.PI*clamp((rig.slot+u-1.5)/4.75,0,1))**2 : 0;
-        const roll=gait ? stride*.018 : sway*.009+.012*transfer;
+        const {lean,accent,gyro}=gesture;
+        const pressure=gyro?.brace || 0;
+        const dip=gyro?.y || 0;
+        const surprise=rig.intent==='surprise' ? accent : 0;
+        const roll=gait ? stride*.018 : sway*.009+.012*transfer+.009*lean;
         const pelvis=rig.seated ? identity : bone(identity,hips,roll+.006*shift,
-            .62*sway+shift+1.3*transfer,.24*breath+.48*transfer);
+            .62*sway+shift+1.3*transfer+1.2*lean,.24*breath+.48*transfer+.28*Math.abs(lean)+.36*pressure+.23*dip);
         const spine=bone(pelvis,midpoint(hips,shoulders,.25),-.65*roll+.008*breath+.008*shoulderX,0,-1.18*breath);
-        const chest=bone(spine,shoulders,.006*sway-.012*stride-.005*shift,
-            entry?.x || 0,-.3*breathing(t-.09)-.9*emphasis+(entry?.y || 0));
+        const chest=bone(spine,shoulders,.006*sway-.012*stride-.005*shift-.008*lean-.012*(gyro?.turn || 0),
+            entry?.x || 0,-.3*breathing(t-.09)-.9*emphasis-.84*surprise+.27*dip+(entry?.y || 0));
         const [dx,dy,angle]=contact(rig,beat,phase,u,breath);
         const prop=rig.fixed || rig.seated ? identity : free ? chest :
             bone(chest,grip,angle,dx+(entry?.gripX || 0),dy-.85*emphasis+(entry?.gripY || 0));
@@ -336,7 +513,9 @@ export const AmrSkeleton = (() => {
         for (let k=0;k<2;k++) {
             const side=k?-1:1;
             const shoulder=p[1+k],elbow=p[3+k],wrist=p[5+k];
-            const clavicle=bone(chest,shoulders,side*breathing(t-.12)*.018+.016*stride);
+            const reachSide=gyro ? side*gyro.x : 0;
+            const clavicle=bone(chest,shoulders,side*(breathing(t-.12)*.018-.012*surprise-.018*pressure)+.016*stride,
+                0,.52*reachSide);
             parts.push(clavicle);
             if (rig.pockets & (1<<k)) {
                 parts.push(...reach(shoulder,elbow,wrist,clavicle,pelvis,low&(1<<k)));
@@ -348,16 +527,47 @@ export const AmrSkeleton = (() => {
             } else if (rig.clasp) {
                 const goal=bone(chest,grip,0,0,-1.45*gratitude-.35*breath);
                 parts.push(...reach(shoulder,elbow,wrist,clavicle,goal,low&(1<<k)));
-            } else if (!free) {
-                parts.push(...reach(shoulder,elbow,wrist,clavicle,prop,low&(1<<k)));
+            } else if (rig.lapels) {
+                // Pinch the seam, draw the jacket taut, then let it settle.
+                const tug=pulse*pulse,down=rig.slot===2;
+                const goal=bone(down?spine:chest,wrist,side*.015*tug,side*.74*tug,(down?1.28:-.94)*tug);
+                parts.push(...reach(shoulder,elbow,wrist,clavicle,goal,low&(1<<k)));
+            } else if (rig.writing && k===1) {
+                // Write across the stationary page, leading with the index.
+                // A shorter cross stroke follows the downstroke.
+                const nib=rig.detail.digits[6].tip;
+                const across=Math.sin(2*Math.PI*u),down=Math.sin(4*Math.PI*u);
+                const goal=bone(prop,nib,.029*across,1.65*across,-.58*down*pulse);
+                parts.push(...reach(shoulder,elbow,wrist,clavicle,goal,low&(1<<k)));
+            } else if (rig.thumbs & (1<<k) || k===1 && (rig.point || rig.pinching)) {
+                // One lift, followed by the other hand a little later.
+                // Leave the approving thumb and fingertip clear of the face.
+                const lift=arc(u,k?0:.07,.36)*(1-arc(u,.55,1));
+                const amount=rig.pinching ? .52 : rig.point ? 1.65 : 2.25;
+                const goal=bone(chest,wrist,-side*.048*lift,side*.42*lift,-amount*lift);
+                parts.push(...reach(shoulder,elbow,wrist,clavicle,goal,low&(1<<k)));
             } else if (rig.open & (1<<k)) {
                 // Follow the drawn wave, with the wrist lagging the forearm.
                 // A held high five settles once.
                 const sweep=rig.wave ? (rig.slot%2 ? -1 : 1) : rig.highFive ? 0 : side*.55;
                 const lag=Math.sin(Math.PI*clamp((u-.13)/.87,0,1));
                 const upper=bone(clavicle,shoulder,.009*side*breath);
-                const fore=bone(upper,elbow,.032*pulse*sweep,0,rig.highFive ? -.85*pulse : 0);
-                parts.push(upper,fore,bone(fore,wrist,.068*lag*sweep));
+                const rebound=rig.highFive ? arc(u,0,.26)*(1-arc(u,.28,.83)) : 0;
+                // The outside palm rises first to catch the roll. Draw
+                // broad poses toward the body so the tips stay in frame.
+                const brace=pressure*(1+.32*reachSide);
+                const fore=bone(upper,elbow,.032*pulse*sweep-side*.022*brace,
+                    -side*.83*pressure,rig.highFive ? .82*rebound : -.98*brace);
+                parts.push(upper,fore,bone(fore,wrist,.068*lag*sweep-.047*rebound+side*.061*brace));
+            } else if (gyro && free) {
+                // The upward glance has both fists against the trouser
+                // seams. Let the wrists turn without pulling on the cloth.
+                const spread=pressure-.38*reachSide;
+                const goal=gyro.pitched ? bone(pelvis,wrist,-side*.047*spread,side*.34*spread,-.72*spread)
+                    : bone(chest,wrist,-side*.049*spread,side*1.72*spread,-1.26*spread);
+                parts.push(...reach(shoulder,elbow,wrist,clavicle,goal,low&(1<<k)));
+            } else if (!free && (rig.propHand<0 || rig.propHand===k)) {
+                parts.push(...reach(shoulder,elbow,wrist,clavicle,prop,low&(1<<k)));
             } else {
                 const swing=(low&(1<<k)) ? .25 : 1;
                 const upper=bone(clavicle,shoulder,swing*side*(.038*stride+.017*breathing(t-.2)));
@@ -370,11 +580,13 @@ export const AmrSkeleton = (() => {
             const lift=air ? side*stride*1.9 : gait ? Math.max(0,side*stride)*pulse*2.3 : 0;
             // Roll over the toe of the unloaded shoe. The other sole stays
             // planted and the ankle drives the two-link knee solution.
+            const unload=Math.max(0,-side*lean);
             const boot=transfer && k===1 ? bone(identity,[ankle[0]-14,247],-.067*transfer)
+                : unload ? bone(identity,[ankle[0]+side*14,247],side*.054*unload)
                 : lift ? bone(identity,ankle,-.045*lift,.45*lift,-lift) : identity;
             parts.push(...reach(hip,knee,ankle,pelvis,boot,low&(4<<k)));
             const seam=midpoint(shoulder,hip,.55);
-            parts.push(bone(spine,seam,side*.022*breathing(t-.26)+.039*stride));
+            parts.push(bone(spine,seam,side*.022*breathing(t-.26)+.039*stride-.018*(gyro?.x || 0)));
         }
         return parts;
     }
@@ -431,7 +643,8 @@ export const AmrSkeleton = (() => {
             const side=i?1:-1;
             const targetX=(s.eyeX ?? x)*.95+gaze;
             const targetY=(s.eyeY ?? y)*.56+(s.contact ? 0 : .08*Math.cos(t*1.6));
-            if (!s.closed && !rig.fixedEyes && distance(left,right)>9) {
+            const closed=s.closed && (!s.wink || i===0);
+            if (!closed && !rig.fixedEyes && distance(left,right)>9) {
                 const center=i?right:left;
                 stamp(s,center,targetX*strength,targetY*strength,5.5,3.5,tilt);
                 // A smile also lifts the lower lid. Follow the roll of the
@@ -444,17 +657,23 @@ export const AmrSkeleton = (() => {
             }
             // The speaking portrait already has its own brow and blink
             // layers. Keep them registered rather than duplicating them.
-            if (!s.closed && !rig.dialogue && !rig.fixedEyes) {
+            if (!closed && !rig.dialogue && !rig.fixedEyes) {
                 const mood=i ? s.expression?.right : s.expression?.left;
                 const attention=.22*Math.sin(t*2.15+side*.7)+lift+(s.brow || 0)*(i ? .74 : 1)+(mood || 0);
-                const brow=attention+.54*side*x-.3*y;
-                stamp(s,move(head,eye.brow),side*.15*attention,-strength*brow,9,3.1,tilt);
+                const brow=clamp(attention+.54*side*x-.3*y);
+                // Slide along the brow's own normal. A small inward pull
+                // during concentration must also rotate with the face.
+                const pinch=rig.intent==='effort' || rig.intent==='studying';
+                const across=side*(pinch ? -.26 : .14*attention);
+                const a=Math.sin(tilt),b=Math.cos(tilt);
+                stamp(s,move(head,eye.brow),strength*(across*b+brow*a),strength*(across*a-brow*b),9,3.35,tilt);
             }
         }
         const impulse=Math.sin(Math.PI*u),tap=beat?.move ? ['press','mark','stamp'].includes(beat.move) :
             /^(tap|pulse|stamp)$/.test(beat?.action);
         const release=beat?.move==='release' || beat?.move==='present';
         const pinch=beat?.move==='write' || beat?.move==='adjust' || beat?.move==='turn';
+        const gyro=s.gyro,stage=gyro ? progress(s,u) : 0;
         for(const {i,k,root,tip,confidence} of digits) {
             if (confidence<=.16) continue;
             const hand=parts[8+8*k];
@@ -463,22 +682,31 @@ export const AmrSkeleton = (() => {
             const press=tap && i===1 ? impulse*impulse*.58 : 0;
             const lead=release ? 4-i : i;
             const curl=Math.sin(Math.PI*clamp((u-lead*.038)/.84,0,1));
-            const grip=release ? -.84*curl : pinch ? (i<2 ? 1.12 : .28)*curl :
+            const grip=release ? -.84*curl : pinch || rig.writing && k===1 || rig.lapels ? (i<2 ? 1.12 : .28)*curl :
                 tap && i===1 ? -.72*curl : .66*curl;
             // Hands in contact with props flex against them. Keep the
             // illustrated grip closed and let a free hand curl farther.
-            const amount=rig.free ? .103 : rig.fixed ? .023 : .045;
             const spreading=rig.open & (1<<k),cup=rig.ear && k===1;
+            const thumb=rig.thumbs & (1<<k),pointing=rig.point && k===1;
+            const amount=rig.free || spreading || thumb ? .103 : rig.fixed ? .023 : .045;
             const ripple=Math.sin(Math.PI*clamp((u-i*.043)/.82,0,1));
+            // With both hands extended, delay the little fingers and lead
+            // on the side of the turn. The lag spans the whole action.
+            const delay=gyro ? .023*i+.035*(1-(k?-1:1)*gyro.x) : 0;
+            const fan=gyro ? arc(stage,.06+delay,.3+delay)*(1-arc(stage,.58+delay,.97)) : 0;
             // Thumb opens first, then the other digits fan out from the
             // middle finger. Fingers cupping the ear curl inwards together.
-            const flex=spreading ? (i-2)*.67*ripple :
+            const flex=thumb ? (i===0 ? -1.16 : .39)*ripple :
+                pointing ? (i===1 ? -.73 : .43)*ripple :
+                rig.pinching && k===1 ? (i===0 ? -.42 : i===1 ? .43 : .16)*ripple :
+                spreading ? (i-2)*(gyro ? .55*fan+.14*ripple : .67*ripple) :
+                gyro ? (i===0 ? -.6 : .46)*fan :
                 cup ? (i===0?-.28:.42)*ripple :
                 (.36*Math.sin(2.6*t-i*.48+k*.75)+grip)*(i===0?-.75:1);
             const rot=bone(hand,root,(k?-1:1)*amount*flex);
             const here=move(hand,tip),to=move(rot,tip);
             const weight=clamp((confidence-.16)*1.7,0,1);
-            const limit=spreading ? .92 : cup ? .35 : rig.free ? .72 : .37;
+            const limit=tip[0]<9 || tip[0]>W-9 ? .28 : spreading ? .92 : cup ? .35 : rig.free || thumb ? .72 : .37;
             stamp(s,here,weight*clamp(to[0]-here[0],-limit,limit),
                 weight*clamp(to[1]-here[1]+press,-limit,limit),3.75,3.75);
         }
@@ -498,7 +726,8 @@ export const AmrSkeleton = (() => {
         add(waist,midpoint(neck,waist),25);
         add(neck,shoulders,24);
         add(p[0],p[0],26);
-        add(p[5],p[6],rig.free?1:23,rig.free?0:1.35);
+        const anchor=rig.propHand<0 ? null : rig.grip;
+        add(anchor || p[5],anchor || p[6],rig.free?1:23,rig.free?0:1.35);
         for (let k=0;k<2;k++) {
             const shoulder=p[1+k],elbow=p[3+k],wrist=p[5+k];
             const hip=p[7+k],knee=p[9+k],ankle=p[11+k];
@@ -705,9 +934,11 @@ export const AmrSkeleton = (() => {
     // The blink sheet's stance differs from the neutral gaze. Transfer only
     // the two painted lids into the neutral cell. The surrounding opaque
     // skin has a feathered rim. Neither the brow nor the silhouette moves.
-    function blinkLids(open,closed,eyes,lids) {
+    function blinkLids(open,closed,eyes,lids,wink) {
         const output=open.slice();
-        for(let k=0;k<2;k++) {
+        // For a wink, transfer only the screen-left lid. The opposite eye
+        // stays on the original drawing and continues following the reader.
+        for(let k=0;k<(wink?1:2);k++) {
             const [x,y]=eyes[k].iris,[a,b]=lids[k].iris;
             for(let v=-4;v<=5;v++) for(let u=-9;u<=9;u++) {
                 const opacity=clamp(2.8*(1-(u/10)**2-((v-.5)/5)**2),0,1);
@@ -734,7 +965,7 @@ export const AmrSkeleton = (() => {
             } else s.dst.fill(0);
             s.src=new Uint32Array(raw.data.buffer);
             if (s.neutralPixels) {
-                s.src=s.closed ? blinkLids(s.neutralPixels,s.src,s.rig.detail.eyes,s.closed) : s.neutralPixels;
+                s.src=s.closed ? blinkLids(s.neutralPixels,s.src,s.rig.detail.eyes,s.closed,s.wink) : s.neutralPixels;
             }
             s.list=tiles(s.src,width,height);
             s.mesh=mesh(s.rig);
@@ -775,6 +1006,8 @@ export const AmrSkeleton = (() => {
         const scrolling=s.tracking.hasAttribute('data-scrolling');
         const pointer=target && target.until>now && !scrolling;
         const elapsed=clamp(now-s.last,0,125);
+        const u=clamp((now-s.start)/s.duration,0,1);
+        s.gyro=gyroscope(s,u,now,elapsed,scrolling,pointer);
         s.time+=elapsed/1000;s.last=now;
         const sign=s.mirror ? -1 : 1;
         const rect=pointer && sprite.getBoundingClientRect();
@@ -782,14 +1015,16 @@ export const AmrSkeleton = (() => {
         // permissions and sensors. Don't compete with reading or typing.
         const lean=!pointer && !scrolling && (s.pose==='rest' || s.pose==='gaze') && s.tracking.dataset.lean;
         const side=lean==='left' ? -1 : lean==='right' ? 1 : 0;
-        const x=rect ? sign*clamp((target.x-rect.left-rect.width*.5)/Math.max(95,rect.width*1.7)) : sign*side*.72;
-        const y=rect ? clamp((target.y-rect.top-rect.height*.21)/Math.max(110,rect.height)) : 0;
+        const look=!scrolling && (rig.look || s.gyro?.look);
+        const x=look ? clamp(look[0]+sign*side*.72) : rect ? sign*clamp((target.x-rect.left-rect.width*.5)/Math.max(95,rect.width*1.7)) : sign*side*.72;
+        const y=look ? look[1] : rect ? clamp((target.y-rect.top-rect.height*.21)/Math.max(110,rect.height)) : 0;
         // Eyes arrive first. The head follows and the jacket settles last.
         // Preserve that momentum through a quick change of atlas or grip.
         const eye=1-Math.exp(-elapsed/38),neck=1-Math.exp(-elapsed/106);
         s.eyeX+=(x-s.eyeX)*eye;s.eyeY+=(y-s.eyeY)*eye;
-        const turn=rig.ear ? .26 : rig.atHead ? .4 : side ? .44 : 1;
-        s.x+=(x*turn-s.x)*neck;s.y+=(y*turn-s.y)*neck;
+        const turn=rig.ear ? .26 : rig.atHead ? .4 : s.gyro && !side ? .64 : side || look ? .44 : 1;
+        // The two pitch strips already contain the change of chin height.
+        s.x+=(x*turn-s.x)*neck;s.y+=(y*(s.gyro?.pitched ? .29 : turn)-s.y)*neck;
         s.shoulderX+=(s.x-s.shoulderX)*(1-Math.exp(-elapsed/180));
         // A brief nod on direct engagement leaves props anchored in the hands.
         const contact=!rig.dialogue && !rig.faceGrip &&
@@ -800,7 +1035,6 @@ export const AmrSkeleton = (() => {
         const pulse=(start,length)=>Math.sin(Math.PI*clamp((age-start)/length,0,1))**2;
         s.brow=age<400 ? .96*pulse(0,400) : 0;
         const acknowledge=age<700 && s.pose!=='thanks' ? pulse(110,590) : 0;
-        const u=clamp((now-s.start)/s.duration,0,1);
         // Keep the facial overlay in its authored position. While speaking,
         // carry stressed syllables through the shoulders and clasped hands.
         const cue=s.pose==='speaking' && sprite.dataset.prosody;
@@ -808,9 +1042,10 @@ export const AmrSkeleton = (() => {
         s.emphasis+=(stress-s.emphasis)*.55;
         const motion=clip?.motions?.[index] || clip?.beats?.[index];
         followProp(s,motion,elapsed);
+        s.gesture=gesture(s,u);
         const mood=expression(s,elapsed,clip?.phase);
         const entry=settle(s.entry,now-s.start,s.duration);
-        const parts=sample(rig,s.time,u,s.x,s.y,motion,clip?.phase,s.emphasis,s.shoulderX,acknowledge,mood,entry);
+        const parts=sample(rig,s.time,u,s.x,s.y,motion,clip?.phase,s.emphasis,s.shoulderX,acknowledge,mood,entry,s.gesture);
         deform(s.mesh,parts,s.uv);
         fineMotion(s,parts,u);
         raster(s);
@@ -819,7 +1054,7 @@ export const AmrSkeleton = (() => {
             const [a,b,x,y]=parts[3];
             s.lids.style.transform='translate('+(x/W*100)+'%,'+(y/H*100)+'%) rotate('+Math.atan2(b,a)+'rad)';
         }
-        const moving=age<700 || pointer || Math.abs(x-s.eyeX)>.02 || u<1 || rig.gait || rig.air;
+        const moving=age<700 || pointer || s.gyro || Math.abs(x-s.eyeX)>.02 || u<1 || rig.gait || rig.air;
         s.interval=coarse.matches ? (moving ? 48 : 142) :
             contact || pointer ? 36 : moving ? 46 : 81;
     }
@@ -831,7 +1066,12 @@ export const AmrSkeleton = (() => {
             if (!sprite.isConnected) {clear(sprite);continue;}
             if (!s.visible) continue;
             visible=true;
-            if (now-s.last>=s.interval) render(sprite,s,now);
+            // Wake an idle actor on the first deliberate movement, using
+            // the existing paint clock rather than a second sensor loop.
+            const motion=s.interval>100 && (s.pose==='rest' || s.pose==='gaze') && s.tracking.amrGyro;
+            const wake=motion && now-motion.at<100 && !s.tracking.hasAttribute('data-scrolling') &&
+                Math.max(Math.abs(motion.yaw),Math.abs(motion.roll),Math.abs(motion.pitch))>.03;
+            if (now-s.last>=(wake ? 42 : s.interval)) render(sprite,s,now);
         }
         if (visible) start();
     }
@@ -867,13 +1107,20 @@ export const AmrSkeleton = (() => {
             actors.set(sprite,s);observer.observe(sprite);
         }
         const startAt=performance.now(),prior=s.rig ? posture(s) : previous.get(sprite);
-        if (pose==='blink' && rig.file==='amr-character' && rig.slot<2 &&
+        // Lock a twist's direction on entry so a reversing sensor sample
+        // during recovery cannot reverse the actor halfway through a beat.
+        if (pose==='gyro-twist' && (index===0 || pose!==s.pose)) {
+            const input=s.tracking.amrGyro;
+            s.twist=input && startAt-input.at<500 && input.yaw<0 ? -1 : 1;
+        }
+        if ((pose==='blink' || pose==='wink') && rig.file==='amr-character' && rig.slot<2 &&
             s.rig?.file==='amr-gaze' && s.rig.slot===4 && s.src && s.width===W && surface.canvas.width===W) {
             s.neutralPixels ||= s.src;
             s.closed=rig.slot===1 ? rig.detail.eyes : null;
+            s.wink=pose==='wink' && !!s.closed;
             rig=s.rig;
         } else {
-            s.neutralPixels=null;s.closed=null;
+            s.neutralPixels=null;s.closed=null;s.wink=false;
         }
         previous.delete(sprite);
         const recent=prior && startAt-prior.last<250 && !document.hidden;
@@ -883,8 +1130,14 @@ export const AmrSkeleton = (() => {
             s.expression=prior.expression;
             if (s.entry) s.propFocus=prior.propFocus;
         }
-        Object.assign(s,{surface,rig,clip,index,mirror,start:startAt,src:null,pose,
-            lids:sprite.querySelector('.amr-lid-anchor'),duration:clip?.timing?.[index] || 700});
+        const timing=clip?.timing || [];
+        let total=0,offset=0;
+        for(let i=0;i<timing.length;i++) {
+            if (i<index) offset+=timing[i];
+            total+=timing[i];
+        }
+        Object.assign(s,{surface,rig,clip,index,mirror,start:startAt,src:null,pose,offset,total:total || 700,
+            lids:sprite.querySelector('.amr-lid-anchor'),duration:timing[index] || 700});
         if (s.visible && !document.hidden) render(sprite,s,s.start);
         start();
     }
@@ -915,7 +1168,17 @@ export const AmrSkeleton = (() => {
         "executive/expression": "XTZ4akZqg4Y9iHORUpBuplGmb8VPyHLoTugAXTN4akZqg4Y9h3SRUpBupVGmb8VPx3LnTukAXT14akVqg4U8iHORUpBuplGmb8VPyHLoTugAXTd4akZqg4Y8h3ORUpBupVGmb8VPyHLnTugAXTV4akZqg4Y8iHORUpBupVCmb8VOyHLoTugAXTR5akdpg4Y9h3SRUpBuplGmb8VPxnLoTugAYDx5akdphIY8h3ORUpBupVGmb8ZPyHLpT+kAXTJ6akdpg4c9h3ORUpBupVGlb8ZPxnLoT+gA",
         "life/coach": "YTWCa0xriolDipCiQqR4o1mieMJUwnPmS+UAYTWBak5li4g5fZKjOGp5o1qieMVUw3PmTOUAYDaCalFki4g/dJGiMGt5olqgeMRUwnPmTOUAZDaFa1Joj4k/fJSiK3J8o12iesZXxHbmUOYAZjmGaVJnkIRKg5CMYHB7olygeMNUwXPnTOUAYzaHa0xqkIZEiZCPQqV6o1qieMJUw3PmTOYAYjSEaktrkINEiZGQQ6V5pFmkecBUwnPmTOYAYTWDaUpojYk6hZCQSHZ6o1qiecNVwnTmTOYA",
         "life/physical": "UjR9YUdri31BiZOaPqJ7nlugeMJSwXTmSOUARzZyWj9mh2YyeKBtIYd4l1ibeL1Mu3DmPeQATDdyVT5liWIyeaFgJIh0lVWbiLRXvHjdQuAAUjJ0Yz5ogX0zgIqQNpVvnVCfdMBLwHTlReUAVTJ+XUZkmHUzfo12SH56nVqffsJSwnrnSOYAVDp7YDlhlH0lf4eBNYRvo02jhMFDxHbnNOgAVjp7XTpfjnwofIaDOoNsokyjgsBCw3boNOgAWDJ7Zj5ki4MvgIGKQIpvoU6icsFIwnLnQ+YA",
-        "life/reading": "aDSFaVBolIBCgoyKUot8o12jeMVWw3PoTOgAZzeIak5pkoI9gpOHQoZ7olugeMRUwnPoTOgAZTqIaFBhlYY4eIyUSG96olufeMNUwXToTOgAZD6GaUdolYQ2gIuLPoV2oleidsJTwnToTOgAZzSFZ1FjkIhAf4iOPG16o1ugeMRVw3PoTecAZzyGZk5jkIY5foiRSHd6oVugeMNVw3ToTOgAZjyGZlBhkIc1doqUR3V6olugeMNWwnPoTegAYDJ/Z01jiYQ2eYeRM2h6oVqgeMNVwnTnTecA"
+        "life/reading": "aDSFaVBolIBCgoyKUot8o12jeMVWw3PoTOgAZzeIak5pkoI9gpOHQoZ7olugeMRUwnPoTOgAZTqIaFBhlYY4eIyUSG96olufeMNUwXToTOgAZD6GaUdolYQ2gIuLPoV2oleidsJTwnToTOgAZzSFZ1FjkIhAf4iOPG16o1ugeMRVw3PoTecAZzyGZk5jkIY5foiRSHd6oVugeMNVw3ToTOgAZjyGZlBhkIc1doqUR3V6olugeMNWwnPoTegAYDJ/Z01jiYQ2eYeRM2h6oVqgeMNVwnTnTecA",
+        "life/suit": "bEKCa0hqjIg8ipGjPKZ4pVeld8dRxnboSOgAZjmGaktpnIk2hYh+S317p1imeMhSxXXnSecAZzWGakxmnIMwgoqVSJN7plmmeMRTxHboSegAZDCGak1rnIo8ioiFU4R7qVmoeMdSxHbnSuYAZDKHYkxhkIRBgpqgO598o1uhesVTxHbnSuYAZS+LaFFglIota5ukLUx8pVqjecdTw3boSuYAZjeKaE1flIsqUJulNi17pFqjecZSxHboSuYAZzOKaE1llIowf5qlNGJ8plqkeclSxHbnSuYA",
+        "life/play": "YTSAaExmiIZAhY2iP6F1olegdcRRw3LoSOYAYTSAZ1BjiYU6eI6iNWh3o1qhdcVRw3LoSOYAbTeAaE9iiYY4co+iM1x2o1mgdcZSw3LoSOcAZDWDYE9fjYBEgJpwOG55oFqfdsRSw3LoSOYAYzZ4ZkJjgoUwiI2gOHhuolCib8RLw3LmSOUAZD16YkZahX8ya5GZOHVunlCdgb5HwXjmReUAWH99eT2XioBEuYyeTNputU68lrQrvXzkPOUAYjCEZlBjjYY/hJOjPnF6o1qhd8ZSw3LoSeUA",
+        "life/surprise": "XTZ7aUZohYM7hICRRpFxpFKjccVMxHDoR+YAXjh+aEdnioQzgoCRQnpyo1OhccVMwnDoR+UAXjaBaUhkjIcwgICSN29ypFKgccVMw3DoR+UAXjV+aUhmhoU7iIqUNnxypFOjcsVMxHDoR+UAXzZ/YUtkgoNFg4qGOIJyoFSecsRNwnDoSOUAYTmCXkxmjIZHhY+EOYh0olSgcsVMw3DoSOYAXzl/ZkRmkIU0gomIPYhyolOicsVMxHDoR+YAXjN/XUZjkG80dJN6Mn10oFSecsRNwnDoSOUA",
+        "life/errands": "YTuCakxoiodCho+iVIB4olqhdcRUxHLoUOgAYTuEak1ojIk+gZCiX3d4olqgdcNUw3LpUOcAZTqCZEtonnU6gYR2NpZ5oVmhdcNUw3LnT+cAYTeAa0priIlAiY6iPaF1o1ejc8NSxHLoT+cAYTqEZkpolIQ/iI2JTop6o1qjdsVUxHLoUOgAcDSGalFhlIs4aJKQJ2B5olqgdsRUwHLpUOgAbDqKalFomYo8f4yVMHF5plqkdsdUw3LoUOcAYTiCZU1mj4BKhXODaZJ5o1qidcZUxHLoUOgA",
+        "life/desk": "XzWAaEdojoU8hoSLTIp1pFSldcRQxHTmS+YAXjuBZklnjYZEhoiJWXJ2oVaidcNRw3TmTOYAXjqBaEhojog8hoqJVX11olWidcNRxHTmS+cAXTV9ZEVliIU2hJB0TIJ2oVWidsRQxHTmTOYAXzqBZkZmkIQ8h4mLTn52o1SldcRQxHTmS+cAXzeCZkdlkYU5iouMSnt3o1ajdcRRw3TmS+YAYkGCZkhikoU3gIyMUHt2o1akdcRRxHTmS+cAYj6DaEhmkIU8homNU4F2pFWldcNRxHTmS+cA",
+        "executive/curiosity10": "YDR/ZUpmjIA8gYqGRIV1o1aidMVQxHLoSugAYDSCZkpljoM8hY6IOXp1olWhdMVQxHPnSucAZUOGYkxekn4yeJKFPm11olSgdMVQxHPoSugAWjWBZEhkjIA/go+IVW51oFWgdMRQxHPoSugAYDV7Z0ppfIJAg4eQP6B0olaidMRRxXPoSegAXDh8ZkhogYJAhIqLPqByolWidMNRxHPoSugAXDl8ZEhof4BAg4eLP6BzolahdMRQxHPnSecAWTN5YEZjgn0seoeKL2ZzoFSgdMRQxHPnSuYA",
+        "executive/keepsakes": "XDJ8Z0JojoEzhISJRYtyo1GjcMNLxG7mReYAXjiAaERkjYgsfYGSP3dxo1GgccNLw2/mReYAXj58aT9oiIkwhICTRYJwpFCkcMRKxW7oRecAXDJ+ZUZliHg8eoKCR4NyoVKgcMNLwm7nReYAXDJ9Z0Joj4A0hYWIQotyo1GicMNLwm7mReYAXTt+ZUBnj38yhISKQYxxoFChcMFLwW7mReYAYDByYj9cg3kpXopkGU9vnU+db8JKw27oReYAXzFvYj1efnwmYIJqGE9tnU6eb8FKw27pReYA",
+        "executive/overtime": "YDyAaUlmiog1g42jOpx1o1aicsROxG7mROYAYDuAaUZniYc2iY6jQ4d2pFakcsVOxG/lReYAXziBaU5jh4Y4gJKTRGN2pFeidMZOw2/mRuUAYTaBaVFkioo6f5eCRmN4pFiidcZQw2/mR+UAYDyCZ0hmi4k6hYyISIh3pFikdMZQxG7mRecAWzmEX0dilHo8fpiOSpF4oFegdr1QwG/mReUAXTCAWEVcjXg3fpCROJR2mlaZdbxRu3DlRuUAUzh5ZEJmh4QzgJB6N45yoFOidcJNxG/mReUA",
+        "amr-motion-eyes-up": "YDp7dUZ2gZQ+koKrPaxvrVGscMhRy3HmUecAXjV6dUZ1gZM+kYKqPatvrFGqcMdRyXDmUeYAXi96dEZ1gpI+kIKpPapwqlGpcMhRyHLnUeYAXi16ckZzgpE/kIKpPqlwqlGpcMdRyXLmUeYAXzR5cUhwgJBAj4CpP6puqlGpb8hRynDoUucAWy54bElsgIxAjH+mP6hvp1OmbsZSym/oUucAXjR4b0hugI8/jn+nPqluqFGnbsdRym/oUecAXC14aktqfotCi36lQadupVSkbcVTyG/oU+cA",
+        "amr-motion-startle": "YDV+bUZsiIc8h36cRpxyolOhcr9RwHTkUOIAXzZ8bkVuh4c6iH6cRZ1wpFKkcb9QwHPlTuQAUUFxc0F1e440jIiFLIhtqU+rccVOynPmTuUATD5tbEBueoUwi4R6LHxsolCkgL5SxGjiQuQAYzV6aUlkfoUwf5CDPIFun1OggL1WwmzjReQAYD58ckhuhIw2h5KeMKBspE6lfsFWxGrjQecAXzZ8cEVuh4g2hpSdLZ1wpFGlcsJQxHLmTuYAXzd8bkRth4g5h36cRJxxpFKjcr9RwXTmUOQA"
     };
     // 42 bytes per original frame. Eye and brow centres, ten distal
     // digit pivots relative to tips, then eye and hand confidence values.
@@ -941,7 +1204,17 @@ export const AmrSkeleton = (() => {
         "executive/expression": "UzZRL2o1ay5iidlckudblelbmdhenMhkjChpkzdqljhpmjhlnEjq6bjCUzNQK2oxbChhitlbk+ZalehbmOhenMhkjChqlTZqlzhpmzhmnUju67TAUz1SOGo9bDhiidlckedalelamelcnNhkjChpkjdqlThpmTdlnEfw67rBVDhRM2o1ay5iitlck9ZalelbmdhenMhkjChplTZplzhomkhlnFju7bfATTNLLWM2ZTBiitlclOdaluhbmdhenMhkjChqlDZqlzdpmjhlnEjz6LjAXzNdLXQxdSpgitlblNZZluhamehenMdkjDhqlTZqlzdpm0hlnUjh87HCWT9WOW85bjJjicpck+dalvhamehencdkiyhqkidqljhpmThlnEfk57TCWjJWK3AsbyRhitlbldZZluhamehenMdkjDhqlTZqlzhpmjhlnEjk7q+8",
         "life/coach": "WjZVLnIxciiItKKLuNaLuNeNuNePtrdPtGJLuWVJuVZFuGdBt2fj6ensWTZWMHEyciyJtJKMuMaNuNeOuNeStrhEW4tBXnJBYmE/Y3Q8Y3Xj5+3WXDZYLnMwcyeJs6KMuMaMt9iOt9iRtrciYOgSWegnZSUoaCcmajjh7OfYXjZbMHUxdSuNspKPt8aPt9eRuNeTtrcXX+sIZ+gHaOkJauoObMrg7uvqYzpgNHo1ey+MgMuJg9mDhuqBiduBjNptXip2Xjd0Y3dxZ5dva5fX5+DQXThaMXQydCuOhMqKhemFieqCi9uCj8pRs1JNtmZLtkdGtWhDtWje5+DoWTVWL3ExcyuPhsqLh9qFiuqCjNuCkcpRtFJMt2dKtlhGtWlDtWjl5+LlWDVVL3EyciyOhcqJh+qFieqDjNuCkMtQXI9ZbnRZcIdZc4hYd3jo5ePR",
         "life/physical": "SjZHMWEuYSiLqpKOsLWOsMaQsMaTrqdHtHFEuGRBuVU/uFY7tmbu5erhQTY8L1cuViWheHWyaDm7Zym+aim8ckcjjIcKg+gFhekEidkFkbfv4eLkRjhBMVwxXCmdaJerT0yzTzy3UUy6V0oolYMPkOYNktUNlcUPl8X54+TeSjRILmIxYyqFnpOHo8aGpOeHo9iJo8dDoUJCpkVAqEY9qEc5qFfp4ebrUTJMKWcsZyJ7b+h+cZSAdIaCd3eCeodccSlddWVcd4dce4dbfojr6uneTztLNmY2ZzB2ddl3eqR6foZ6gYd7hIdHeSlHfnZFgZdEhahEiZjw4NjhUDtONmc3aDF2e8h3gJV5g5d5hoh7iphOejlPgGZOg4dNh4hMiojp4NPeUTNOLWkwailwg9hxiJdyioh0joh1kohUgyhUiXZTi4hRj4hQkojm3N7c",
-        "life/reading": "XzRdLngyeSx9h+h6iud4jOh6kNh9lMhjhihoiSZpiyhojzhlkUne5eHZXzhcMXc0eC2Mf8iHhOeEh/iEieiGjNhOfVhSgCdVghhWhBlThznd497dYTxdNng2eC+DjOl9jtl5j+p3kup5ldphaDhkaUNhbGJcbnNXb3Xc69vZXz9cNnY9eDV9huh5h+l1iep1i+p2j9pMfTdPgDdRgihRhClPhznd4tjbYDRdL3gxeSuJgp11iNpviexvi+xwj9pFWWxEXURFYkREZlVDaWbg5+LiYD1dN3g3eDCJhJ10jOpwjPxvj+txktpjbihjcUNfdGRbdnZYeHfV5drSYD5cOXY3djCMhpx4j+lzj/tykep0lMphcgdidERfd1VbeXZYe3fW5djVWjNYLXIwcyqJhZx2i+pxi/xxjexzkMo+UW43V1Q5XVQ4YWQ0ZHbi59rc"
+        "life/reading": "XzRdLngyeSx9h+h6iud4jOh6kNh9lMhjhihoiSZpiyhojzhlkUne5eHZXzhcMXc0eC2Mf8iHhOeEh/iEieiGjNhOfVhSgCdVghhWhBlThznd497dYTxdNng2eC+DjOl9jtl5j+p3kup5ldphaDhkaUNhbGJcbnNXb3Xc69vZXz9cNnY9eDV9huh5h+l1iep1i+p2j9pMfTdPgDdRgihRhClPhznd4tjbYDRdL3gxeSuJgp11iNpviexvi+xwj9pFWWxEXURFYkREZlVDaWbg5+LiYD1dN3g3eDCJhJ10jOpwjPxvj+txktpjbihjcUNfdGRbdnZYeHfV5drSYD5cOXY3djCMhpx4j+lzj/tykep0lMphcgdidERfd1VbeXZYe3fW5djVWjNYLXIwcyqJhZx2i+pxi/xxjexzkMo+UW43V1Q5XVQ4YWQ0ZHbi59rc",
+        "life/suit": "YUNfPXdBeTuIs6KMucaNudaOudaRuLdKtmFFvGVDvUVAvFY8umfY4/HvYDhdMng2eTB5cOl4dIR4dnZ4eXZ4fHddbylec4VfdZZfeKdffJfc5t3XYjVfLnkxeip2k+d3mYZ5m4d7nYh9oYhgkiZgmIZemphcnZlZn5nc6uvVXjFbKnYveCh9br54fHZ4fmd3gnd4hXhdcH1le4dlfJhlgahlhaje5+PYYTJeKngueSaUsJOltUOrtUOusUSwqUZIr1MzuMMtt8QptcQmsMXl9vr/ZS5gJ3ooeiCUtpKWu9aWvOaYvNeZusc9MU05JCw6Iy06JS05KT3n8OjPYzhgMnoxeiuUtpKWu9aWu+eYu9eZucdHDx5VBwpXBwxYDBpVEUvl8OneYDNdLXgweSqUtpKWu9aWu+eYu9eausdFSQ1LSBdNSgdNTRdKUDje6PLr",
+        "life/play": "XDVYL3IucieEsaKHtsaHt9eJtseLtbdLtHFHuGVFuFZAt1c9tmbh6+npWzVYL3EucSeHsaKLtsaLtteMtseOtbdFVT07SUk5TDg0U0YuWWff6enWXTNdLXQ6eDSHsqKLtsaLt9eMt9ePtbdFRE9BPSk7S2I4UHI1UnTe4enUXjZaL3QvdCivWiy7YTq7Yzu4ZEyyZ1smWN0WYuoWY9saY9wgZcvl8OTbWDRXK244cjCFr6KYsWSesFOhrlSgrFVJZzxHaSdHbjdHckhGdljo5+rkYDxfM3Y+eTaPq4Glp0Soq0Onq1OnqkRWfQdKcUg8fJQ3hIMyiIPf59vYTYNKf2N7Y3Z/saGOtXKUtYKbtHKfsnNb8XBW92RV+DNR+ENL9GTx6OTeYDFcKnYrdSOJtKKNucWNudaPudeSuMdJWj1JWxdLYTdLZVdKaWjY6u/h",
+        "life/surprise": "VzZUMG8zcC15kbdwm+hunOltnOlvnshRkFdYmydbnChbnClZnUjn6dTVVzpUM241by57jalvl+lrmOprmdpunMhbciladEJXdkJTeENOeVXn5dDfWTdVL28ybyl5jshsmPhpmPpqmepunMlHYUpPXiZMXyZIYjZAZGfp6c3LWDVWL3AycSyOj6qGlcqAlsx8ls17mMsxbposblkzcjk4djk5eUnk5da6WDlUM24zbyuLetmJfOiGfeqGgNqGg8o4dUk7dhg+eSk+fDo9f0rq5NzWXTpaNHM0dC2LddqHdeiDd+qDe9qEfso3fUg6fik9fyo+gjs+hkvi5+XZWDpVNG82cC97fvh5guh2hPp2h+p5i9pMgChQgihShBpRhytPi0rl4N7iVzRVLm4xbyuMebaGgeiDgvmDhOqFiNk6fFRAgSdBghlAhSk+iDnl5Nzg",
+        "life/errands": "XjtbNXU3djCIr6ONs7eMssiOsriOsahodhhveRZufSdsgEhpg0jb5NDLXTtaNXQ3dTCIr6ONsreMssiNsriOsbh1cRZ5dXN3d4R1eYZyfJbc5NjZYTpeMXg3eS1phMNphmJthWNwhGR0gmZApGI6p3Y4pWg1pmgyp2fZ49DdWThWMnA0cS2GsKOLsreLssiMsriOsahHsXJGs1dFtEhBskk/skjn5dnlXjtbMnQ2dS2Bgel8g/h5hfp4iep7jdphgQllghhnhhlmiTpjjUrn6+DWXS5dJXM0dyyJhemEheqAiOx+itx/j8ssS24WQ80PTNsNWMgQY7bu6eTlWTdXMG86cjR/iep3jrp1kKx0k6t1l6ssWZ0vWxgzXygzYzgyZ2nk5OjlXTlaM3MzcyxidtxZfZlZf4lbgopehYmBkEiAlKh/lql9mal8m5rj7LrV",
+        "life/desk": "VzZVL28zcCx6gsh2i9Z0juZ0kOh3lNdegyhghjViiyVijyZfkTfo5+LZWzxYNnE2cS+BfOx9ftp2getzhOt0idtbWY1vXCduYGdtZIdtaYfs7eDNWztZNXI3cy+BfPx/fup5gut2hut1idtveyVzfFNrf4VlgZZigpfj5NrUVjZTMG0ybiyCXf6cXpqZZdmXa9mXcMlcdTxygRl0gRtzgitthEru6dnHWTxXNXE3cTB6hPl3iOh0i/hzj/l2k9lkdSdndjNlekNifVVgf1fl4eDcXDhZMXIycit/heh6ivd3jPh2kPl5lNlhbhlgcDNddVNZd3VXenbl7d3hXkJbPXQ8dDZ9hfl6ifh3jPh2kfh5lNlteyNvfVBqgWFlgXNggXXZ5uDbXj9cOXU9dzZ6iPh2i/hzjvlxkfp1ldlqeBZtezNqf1RmgnZkhWfc4+TX",
+        "executive/curiosity10": "WDRWLnAycSt+fdh9gdZ8g+d9h9iAishSfjdVgTZWgydVhThSiTnn6dTWWTRXL3AxcSuHgMiDhOeCh+iCiumEjtk/a4o/clQ/dVU+eFY8fFfl5+HcYERePXk+eTeIfdiGf9eCgeiChOmDiNpTXjlSY1JQZ3RNanVLbHbS3trfVzVTMG0ubSaIf8mDg+eCheiCidmDjMpWUo1uVSpuWFprXYppZZjr7NzJWTVWL3AycSubjkqPkKyJj6yGkJyCkpxLsXJJt1RHuEVEt0ZAtmbo6drtWjhXMXAzcCqUh4qQj6uLjqyIj5yFkZtKsXJHtlVGt0ZDtkdAtlbl6t3uWjlXM3A0cS2akGiUj5yRjp2Pjo2Oj3xLsXJJtlVHt0ZEtkdAtlfm6qnvUjRPLmkwaSmckViUj6yRjqyOjp2MkIxBVE44Ro40RX0vR30oTIzq5bXe",
+        "executive/keepsakes": "UzNQLmsxbSp0hNhxiOZwi/dwj/d0kthahBhehyZfiidfjiddkCjf3+biVjtSNG01bi+Bhp1ti+tnjexlj+xok8tZchdYdENWeENTe1RQfFfk39zkWD5XN3A/cjmBiaxtjutnj/xlkfxnldtbeRhheyRffiVdgTZYgkfj5tjSUzRRLmsxbSp6irN1k+dxlOhwk+hzk8hQilNVkzZZkxhbkihakTnl5dvHUzNRLmswbSp9iNZ3keh0kvlzkul2lMlMiDdVkSdXkhlXkylVlEnj5NbPVz1VNXA5cDF8i9d1lPhzlflxlelzlthMijdRlSdVlSlVlSlTljnj383DVi1WJ20ycC13UN6HQW+OPm+UQW+aSV4kMA0pLwgvNwguPQkrSBjl6OjfVi5VKGw0by+AWkuHR06CYaCCY8KGZLQlMg4pMAgvOAguPwkrSRjr6cng",
+        "executive/overtime": "XT5aN3M5dDKGtKKIubWIucaLucaNt7ZNpENJq3dHrGdErGhArGfd6O3mVj1TN205bTKHtKGJucWJudaLucaNt7dNd0xTeSlafApcfxtahCvr5+3gXDZYLnIxciemhxqrlUenl1ehl3mdmXhISG9KRCpORRlRSihSTjnn7uDcXjVbL3MvcyiZaI+sbEyscFupdGuid3tMSJ5NRCpSRRlWSxdWTzjn8uHZWz1YN3E4cjGGe8qFfOiBf+p/gtqAhrpcgQhfgyhhhylgijpdjkrl4tvXWDpVNW0zbS2PksaJneiFnfmGnuqIn9hgjxhknDhinFpenmpbn2nm6NrUWDNUKm4ubiSBl9V9oud+o+iAo9mDpMhJmTVMpCdNpRhKpThFplje3ubbUzhOL2cxZieOaZqNafeJbviIcemIdcpMiDxLmjNDnlM9omMzo4Pt6tjq",
+        "amr-motion-eyes-up": "VTpTNG46bzR6u5J8waV9wMd+wMeAv7dGunNEwWVEwkVBv0c/vmfv5/DuVzVVLnAzcSx6upN8wKV9v8d+v7eAv6ZGunNEwGVEwUZCv0c/vWji3uvsVy9VKXAucSh6u5J9wKV9v8d/v7eBvqdGu4JEwWVEwUZCv0c/vWjh5+ztWS1WJXIscyN6uZN9v6V9v8Z/v7aAvrZGuoJEv2VEwUVCvldAvWfj6OzwXzNcLnUvdSp5uZN7v6V7vsd8v8d+vrZHuoJFv2VFwEZDvldBvGjc6OvuYy5gKXYpdSN3uJN6vqV7vcZ8vbZ9vLZIuHNGvmZGv0ZEvVdDu2ja5evqYTJeLXYtdid3uJN6vrV6vsZ7vsd9vbZGuYJEv2VEwEVDvUdAvGfZ5uvsZixjJngndyF3t5N5vKZ6vLd7vLd8u7ZJuHJHvWZHvkZFvEdEu1fe4Ono",
+        "amr-motion-startle": "VjVUL240cC52oZV1qKZ2qJd3p6h3qbZKoYVKpYVKpXdGpIdDpZfj45moVTVSLG00byt3n5Z3pqZ4pph4pah4qKZRo1VNqoRPqWZKqXdEqqbj4pySUEFOO2c8ZzV6edyVcDybcjyfdzygfjo3d20cb9wWdOsUeesUg9nl3ujmSj5HN2E5YTJ0bOyLXl6SXl6XYl6ca0w9bE0nXs4hXr4bYs4Wa8zq4PDxXzVdL3YxdyuSeHujcjmndjmqejmpfzlYfBtMcHpKcFpFcls/d3rg7OPqXz5cN3Y4djCTqnOXr8SYsNSZsNWdr6Y6sXIztlMxtkUttkUotFbX5uTsVjZTMG40cC6RqoOWsMSWsdWYsdabr7Y1rnIwslQusjYrsjYnsFbl4uXsVTZTMG41by93oaV3pqZ4pqd5pZh4qLZSo1RNqYRNqGZJqIdEqZfj4qKU"
     };
     return Object.freeze({bind,draw,clear,sample,breathing,expression});
 })();

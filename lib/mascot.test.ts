@@ -37,8 +37,51 @@ function mount(granted = true, reduced = false) {
   const actor = runInNewContext("window.AmrSprite.mount", { window: win })(element(), { assets: "/amr/", site: "test" });
   const tilt = (gamma: number) => win.dispatchEvent(Object.assign(new Event("deviceorientation"), { beta: 45, alpha: 0, gamma }));
   const listeners = () => ["devicemotion","deviceorientation"].map(type => getEventListeners(win,type).length);
-  return { actor, figure, tilt, listeners, connection };
+  return { actor, figure, tilt, listeners, connection, replyPose: runInNewContext("window.AmrSprite.replyPose", { window: win }) };
 }
+
+test("chat matches the question and reserves playful greetings for direct messages", () => {
+  const { actor, replyPose } = mount();
+  try {
+    assert.equal(replyPose("  شكرا!  "), "thanks");
+    assert.equal(replyPose("It's my birthday!"), "birthday");
+    assert.equal(replyPose("Can I get a book for a birthday?"), "sign");
+    assert.equal(replyPose("I'm worried about my budget"), "listen");
+    assert.equal(replyPose("Compare these books"), "compare");
+    assert.equal(replyPose("كيف أبحث عن كتاب؟"), "sign");
+    assert.equal(replyPose("How do I prepare for mentoring?"), "memo");
+    assert.equal(replyPose("What is Fintech Bilinguals?"), null);
+  } finally { actor.destroy(); }
+});
+
+test("gyro distinguishes all axes, rejects noise, ignores the return and remaps landscape", () => {
+  const start = script.indexOf("function createGyro()");
+  const create = runInNewContext("(" + script.slice(start,script.indexOf("function followDevice",start)).trim() + ")");
+  const sweep = (alpha: number, beta: number, gamma: number, angle=0) => {
+    const detector=create(), seen=[];
+    for (let i=0; i<52; i++) {
+      const sign=i<22?1:i<30?0:-1;
+      const result=detector.sample({alpha:sign*alpha,beta:sign*beta,gamma:sign*gamma},i*17,angle);
+      if (result) seen.push(result);
+    }
+    detector.reset();
+    assert.equal(detector.active(900),false);
+    assert.equal(detector.vector.x,0);
+    return seen;
+  };
+  assert.deepEqual(sweep(8,5,14),[]);
+  assert.deepEqual(sweep(80,0,0),["turn-left"]);
+  assert.deepEqual(sweep(-85,0,0),["turn-right"]);
+  assert.deepEqual(sweep(0,82,0),["pitch-forward"]);
+  assert.deepEqual(sweep(0,-78,0),["pitch-back"]);
+  assert.deepEqual(sweep(0,0,65),["sweep-right"]);
+  assert.deepEqual(sweep(0,0,-65),["sweep-left"]);
+  assert.deepEqual(sweep(0,78,0,90),["sweep-right"]);
+  assert.deepEqual(sweep(180,0,0),["twist"]);
+  const d=create();
+  for (let i=0; i<80; i++) assert.equal(d.sample({alpha:i%2?120:-120},i*16),null);
+  assert.equal(d.sample(null,1400),null);
+});
 
 test("tilt waits for consent, survives bandwidth changes and detaches when hidden or disabled", async () => {
   const { actor, figure, tilt, listeners, connection } = mount();

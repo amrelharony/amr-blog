@@ -4,10 +4,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import MascotChat from "./MascotChat";
 
-export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" | "caution" | "rest" | "write";
+export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" | "caution" | "rest" | "write"
+  | "birthday" | "compare" | "memo" | "watch" | "sign" | "mini" | "calculate" | "search";
 export interface AmrController {
   setOpen(open: boolean): void;
   react(reaction: Reaction): void;
+  prepareReply?(question: string): void;
   enableMotion(): Promise<boolean>;
   disableMotion(): void;
   motionStatus(): { enabled: boolean; available: boolean; offer: boolean };
@@ -17,6 +19,7 @@ export interface AmrController {
 declare global {
   interface Window {
     AmrSprite?: {
+      replyPose?(question: string): Reaction | null;
       mount(host: HTMLElement, options: { assets: string; site: "blog"; inline?: boolean }): AmrController;
     };
     _toggleMascotChat?: () => void;

@@ -60,6 +60,7 @@
   const clips = {
     rest: ['amr-gaze', '4', [], 4],
     blink: ['amr-character','10',[105,280],0],
+    wink: ['amr-character','10',[185,260],0],
     wave: ['amr-motion-wave','0123434567',[85,95,145,210,175,170,180,245,115,195],4],
     listen: ['amr-motion-curious','01234567',[100,115,175,295,745,200,180,175],4],
     think: ['amr-motion-think','01234567',[185,175,205,290,300,210,280,390],3],
@@ -83,7 +84,31 @@
     shake: ['life/physical','012103',[125,170,300,200,140,430],1],
     spin: ['amr-motion-attention','45676501210',[95,100,130,175,105,95,105,130,175,115,190],6],
     'look-around': ['amr-motion-attention','01214564',[75,105,200,100,85,100,210,150],2],
-    coffee: ['amr-motion-coffee','01234567',[140,175,210,390,280,200,140,240],3]
+    'gyro-turn-left': ['amr-motion-attention','0123210',[65,120,170,335,130,90,130],3],
+    'gyro-turn-right': ['amr-motion-attention','4567654',[65,120,170,335,130,90,130],7],
+    'gyro-sweep-left': ['life/physical','301103',[90,175,210,255,165,170],1],
+    'gyro-sweep-right': ['life/physical','301103',[90,175,210,255,165,170],1],
+    'gyro-pitch-forward': ['amr-motion-eyes-down','013210',[85,130,245,370,145,170],2],
+    'gyro-pitch-back': ['amr-motion-eyes-up','0123210',[65,110,140,400,150,95,140],3],
+    'gyro-twist': ['amr-motion-startle','01234567',[65,145,190,235,175,195,130,170],3],
+    coffee: ['amr-motion-coffee','01234567',[140,175,210,390,280,200,140,240],3],
+    lapels: ['life/suit','0123',[230,345,290,740],2],
+    hair: ['life/suit','4567',[245,205,480,510],6],
+    bird: ['life/play','01223',[315,310,420,310,510],2],
+    pen: ['life/play','4567',[285,210,435,655],6],
+    gift: ['life/surprise','0123',[280,245,495,865],2],
+    compare: ['life/surprise','45467',[305,350,240,270,590],6],
+    watch: ['life/errands','0123',[190,250,545,520],2],
+    catch: ['life/errands','4567',[220,365,440,530],6],
+    calculate: ['life/desk','01223',[180,395,205,155,580],2],
+    memo: ['life/desk','454675',[200,295,165,235,260,490],6],
+    search: ['executive/curiosity10','0123',[235,290,575,525],2],
+    mini: ['executive/curiosity10','4567',[240,365,380,840],6],
+    sign: ['executive/keepsakes','01223',[235,230,260,245,710],2],
+    birthday: ['executive/keepsakes','454',[520,595,420],5],
+    selfie: ['executive/keepsakes','67',[650,800],6],
+    call: ['executive/overtime','0123',[270,245,545,510],2],
+    papers: ['executive/overtime','4567',[200,340,415,600],6]
   };
   for (const [i,name] of ['sun','rain','wind','cold','night','celebrate','lantern','book'].entries()) {
     clips[name] = ['amr-character',[8+i],[2100],8+i];
@@ -93,12 +118,324 @@
   clips.offline = clips.caution;
   clips.online = clips.approve;
 
-  function followDevice(figure, gesture, playful = false) {
+  // Each row starts with a familiar response. Repeating a deliberate press
+  // on the same part continues its story, without changing short taps.
+  const sequences = {
+    pat: ['pat','bashful','hair'],
+    attentive: ['attentive','call','mini'],
+    'high-five': ['high-five','play','bird','gift'],
+    jacket: ['lapels','watch','selfie'],
+    balance: ['balance','pen','catch','papers'],
+    label: ['bird','gift','mini','sign']
+  };
+
+  // Only consider the submitted question after a successful answer. Nothing
+  // is stored. A neutral response is preferable when the tone is ambiguous.
+  function replyPose(question) {
+    const q=question.trim();
+    if (/^(?:thanks?|thank you|شكرا|شكرًا)(?:[.!، ,؟]*| so much[.! ]*)$/iu.test(q)) return 'thanks';
+    if (/^(?:happy birthday(?: amr)?|it['’]s my birthday|today is my birthday|عيد ميلادي اليوم)[ .!🎂]*$/iu.test(q)) return 'birthday';
+    if (/^(?:hi|hello|hey|good morning|good evening|مرحبا|أهلا)(?:[ ,،]+(?:يا )?(?:amr|عمرو))?[.! ]*$/iu.test(q)) return 'wave';
+    if (/\b(?:sorry|upset|struggling|worried|lost|failed|hurt|sad|stuck|scared|trouble|stress(?:ed)?|unhappy)\b|حزين|قلقان|مشكلة/iu.test(q)) return 'listen';
+    if (/\b(?:compare|versus|vs|difference between)\b|قارن|الفرق بين/iu.test(q)) return 'compare';
+    if (/\b(?:podcasts?|spotify|listen|audio)\b|بودكاست/iu.test(q)) return 'listen';
+    if (/\b(?:mentoring|mentor|coaching|prepare|checklist|steps)\b|خطوات|توجيه/iu.test(q)) return 'memo';
+    if (/\b(?:book a|schedule|appointment|date and time)\b|موعد/iu.test(q)) return 'watch';
+    if (/\b(?:books?|ebooks?|epub|author|comics?|chapters?)\b|كتاب|الكتب|مؤلف/iu.test(q)) return 'sign';
+    if (/\b(?:mascot|avatar|ask amr)\b/iu.test(q)) return 'mini';
+    if (/\b(?:calculat\w*|estimate|how much|pricing|budget)\b|احسب|التكلفة/iu.test(q)) return 'calculate';
+    if (/\b(?:find|look up|research|search)\b|ابحث/iu.test(q)) return 'search';
+    return null;
+  }
+
+  // Illustrations share the registered 192 × 256 stage with the pose art.
+  // Each is a single beat, including when the visitor holds a pose for longer.
+  // No animation loop or external SVG request is needed.
+  function drawDetail(figure, name, slot, beat, duration) {
+    const ns='http://www.w3.org/2000/svg';
+    let layer;
+    function add(parent,tag,props) {
+      const node=document.createElementNS(ns,tag);
+      for (const [key,value] of Object.entries(props)) node.setAttribute(key,value);
+      parent.append(node);
+      return node;
+    }
+    function group(x,y,angle=0) {
+      if (!layer) {
+        layer=add(figure,'svg',{'aria-hidden':'true',focusable:'false',viewBox:'0 0 192 256','data-amr-detail':name});
+        layer.style.cssText='position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:auto;height:100%;max-width:none;aspect-ratio:3/4;overflow:visible;pointer-events:none;stroke-linecap:round;stroke-linejoin:round';
+      }
+      const fixed=add(layer,'g',{transform:'translate('+x+' '+y+') rotate('+angle+')'});
+      return add(fixed,'g',{});
+    }
+    function ink(g,d,fill,stroke='#183f42',width=2.4) {
+      return add(g,'path',{d,fill,stroke,'stroke-width':width});
+    }
+    function playOnce(node,keys,ms=duration) {
+      node.animate?.(keys,{duration:ms,easing:'ease-in-out',fill:'forwards'});
+    }
+    function lift(g,dx=0,dy=-7) {
+      playOnce(g,[{opacity:0,transform:'scale(.55)'},{offset:.32,opacity:1,transform:'scale(1.08)'},
+        {offset:.7,opacity:1,transform:'scale(1)'},{opacity:0,transform:'translate('+dx+'px,'+dy+'px) scale(.82)'}]);
+    }
+    function gleam(x,y,size=1) {
+      const g=group(x,y);
+      const rays=add(g,'g',{transform:'scale('+size+')'});
+      ink(rays,'M0 -17 Q2 -3 14 0 Q2 3 0 17 Q-3 3 -14 0 Q-2 -3 0 -17Z','#ffc450');
+      ink(rays,'M0 -9 L2 0 L0 7 L-2 0Z','#fff9dc','none');
+      lift(g);
+    }
+    function strokes(x,y,angle,curves=false) {
+      const g=group(x,y,angle);
+      const d=curves?'M-2 -9 Q-9 0 -2 9 M-11 -17 Q-24 0 -11 17':'M-5 0 L-20 0 M-3 -10 L-13 -17 M-3 10 L-13 17';
+      ink(g,d,'none','#1c4542',7);
+      ink(g,d,'none',curves?'#82ead6':'#ffcb55',3.8);
+      lift(g,-6,0);
+    }
+    function heart(x,y) {
+      const g=group(x,y,-14);
+      ink(g,'M0 15 C-5 11 -24 -2 -13 -12 Q-6 -18 0 -10 Q7 -18 14 -11 C23 -1 6 11 0 15Z','#f4775e');
+      ink(g,'M-11 -5 Q-10 -10 -6 -9','none','#ffead1',3);
+      lift(g,2,-12);
+    }
+    function bird() {
+      // The wings hinge at the shoulder. Turn the beak toward Amr as
+      // the bird comes down on the index finger, folding its wings to wait.
+      const g=group(0,0);
+      const key=(x,y,r,facing=1,s=1)=>({transform:'translate('+x+'px,'+y+'px) rotate('+r+'deg) scale('+(s*facing)+','+s+')'});
+      const route=[
+        [key(172,59,8,-1,.35),key(159,36,8,-1),key(142,-9,35,-1,.8),key(104,-14,8,-1,.74)],
+        [key(104,-14,8,-1,.74),key(44,-9,-18,-1,.9),key(35,24,-15),key(51,57,-4)],
+        [key(51,57,-4),key(52,46,1),key(53,46,0)],
+        [key(53,46,0),key(50,38,-12),key(39,20,-35,-1)],
+        [key(39,20,-35,-1),key(21,6,17,-1),key(10,-9,21,-1,.15)]
+      ][beat];
+      if (!beat) route[0].opacity=0;
+      if (beat===4) route[2].opacity=0;
+      playOnce(g,route);
+      if (beat>0 && beat<4) {
+        const toes=ink(g,'M0 10 L1 16 L5 16 M7 9 L8 15 L12 15','none','#825323',2.3);
+        if (beat===1) playOnce(toes,[{opacity:0,offset:.7},{opacity:1}]);
+        if (beat===3) playOnce(toes,[{opacity:1},{opacity:0,offset:.26}]);
+      }
+      const back=ink(g,'M2 3 Q-13 -15 -7 -26 Q4 -18 6 -4Z','#e6a236');
+      ink(g,'M-9 1 L-24 5 L-16 9 L-21 15 L-3 9Z','#238a86');
+      ink(g,'M-7 4 Q-4 -13 6 -13 Q15 -13 15 -4 Q16 13 3 13 Q-8 13 -12 6Z','#58d2b7');
+      ink(g,'M-6 8 Q4 9 11 -3 L14 -3 Q14 10 5 11 Q-1 12 -6 8Z','#ffdb76','none');
+      ink(g,'M14 -6 L23 -2 L14 0Z','#ffc055','#193d40',1.8);
+      add(g,'circle',{cx:9,cy:-7,r:2.4,fill:'#142b2c'});
+      const wing=ink(g,'M1 3 Q-12 9 -17 -1 Q-25 -8 -22 -18 Q-8 -16 1 3Z','#078780');
+      const feathers=ink(g,'M-17 -10 Q-13 -4 -8 -3','none','#a1f0d6',2);
+      for (const part of [back,wing,feathers]) {
+        const spread={transform:'rotate(6deg)'},fold={transform:'rotate(-46deg) scale(.88,.61)'};
+        playOnce(part,beat===2?[spread,fold,spread,fold,fold]:[fold,spread,fold,spread,fold]);
+      }
+    }
+    // The full sheet may be arriving over a slow connection. Use a small
+    // drawn response beside the existing portrait until the first real frame.
+    function sketch() {
+      const g=group(157,43);
+      if (name==='sign') {
+        ink(g,'M-20 -14 Q-10 -17 0 -11 Q10 -17 20 -14 V14 Q9 11 0 17 Q-9 11 -20 14Z','#fff3cf');
+        ink(g,'M0 -10 V15','none','#295f56');
+        ink(g,'M6 -15 L14 -17 V3 L10 0 L6 4Z','#ed9952');
+      } else if (name==='memo' || name==='write') {
+        ink(g,'M-16 17 L-14 4 L8 -18 Q11 -21 18 -14 L-4 10Z','#ffbd54');
+        ink(g,'M-14 4 L-4 10 L-16 17Z','#fff1d4');
+        ink(g,'M4 -13 L13 -8','none','#1b665e',4);
+      } else if (name==='compare' || name==='calculate') {
+        ink(g,'M-18 14 V1 H-9 V14Z M-5 14 V-9 H4 V14Z','#64d3bc');
+        ink(g,'M8 14 V-18 H17 V14Z','#ffc858');
+      } else if (name==='search') {
+        ink(g,'M-5 4 L-17 17','none','#164c4a',8);
+        ink(g,'M-5 4 L-17 17','none','#ffc858',4);
+        add(g,'circle',{cx:5,cy:-5,r:13,stroke:'#164c4a','stroke-width':3,fill:'#7cdbc9'});
+        ink(g,'M-1 -6 Q0 -12 5 -12','none','#fff6d9',3);
+      } else if (name==='listen') {
+        ink(g,'M-12 -6 V6 M-3 -14 V14 M6 -10 V10 M15 -4 V4','none','#143e40',8);
+        ink(g,'M-12 -6 V6 M-3 -14 V14 M6 -10 V10 M15 -4 V4','none','#7de3ce',4);
+      } else if (name==='thanks') {
+        ink(g,'M0 15 C-5 11 -24 -2 -13 -12 Q-6 -18 0 -10 Q7 -18 14 -11 C23 -1 6 11 0 15Z','#f4775e');
+      } else {
+        ink(g,'M-13 -14 H13 Q22 -14 22 -5 V4 Q22 12 14 12 H-5 L-16 20 L-14 12 Q-22 11 -22 3 V-5 Q-22 -14 -13 -14Z','#ffedc6');
+        for (const cx of [-10,0,10]) add(g,'circle',{cx,cy:-1,r:3.1,fill:'#12564a'});
+      }
+      playOnce(g,[{opacity:.15,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0px)'}],160);
+    }
+    // Original gyro sprites. Anchor to the same 192 x 256 stage as the
+    // skeleton, but let the prop follow its own arc across pose boundaries.
+    function rotationSprite() {
+      const right=name.endsWith('-right');
+      const to=(x,y,angle,opacity=1,scale=1)=>({
+        transform:'translate('+x+'px,'+y+'px) rotate('+angle+'deg) scale('+scale+')',opacity
+      });
+      if (name.startsWith('gyro-turn')) {
+        // A brass compass with an independently damped enamel needle.
+        const g=group(right?169:21,24);
+        ink(g,'M-5 -18 V-22 H5 V-18Z','#ffbf56');
+        add(g,'circle',{r:18,fill:'#f8bd57',stroke:'#123837','stroke-width':2.4});
+        add(g,'circle',{r:14,fill:'#124948',stroke:'#fff2cc','stroke-width':1.5});
+        ink(g,'M0 -13 V-10 M0 10 V13 M-13 0 H-10 M10 0 H13','none','#ffefba',1.8);
+        const needle=add(g,'g',{});
+        ink(needle,'M0 -13 L5 0 L0 3 L-5 0Z','#ff9465','none');
+        ink(needle,'M-5 0 L0 -2 L5 0 L0 13Z','#7df4cf','none');
+        add(needle,'circle',{r:2.8,fill:'#fff8d6'});
+        const direction=right?1:-1;
+        playOnce(needle,[0,12,95,74,78,58].map(v=>({transform:'rotate('+v*direction+'deg)'})));
+        playOnce(g,[to(0,8,0,0,.55),to(0,1,-7,1,.86),to(0,0,0,1,.86),to(0,1,0,1,.86),to(0,5,0,0,.6)]);
+      } else if (name.startsWith('gyro-sweep')) {
+        // Two tapered wind ribbons brush past the outstretched arm, then
+        // the weight lands on the leading shoe with a single heel mark.
+        const side=right?-1:1;
+        const winds=group(right?39:153,82);
+        const curl=add(winds,'g',{transform:'scale('+side+' 1)'});
+        const d='M-12 1 H14 C32 1 25 -19 17 -11 M-3 10 H10 Q22 10 16 19';
+        ink(curl,d,'none','#123a39',7);
+        ink(curl,d,'none','#74e1c7',3.8);
+        playOnce(winds,[to(8*side,3,-7,0,.6),to(4*side,0,0),to(-2*side,0,0),to(-7*side,-5,6,0)],duration*.74);
+        const patch=group(right?125:67,246);
+        ink(patch,'M-25 -5 Q-29 6 9 5 Q28 4 27 -3','none','#123a39',6);
+        ink(patch,'M-25 -5 Q-29 6 9 5 Q28 4 27 -3','none','#ffcb6a',3.4);
+        playOnce(patch,[to(0,0,0,0,.4),to(0,0,0,0,.4),to(0,0,0),to(0,-1,0,0,1.18)]);
+      } else if (name.startsWith('gyro-pitch')) {
+        // A folded note rises or dips along the illustrated line of sight.
+        const up=name.endsWith('back');
+        const g=group(0,0);
+        ink(g,'M-18 -11 L21 -4 L-12 13 L-9 2Z','#fff6d6');
+        ink(g,'M-9 2 L21 -4 L-2 6 L-12 13Z','#169987');
+        ink(g,'M-9 2 L-1 11 L21 -4Z','#ffd179');
+        playOnce(g,up?
+          [to(138,85,-38,0,.6),to(157,59,-45),to(161,20,-59),to(144,0,-82),to(118,-12,-97,0,.7)]:
+          [to(34,62,38,0,.62),to(22,102,64),to(33,151,57),to(36,186,100),to(20,217,136,0,.64)]);
+      } else {
+        // A spinning top appears to bounce off one palm, then spins out.
+        const top=group(0,0);
+        ink(top,'M-3 -17 H3 V-9 H-3Z M-3 9 H3 L0 18Z','#e99e44');
+        ink(top,'M-17 -4 Q0 -19 17 -4 Q15 11 0 13 Q-15 11 -17 -4Z','#1da090');
+        ink(top,'M-17 -4 Q0 1 17 -4 L15 3 Q0 8 -15 3Z','#ffc651');
+        ink(top,'M-9 -6 L-5 -7','none','#fff0c6',3);
+        const trail=ink(top,'M-20 4 Q-26 -4 -12 -7 M21 -4 Q28 3 15 7','none','#78e1d6',3);
+        playOnce(trail,[{opacity:0},{opacity:1},{opacity:.25},{opacity:1},{opacity:0}]);
+        playOnce(top,[to(13,99,5,0,.65),to(25,76,-18),to(25,57,18),to(23,49,-8),to(23,75,13),to(10,98,-8,0,.65)]);
+      }
+    }
+    if (name.startsWith('gyro-')) rotationSprite();
+    else if (slot==='waiting') sketch();
+    else if (name==='bird') bird();
+    else if (name==='high-five' && slot===3) strokes(18,32,28);
+    else if ((name==='attentive'||name==='listen') && slot===4 && beat<5) strokes(35,76,5,true);
+    else if (name==='balance' && slot===3) strokes(43,229,-22);
+    else if ((name==='pat' && slot===4) || (name==='thanks' && slot===2)) heart(158,44);
+    else if (name==='bashful' && slot===4) heart(154,39);
+    else if (name==='play' && slot===4) strokes(166,92,162);
+    else if (name==='wave' && slot===3 && beat===3) strokes(27,79,16,true);
+    else if (name==='lapels' && slot===3) {gleam(49,115,.75);gleam(155,106,.92);}
+    else if (name==='hair' && slot===6) gleam(39,30);
+    else if (name==='pen' && slot===5) strokes(76,197,55);
+    else if (name==='pen' && slot===7) gleam(39,63);
+    else if (name==='gift' && slot===3) {gleam(25,63,.85);gleam(48,43,.6);}
+    else if (name==='watch' && slot===2) gleam(151,95);
+    else if (name==='catch' && slot===6) strokes(31,72,37);
+    else if (name==='search' && slot===2) gleam(52,56,.72);
+    else if (name==='mini' && slot===6) strokes(161,89,140,true);
+    else if (name==='sign' && slot===3) gleam(129,99);
+    else if (name==='selfie' && slot===6) gleam(30,27);
+    else if (name==='call' && slot===2) strokes(46,70,14,true);
+    else if (name==='calculate' && slot===3) gleam(161,77);
+    else if (name==='approve' && slot===6) gleam(151,80);
+    return layer;
+  }
+
+  // DeviceMotion reports degrees per second, not angles. Track one coherent
+  // arc at a time. The short-lived vector also drives fine gaze and balance.
+  function createGyro() {
+    const vector = { x: 0, y: 0, z: 0 };
+    let previous = -Infinity, live = -Infinity, screenAngle = 0;
+    let axis = '', arc = 0, peak = 0, started = 0, count = 0;
+    let quietSince = 0, blockedUntil = 0, settling = false;
+    function endArc() {
+      axis = '';
+      arc = peak = count = 0;
+    }
+    function reset() {
+      vector.x = vector.y = vector.z = 0;
+      previous = live = -Infinity;
+      quietSince = blockedUntil = 0;
+      settling = false;
+      endArc();
+    }
+    function smooth(value, speed, mix) {
+      const target = Math.sign(speed) * Math.min(1, Math.max(0, Math.abs(speed) - 7) / 88);
+      return value + (target - value) * mix;
+    }
+    function sample(rate, now, angle = 0) {
+      if (!rate || !Number.isFinite(now) ||
+          ![rate.alpha, rate.beta, rate.gamma].some(Number.isFinite)) return null;
+      const gap = now - previous;
+      if (gap < 1) return null;
+      if (screenAngle !== angle || gap > 170) {
+        endArc();
+        vector.x = vector.y = vector.z = 0;
+        if (screenAngle !== angle && Number.isFinite(previous)) blockedUntil = now + 600;
+        screenAngle = angle;
+      }
+      previous = now;
+      const dt = gap > 170 ? 0 : Math.min(48, gap);
+      const theta = angle * Math.PI / 180, c = Math.cos(theta), s = Math.sin(theta);
+      const beta = Number.isFinite(rate.beta) ? rate.beta : 0;
+      const gamma = Number.isFinite(rate.gamma) ? rate.gamma : 0;
+      const x = gamma * c + beta * s;
+      const y = beta * c - gamma * s;
+      const z = Number.isFinite(rate.alpha) ? -rate.alpha : 0;
+      const magnitude = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
+      if (magnitude > 720) { endArc(); return null; }
+      if (magnitude >= 7) live = now;
+      const mix = 1 - Math.exp(-dt / 72);
+      vector.x = smooth(vector.x, x, mix);
+      vector.y = smooth(vector.y, y, mix);
+      vector.z = smooth(vector.z, z, mix);
+
+      // Suppress the trip back to centre. A sustained spin gets one response.
+      if (magnitude < 15) {
+        if (!quietSince) quietSince = now;
+        if (now - quietSince > 140) { settling = false; endArc(); }
+        return null;
+      }
+      quietSince = 0;
+      if (settling || now < blockedUntil || !dt) return null;
+      const next = Math.abs(z) === magnitude ? 'z' : Math.abs(x) === magnitude ? 'x' : 'y';
+      const speed = next === 'z' ? z : next === 'x' ? x : y;
+      if (axis !== next || speed * arc < 0 || now - started > 720) {
+        endArc();
+        started = now;
+        axis = next;
+      }
+      arc += speed * dt / 1000;
+      peak = Math.max(peak, magnitude);
+      count++;
+      const quick = axis === 'z' && peak >= 145;
+      if (count < 4 || now - started < 50 || peak < 34 || Math.abs(arc) < (quick ? 24 : 17)) return null;
+      const right = arc > 0;
+      const gesture = quick ? 'twist' : axis === 'z' ? (right ? 'turn-right' : 'turn-left') :
+        axis === 'x' ? (right ? 'sweep-right' : 'sweep-left') :
+        (right ? 'pitch-forward' : 'pitch-back');
+      endArc();
+      blockedUntil = now + 2600;
+      settling = true;
+      return gesture;
+    }
+    return { sample, vector, reset, active: now => now - live < 530 };
+  }
+
+  function followDevice(figure, gesture, playful = false, canRespond = () => false) {
     const rad = Math.PI / 180
     let baseline, upright, gravitySign, lastLean, orientation
     let flat = false, lastGesture = -Infinity, lastPickup = -Infinity
     let heading, invertedSince, faceDownSince
     const peaks = new Map()
+    const gyro = createGyro()
+    const anticipation = { yaw: 0, pitch: 0, roll: 0, at: 0 }
+    let motionBlockedUntil = 0
     function cue(pose) {
       const now = performance.now()
       if (now - lastGesture < (pose === 'pickup' ? 2600 : 4500)) return
@@ -134,7 +471,7 @@
       }
       // Match Book 1's screen-up steering gesture. Single compass jumps and
       // ordinary portrait/landscape turns must not trigger it.
-      if (!angles || z < .83) { heading = null; return }
+      if (!angles || z < .83 || gyro.active(now)) { heading = null; return }
       const angle = angles.alpha / rad
       const step = heading && ((angle - heading.angle + 540) % 360) - 180
       if (!heading || now - heading.last > 140 || now - heading.start > 640 ||
@@ -155,6 +492,7 @@
       const side = x * Math.cos(angle) + y * Math.sin(angle)
       const up = y * Math.cos(angle) - x * Math.sin(angle)
       if (baseline?.angle !== angle) {
+        if (baseline) {gyro.reset(); motionBlockedUntil = performance.now()+720}
         if (baseline && playful) cue('look-around')
         baseline = { angle, side }
         heading = null
@@ -228,6 +566,29 @@
           }
         }
       }
+      // Rotation speed is independent of the gravity-based lean. A quiet
+      // glance anticipates a larger gesture. Never compete with a pickup,
+      // shake, face-down phone, orientation change or active interaction.
+      if (playful && event.rotationRate) {
+        if (now < motionBlockedUntil || !canRespond() || invertedSince!=null || faceDownSince!=null) {
+          figure.amrGyro = null
+          gyro.reset()
+        } else {
+          const next = gyro.sample(event.rotationRate,now,screenAngle()/rad)
+          const {x,y,z} = gyro.vector
+          if (gyro.active(now)) {
+            anticipation.yaw=z
+            anticipation.pitch=y
+            anticipation.roll=x
+            anticipation.at=now
+            figure.amrGyro=anticipation
+          }
+          if (next && !(flat && next.startsWith('pitch')) && now-lastGesture>=2300 &&
+              !Array.from(peaks.values()).some(p=>now-p.time<240)) {
+            gesture('gyro-'+next)
+          }
+        }
+      }
       // Two quick reversals on one axis distinguish a shake from a single bump.
       for (const axis of ['x', 'y', 'z']) {
         const value = event.acceleration?.[axis] ?? event.accelerationIncludingGravity?.[axis]
@@ -249,6 +610,8 @@
     return () => {
       window.removeEventListener('deviceorientation', tilt)
       window.removeEventListener('devicemotion', move)
+      figure.amrGyro = null
+      gyro.reset()
       figure.style.removeProperty('--amr-lean')
       if (figure.dataset) delete figure.dataset.lean
     }
@@ -277,17 +640,22 @@
     const {cache}=library;
     const cells = new Map();
     let rig, rigPending, frame, pose, beatTimer, sleepTimer, scrollTimer, selectionTimer, gazeTimer;
-    let pendingReaction, gazeImage;
+    let pendingReaction, gazeImage, detail, sketchTimer;
+    function clearDetail() {
+      clearTimeout(sketchTimer);
+      detail?.remove();
+      detail=undefined;
+    }
     let sequence=0, visible=false, open=false, disposed=false, hold, releaseUntil=0, nextGaze=0;
     let stopSensors, hoverTimer, hoverZone, trailingGaze, pendingPoint;
-    let lastContact = '', lastRelease = -Infinity, nextHover = 0;
+    let lastContact = '', lastRelease = -Infinity, nextHover = 0, contactIndex = 0;
     let nextAmbient=0, lastScroll=-Infinity, gazeSlot=4, offline=!navigator.onLine;
     const live = () => !disposed && !open && visible && !document.hidden && host.isConnected;
     const reading = () => /\/(?:p\/|books(?:\.html)?\/?$)/.test(location.pathname);
-    const calm = () => live() && !quiet() && !hold && !inline && performance.now()-lastScroll>480 &&
+    const calm = (allowedField=null) => live() && !quiet() && !hold && !inline && performance.now()-lastScroll>480 &&
       !Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]:not([hidden]):not([aria-hidden=true])'))
         .some(el=>el.getClientRects().length && getComputedStyle(el).visibility==='visible') &&
-      !document.activeElement?.matches('input,textarea,select,[contenteditable=true]');
+      (document.activeElement===allowedField || !document.activeElement?.matches('input,textarea,select,[contenteditable=true]'));
     const available = () => !pose || pose==='rest' || pose==='gaze' || pose==='blink';
     // The greeting may still be downloading when the visitor looks around.
     // Let a fresh glance replace that greeting, never an intentional gesture.
@@ -315,11 +683,28 @@
     }
     function upgrade() {
       if (rig || rigPending || quiet() || !live()) return;
-      rigPending = import(new URL('rig.js?v=expressive-1',folder).href).then(engine => {
+      rigPending = import(new URL('rig.js?v=gyro-1',folder).href).then(engine => {
         if (disposed) return;
         rig = engine;
         if (live() && frame) render(frame);
       }).catch(() => { rigPending = undefined; }); // the sheet is independently usable
+    }
+    // Reuse the decoded image while the motion engine is loading or disabled.
+    // A CSS background can start another transfer on a cold or uncached page.
+    let stillCanvas;
+    function drawStill(image,slot,cols,rows) {
+      const width=image.naturalWidth/cols, height=image.naturalHeight/rows;
+      if (!width || !height) return false;
+      stillCanvas ||= document.createElement('canvas');
+      stillCanvas.width=192; stillCanvas.height=256;
+      const context=stillCanvas.getContext('2d');
+      if (!context) return false;
+      context.drawImage(image,slot%cols*width,Math.floor(slot/cols)*height,width,height,0,0,192,256);
+      if (stillCanvas.parentElement!==sprite) {
+        stillCanvas.style.cssText='display:block;width:100%;height:100%;pointer-events:none';
+        sprite.append(stillCanvas);
+      }
+      return true;
     }
     function render(state) {
       const {file,slot,name,image,beat,timing}=state;
@@ -331,6 +716,8 @@
       const cell = cells.get(key);
       sprite.dataset.frame = key;
       sprite.dataset.pose = figure.dataset.pose = name;
+      figure.amrGyroMirror=name==='gyro-sweep-right';
+      sprite.style.transform=figure.amrGyroMirror?'translateX(-50%) scaleX(-1)':'translateX(-50%)';
       let surface;
       if (rig) {
         const {AmrProportions,AmrSkeleton} = rig;
@@ -345,7 +732,9 @@
           surface = null;
         }
       }
-      sprite.style.background = surface ? '' : 'url("'+image.src+'") '+position+' / '+cols*100+'% '+rows*100+'% no-repeat';
+      if (surface && stillCanvas) {stillCanvas.remove();stillCanvas=undefined;}
+      sprite.style.background = surface || drawStill(image,slot,cols,rows) ? '' :
+        'url("'+image.src+'") '+position+' / '+cols*100+'% '+rows*100+'% no-repeat';
     }
     function idle() {
       clearTimeout(sleepTimer);
@@ -356,20 +745,50 @@
         else idle();
       }, 5100+Math.random()*4400);
     }
+    // Settle back on the neutral face before borrowing one painted eyelid
+    // for a wink. A new press, look, scroll or dialog takes priority.
+    async function finishBird(id) {
+      await play('rest');
+      if (sequence!==id+1 || !calm() || !rig || sprite.dataset.skeleton!=='active' ||
+          sprite.querySelector('canvas')?.width!==192) return;
+      beatTimer=setTimeout(()=>{
+        if (sequence===id+1 && calm() && cache.has('amr-character')) react('wink');
+      },180);
+    }
     async function play(name,slotOverride) {
       if (!live()) return;
+      if (name==='wink' && (quiet() || frame?.file!=='amr-gaze' || frame.slot!==4)) return;
       const [file,order,timing,still] = name==='gaze' ? clips.rest : clips[name];
       const id = ++sequence;
+      clearDetail();
       pose = name;
       clearTimeout(beatTimer);
       clearTimeout(sleepTimer);
       const contact = hold?.active && hold.name===name ? hold : null;
-      // While a new chat gesture downloads, already loaded eyes acknowledge
-      // typing or thinking. A newer action owns the next frame immediately.
-      if (inline && !quiet() && gazeImage && !cache.has(file) && !available()) {
-        const slot=name==='write'?7:name==='think'?0:4;
+      if (name.startsWith('gyro-') && !cache.has(file) && gazeImage) {
+        const slot=name.endsWith('left')?3:name.endsWith('right')?5:
+          name.endsWith('forward')?7:name.endsWith('back')?1:4;
         frame={file:'amr-gaze',slot,name:'gaze',image:gazeImage,beat:0,timing:[]};
         render(frame);
+        // A late response must not surprise someone who's stopped moving.
+        beatTimer=setTimeout(()=>{ if (id===sequence && live()) react('rest'); },1450);
+      }
+      // While a new chat gesture downloads, already loaded eyes acknowledge
+      // typing or thinking. A newer action owns the next frame immediately.
+      if (inline && !quiet() && gazeImage && !available()) {
+        if (!cache.has(file)) {
+          const slot=name==='write'?7:name==='think'?0:4;
+          frame={file:'amr-gaze',slot,name:'gaze',image:gazeImage,beat:0,timing:[]};
+          render(frame);
+        }
+        // A preloaded sheet can still be pending. Clear the timer at the
+        // first paint, cancellation, unmount or change of question.
+        sketchTimer=setTimeout(()=>{
+          if (sequence!==id || !live() || quiet()) return;
+          frame={file:'amr-gaze',slot:2,name:'gaze',image:gazeImage,beat:0,timing:[]};
+          render(frame);
+          detail=drawDetail(figure,name,'waiting');
+        },320);
       }
       // A slow first download should still acknowledge the finger immediately.
       // Use a glance from the resting atlas until the hand gesture is ready.
@@ -381,6 +800,7 @@
         },45);
       }
       const image = await load(file);
+      if (id===sequence && name.startsWith('gyro-')) clearTimeout(beatTimer);
       if (contact) clearTimeout(contact.glance);
       if (!live()) return;
       if (id!==sequence) {
@@ -406,6 +826,7 @@
         return;
       }
       if (file==='amr-gaze') gazeImage=image;
+      if (name==='bird' && rig && !quiet()) load('amr-character');
       if (contact) contact.painted=true;
       if (!frame) sprite.textContent='';
       function paint(beat) {
@@ -413,15 +834,23 @@
         const slot = slotOverride ?? (quiet() ? still : Number(order[beat]));
         frame={file,slot,name,image,beat,timing};
         render(frame);
+        const rotation=name.startsWith('gyro-');
+        if (!rotation || !beat) {
+          clearDetail();
+          if (!quiet() && !figure.hasAttribute('data-scrolling')) {
+            detail=drawDetail(figure,name,slot,beat,rotation?timing.reduce((a,b)=>a+b,0):timing[beat]);
+          }
+        }
         upgrade();
         if (name==='rest' || name==='gaze') {idle();return;}
-        if (hold?.active && hold.name===name && slot===hold.freeze) {
+        if (hold?.active && hold.name===name && slot===hold.freeze && beat+1<order.length) {
           hold.resume=()=>paint(beat+1);
           return;
         }
         beatTimer=setTimeout(() => {
           if (id!==sequence || !live()) return;
           if (!quiet() && beat+1<order.length) paint(beat+1);
+          else if (name==='bird' && !quiet()) finishBird(id);
           else play('rest');
         }, quiet()?1600:timing[beat]);
       }
@@ -466,7 +895,9 @@
       const r=host.getBoundingClientRect();
       const x=(event.clientX-r.left)/r.width-.5, y=(event.clientY-r.top)/r.height;
       if (y<.34) return Math.abs(x)>.15 && y>.11 ? 'attentive' : 'pat';
+      if (y>=1 || event.target.closest?.('.amr-label,.amr-caption')) return 'label';
       if (y>.72) return 'balance';
+      if (y>.57) return 'jacket';
       return 'high-five';
     }
     function clearHover() { clearTimeout(hoverTimer); hoverZone=undefined; }
@@ -495,7 +926,9 @@
         if (pose==='gaze') react('rest');
         return;
       }
-      if (!cancel) {lastContact=contact.zone; lastRelease=performance.now();}
+      if (!cancel && contact.painted) {
+        lastContact=contact.zone; contactIndex=contact.index; lastRelease=performance.now();
+      }
       // Invalidate the pending play on release, while keeping the image cached.
       if (cancel || !contact.painted) react('rest');
       else contact.resume?.();
@@ -508,16 +941,18 @@
       clearHover();
       const zone=targetAt(event);
       const repeat=zone===lastContact && performance.now()-lastRelease<5200;
-      const name=repeat && zone==='high-five'?'play':repeat && zone==='pat'?'bashful':zone;
-      const slot=zone==='pat'?1:zone==='balance'?7:event.clientX<host.getBoundingClientRect().left+host.offsetWidth/2?3:5;
+      const index=repeat?(contactIndex+1)%sequences[zone].length:0;
+      const name=sequences[zone][index];
+      figure.amrGyro=null;
+      const slot=zone==='pat'?1:zone==='balance'||zone==='label'?7:event.clientX<host.getBoundingClientRect().left+host.offsetWidth/2?3:5;
       clearTimeout(greetTimer);greeted=true;
       clearTimeout(gazeTimer);clearTimeout(trailingGaze);trailingGaze=undefined;
       if (gazeImage) play('gaze',slot);
       const listeners=new AbortController();
       const options={signal:listeners.signal,passive:true,capture:true};
       hold={
-        listeners,name,zone,slot,freeze:clips[name][3],
-        preload:setTimeout(()=>load(clips[name][0]),140),
+        listeners,name,zone,slot,index,freeze:clips[name][3],
+        preload:setTimeout(()=>load(clips[name][0]),240),
         timer:setTimeout(()=>{
           if (!hold || !live()) return;
           hold.active=true;
@@ -546,6 +981,23 @@
       selectionTimer=setTimeout(()=>{
         if (!document.getSelection()?.isCollapsed) cue('highlight',15000);
       },700);
+    }
+    let searchTimer, nextSearch=0;
+    function noteSearch(event) {
+      clearTimeout(searchTimer);
+      const field=event.target;
+      if (!field.matches?.('input[type=search],input.lb-search-bar,input.blog-search') || event.isComposing) return;
+      if (!field.value.trim()) {
+        if (pose==='search') react('rest');
+        return;
+      }
+      if (!live() || quiet() || performance.now()<nextSearch) return;
+      searchTimer=setTimeout(()=>{
+        if (field===document.activeElement && field.value.trim().length>1 && calm(field) && canLook()) {
+          nextSearch=performance.now()+9000;
+          react('search');
+        }
+      },620);
     }
     function welcome() {
       if (quiet() || !live() || !available() || pose==='gaze') return;
@@ -585,11 +1037,18 @@
     function syncMotion() {
       if (decision==='on' && live() && motionAvailable()) {
         stopSensors ||= followDevice(figure,name=>{
-          if (!inline && calm() && (available() || name==='pickup' || name==='pickup-book')) react(name);
-        },!inline);
+          if (inline || !calm()) return;
+          if (name.startsWith('gyro-')) {
+            if (!canLook()) return;
+            clearTimeout(greetTimer); greeted=true;
+            react(name);
+          } else if (available() || name==='pickup' || name==='pickup-book' || pose?.startsWith('gyro-')) react(name);
+        },!inline,()=>!hold && performance.now()-lastScroll>500 &&
+          !document.activeElement?.matches('input,textarea,select,[contenteditable=true]'));
       } else {
         stopSensors?.();
         stopSensors=undefined;
+        if (live() && pose?.startsWith('gyro-')) react('rest');
       }
     }
     async function enableMotion() {
@@ -604,6 +1063,9 @@
         if (disposed || request!==permissionRequest) return false;
         const allow=grants.every(v=>v==='granted');
         decide(allow?'on':'off');
+        if (allow && !quiet()) {
+          for (const file of new Set(Object.keys(clips).filter(k=>k.startsWith('gyro-')).map(k=>clips[k][0]))) load(file);
+        }
         return allow;
       } catch {
         if (!disposed && request===permissionRequest) decide('off');
@@ -618,8 +1080,14 @@
     let greeted=false, greetTimer, weatherTimer;
     function reset() {
       ++sequence;
+      clearDetail();
+      if (!inline) {
+        if (quiet()) host.removeAttribute('aria-keyshortcuts');
+        else host.setAttribute('aria-keyshortcuts','Shift+Enter');
+      }
       clearHover();clearTimeout(trailingGaze);trailingGaze=undefined;
       clearTimeout(beatTimer);clearTimeout(gazeTimer);clearTimeout(selectionTimer);
+      clearTimeout(searchTimer);
       clearTimeout(scrollTimer);delete figure.dataset.scrolling;
       clearTimeout(sleepTimer);clearTimeout(greetTimer);clearTimeout(weatherTimer);
       endHold(true);
@@ -658,6 +1126,7 @@
       rig?.AmrProportions.clear(sprite);
       if (--library.users===0) libraries.delete(folder.href);
       figure.remove();cells.clear();mounted.delete(host);
+      if (!inline) host.removeAttribute('aria-keyshortcuts');
       if (open) {
         host.style.visibility='';host.style.pointerEvents='';host.removeAttribute('aria-hidden');
       }
@@ -667,6 +1136,16 @@
       if (inside!==visible) {visible=inside;reset();}
     }):null;
     if (!inline) {
+      host.addEventListener('keydown',event=>{
+        if (event.key!=='Enter' || !event.shiftKey || quiet() || !live()) return;
+        event.preventDefault();
+        if (event.repeat || hold) return;
+        clearTimeout(greetTimer); greeted=true;
+        const index=lastContact==='label' && performance.now()-lastRelease<5200
+          ? (contactIndex+1)%sequences.label.length : 0;
+        lastContact='label'; lastRelease=performance.now(); contactIndex=index;
+        react(sequences.label[index]);
+      },{signal:abort.signal});
       host.addEventListener('pointerdown',onDown,opts);
       host.addEventListener('click',e=>{
         if(e.detail && performance.now()<releaseUntil){e.preventDefault();e.stopImmediatePropagation();}
@@ -688,19 +1167,27 @@
         if (e.isPrimary && !host.contains(e.target)) gaze(e);
       },opts);
       document.addEventListener('selectionchange',noteSelection,opts);
+      document.addEventListener('input',noteSearch,opts);
       document.addEventListener('click',e=>{
         const target=e.target.closest?.('button,a[href]');
         if (!target || host.contains(target)) return;
-        const label=target.getAttribute('aria-label') || target.textContent || '';
-        if (/bookmark|save article|save for later|copy link|save contact/i.test(label)) cue('nod');
+        const label=target.getAttribute('aria-label') || target.getAttribute('title') || target.textContent || '';
+        if (/remove|unsave|unbookmark/i.test(label)) return;
+        if (/bookmark|save article|save for later/i.test(label)) cue('sign',4500,true);
+        else if (/copy link|save contact/i.test(label)) cue('nod',4500,true);
         else if (/review|testimonials|recommendations/i.test(label)) cue('bashful');
-        else if (/view photo|open gallery|next photo/i.test(label)) cue('look-around');
+        else if (/view photo|open gallery|next photo/i.test(label)) cue('selfie');
+        else if (/mentor|schedule|appointment/i.test(label)) cue('watch');
+        else if (/search|find article/i.test(label)) cue('search');
         else if (/spotify|youtube|podcast/i.test(label)) cue('listen');
         else if (/books?|next article|read more/i.test(label)) cue('read');
       },opts);
       window.addEventListener('scroll',()=>{
         if (!live()) return;
         lastScroll=performance.now();
+        figure.amrGyro=null;
+        if (pose?.startsWith('gyro-')) react('rest');
+        clearDetail();
         clearHover();
         if (hold) endHold(true);
         if (!figure.hasAttribute('data-scrolling')) figure.dataset.scrolling='';
@@ -714,12 +1201,17 @@
     window.addEventListener('amr:tilt',syncMotion,opts);
     reduced.addEventListener?.('change',reset,opts);
     window.addEventListener('amr:data-mode',reset,opts);
-    const controller={react,setOpen,enableMotion,disableMotion,motionStatus,markOffered,destroy};
+    function prepareReply(question) {
+      if (!inline || !live() || quiet()) return;
+      const name=replyPose(question);
+      if (name) load(clips[name][0]);
+    }
+    const controller={react,prepareReply,setOpen,enableMotion,disableMotion,motionStatus,markOffered,destroy};
     mounted.set(host,controller);
     if (!inline) announceMotion();
     if(observer) observer.observe(host);
     else {visible=true;reset();}
     return controller;
   }
-  window.AmrSprite=Object.freeze({mount});
+  window.AmrSprite=Object.freeze({mount,replyPose});
 })();
