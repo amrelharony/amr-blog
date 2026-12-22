@@ -69,7 +69,8 @@ function scoreEntry(entry: KBEntry, words: string[], ngrams: string[], q: string
     for (const key of entry.keys) {
       if (key === w) {
         score += 5 * (1 + Math.log(_maxFreq / (_keyFreq[key] || 1)));
-      } else if (key.length > 2 && (key.includes(w) || w.includes(key))) {
+      } else if (w.length > 2 && key.length > 2 && (key.includes(w) || w.includes(key))) {
+        // Two-letter words only count as whole keys: "hi" is inside "chips" and "china".
         score += 2;
       }
     }
@@ -92,9 +93,20 @@ function scoreEntry(entry: KBEntry, words: string[], ngrams: string[], q: string
   return score;
 }
 
+// Below this an entry only shares word fragments with the question.
+const MIN_SCORE = 8;
+
+// A bare greeting gets only the greeting entry. Article titles contain words like
+// "hello" and "morning", and the bot would describe the site from those articles.
+const GREETING = /^(?:(?:hi|hello|hey|howdy|greetings|good (?:morning|afternoon|evening)|there|amr)(?:\s+|$))+$/;
+const greeting = KB.find((e) => e.cat === "identity" && e.keys.includes("hello"));
+
 export function matchQuery(query: string): KBResult {
   if (!query || !query.trim()) return { matches: [], confidence: "welcome", topScore: 0 };
   const q = query.toLowerCase().replace(/[?!.,;:'"]/g, "").trim();
+  if (greeting && q !== "amr" && GREETING.test(q)) {
+    return { matches: [{ entry: greeting, score: 15 }], confidence: "high", topScore: 15 };
+  }
   const words = q.split(/\s+/).filter((w) => w.length >= 2);
   const ngrams = [...words];
   for (let i = 0; i < words.length - 1; i++) ngrams.push(words[i] + " " + words[i + 1]);
@@ -104,7 +116,7 @@ export function matchQuery(query: string): KBResult {
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score);
 
-  if (!scored.length || scored[0].score < 8) {
+  if (!scored.length || scored[0].score < MIN_SCORE) {
     return { matches: scored.slice(0, 1), confidence: "low", topScore: scored[0]?.score || 0 };
   }
   const topScore = scored[0].score;
@@ -112,7 +124,7 @@ export function matchQuery(query: string): KBResult {
   const seen = new Set<string>();
   const matches: KBMatch[] = [];
   for (const s of scored) {
-    if (matches.length >= 3) break;
+    if (matches.length >= 3 || s.score < MIN_SCORE) break;
     const sig = s.entry.answer.substring(0, 80);
     if (seen.has(sig)) continue;
     seen.add(sig);
