@@ -57,6 +57,7 @@ export default function ReadNext({ first, related }: {
           <div className="lb-related-grid">
             {related.map(r => (
               <Link key={r.id} prefetch={false} className="lb-related-card" href={`/p/${r.slug}`}>
+                <Engraving seed={r.slug} />
                 <div className="lb-related-card-title">{r.title}</div>
                 <div className="lb-related-card-meta">
                   <span>{r.date}</span>

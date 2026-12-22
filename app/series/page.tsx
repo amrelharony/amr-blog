@@ -5,6 +5,7 @@ import { getAllSeriesRows } from "@/lib/queries/articles";
 import { seriesIndex } from "@/lib/archive";
 import { fmtDate } from "@/lib/format";
 import Engraving from "@/components/Engraving";
+import { Exhibit } from "@/components/Exhibit";
 
 export const revalidate = 3600;
 
@@ -35,7 +36,7 @@ export default async function SeriesIndexPage() {
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
       <header className="lb-feed-header fb-head lb-reveal">
-        <Engraving seed="series" motif="orbits" />
+        <Exhibit seed="series" motif="chain" />
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
           Series
         </h1>

@@ -2,7 +2,7 @@ import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import "@/app/thoughts.css";
 import { getThoughts } from "@/lib/queries/microblog";
-import Engraving from "@/components/Engraving";
+import { Exhibit } from "@/components/Exhibit";
 import ThoughtsFeed from "@/components/ThoughtsFeed";
 
 export const revalidate = 300;
@@ -18,7 +18,7 @@ export default async function ThoughtsPage() {
   return (
     <div className="thoughts-page">
       <header className="thoughts-head">
-        <Engraving className="fb-plate-notes" seed="thoughts" motif="talk" focus={0.5} />
+        <Exhibit className="fb-plate-notes" seed="thoughts" motif="talk" />
         <h1>Thoughts</h1>
         <p className="blog-subtitle">Short notes on agile teams, fintech and data by <a href="https://amrelharony.com/" rel="author">Amr Elharony</a>.</p>
       </header>

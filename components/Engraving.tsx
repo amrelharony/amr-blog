@@ -9,14 +9,14 @@ import { onTheme } from "@/lib/scene/theme";
 const densityFor = (height: number) => Math.min(1, Math.max(0.55, height / 190));
 
 /** The same engraving on a plain canvas, for browsers without WebGL2. */
-function drawFlat(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, seed: string, motif: Motif, focus?: number) {
+function drawFlat(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, seed: string, motif: Motif, focus?: number, bare?: boolean) {
   const scale = Math.min(window.devicePixelRatio || 1, 2);
   const width = (canvas.width = Math.round(canvas.clientWidth * scale));
   const height = (canvas.height = Math.round(canvas.clientHeight * scale));
   if (!width || !height) return;
   const css = getComputedStyle(canvas);
   const root = document.documentElement.classList;
-  drawEngraving(ctx, engrave(seed, { motif, aspect: width / height, density: densityFor(canvas.clientHeight), focus, detail: 0.5 }), {
+  drawEngraving(ctx, engrave(seed, { motif, aspect: width / height, density: densityFor(canvas.clientHeight), focus, detail: 0.5, bare }), {
     width,
     height,
     inks: [css.getPropertyValue("--ink-tech").trim(), css.getPropertyValue("--ink-business").trim()],
@@ -32,7 +32,7 @@ function drawFlat(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, seed
  * (lib/engraving.ts), lit in relief by lib/scene/relief.ts. The plate lifts towards
  * the reader while the link around it is hovered or focused.
  */
-export default function Engraving({ seed, category, motif, focus, travels, follows, className = "", children }: {
+export default function Engraving({ seed, category, motif, focus, travels, follows, bare, className = "", children }: {
   seed: string;
   category?: string | null;
   /** Overrides the category's own figure. */
@@ -45,6 +45,8 @@ export default function Engraving({ seed, category, motif, focus, travels, follo
   travels?: boolean;
   /** Turns with the page's scroll and with the pointer wherever it is, for the one large plate on a page. */
   follows?: boolean;
+  /** The figure alone on the page, engraved before the reader's eyes when they get to it. Solids only. */
+  bare?: boolean;
   className?: string;
   /** A scene that takes over from the plate once it has drawn. */
   children?: ReactNode;
@@ -58,7 +60,7 @@ export default function Engraving({ seed, category, motif, focus, travels, follo
     if (!canvas || !ctx) return;
     const renderer = relief();
     if (!renderer) {
-      const draw = () => drawFlat(canvas, ctx, seed, figure, focus);
+      const draw = () => drawFlat(canvas, ctx, seed, figure, focus, bare);
       const sizer = new ResizeObserver(draw);
       sizer.observe(canvas);
       const offTheme = onTheme(draw);
@@ -69,7 +71,7 @@ export default function Engraving({ seed, category, motif, focus, travels, follo
     }
 
     const plate = renderer.mount(canvas, ctx, (aspect, height) =>
-      engrave(seed, { motif: figure, aspect, density: densityFor(height), focus }), follows);
+      engrave(seed, { motif: figure, aspect, density: densityFor(height), focus, bare }), { follows, bare });
     const offTheme = onTheme(plate.redraw);
     const host = canvas.closest("a") ?? canvas;
     const up = () => plate.lift(true);
@@ -86,7 +88,7 @@ export default function Engraving({ seed, category, motif, focus, travels, follo
       host.removeEventListener("focus", up);
       host.removeEventListener("blur", down);
     };
-  }, [seed, figure, focus, follows]);
+  }, [seed, figure, focus, follows, bare]);
 
   const plate = (
     <span className={`fb-plate ${className}`} aria-hidden="true">

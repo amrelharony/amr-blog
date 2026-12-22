@@ -2,7 +2,7 @@ import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import Engraving from "@/components/Engraving";
+import { Exhibit } from "@/components/Exhibit";
 import SearchPageClient from "@/components/SearchPageClient";
 
 export const metadata: Metadata = {
@@ -30,7 +30,7 @@ export default function SearchPage() {
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
       <header className="lb-feed-header fb-head lb-reveal">
-        <Engraving seed="search" motif="lens" />
+        <Exhibit className="fb-plate-low" seed="search" motif="lens" />
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
           Search
         </h1>

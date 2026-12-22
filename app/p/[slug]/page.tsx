@@ -9,6 +9,7 @@ import {
   getSeriesSiblings,
 } from "@/lib/queries/articles";
 import { renderArticleHtml } from "@/lib/markdown/parse";
+import { illustrate } from "@/lib/illustrate";
 import { fmtDate, readingTime, isoDate } from "@/lib/format";
 import { shareMessage, shareUrls } from "@/lib/share";
 import { articleCrumbs, breadcrumbJsonLd } from "@/lib/breadcrumbs";
@@ -24,6 +25,7 @@ import Annotations from "@/components/Annotations";
 import PdfViewer from "@/components/PdfViewer";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import ReadNext from "@/components/ReadNext";
+import Vignettes from "@/components/Vignettes";
 import { recommendation } from "@/lib/recommendations";
 import ShareActions from "@/components/ShareActions";
 import ArticleTrending from "@/components/ArticleTrending";
@@ -88,7 +90,7 @@ export default async function ArticlePage({ params }: Params) {
   const a = await getArticleBySlug(slug);
   if (!a) notFound();
 
-  const html = renderArticleHtml(a.content);
+  const html = illustrate(renderArticleHtml(a.content), a.slug);
   const url = `${siteUrl}/p/${a.slug}`;
   const shareText = shareMessage(a.title, a.excerpt);
   const share = shareUrls(a.title, a.excerpt, url);
@@ -222,6 +224,7 @@ export default async function ArticlePage({ params }: Params) {
             className="lb-content has-dropcap"
             dangerouslySetInnerHTML={{ __html: html }}
           />
+          <Vignettes key={a.slug} slug={a.slug} />
 
           {a.pdf_url && <PdfViewer url={a.pdf_url} name={a.pdf_name} />}
 

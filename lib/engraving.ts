@@ -64,6 +64,8 @@ export interface EngravingOptions {
   detail?: number;
   /** Solids only: y up, centred on zero and not turned, for scenes that walk around them. */
   upright?: boolean;
+  /** Solids only: the figure alone, all of it inside the plate and without the paper's own lines. */
+  bare?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -123,6 +125,24 @@ function ring(
   }
 }
 
+/** The figure without its ground, sized to fit the plate. */
+function alone({ strokes, surfaces, shadow }: Plate, aspect: number): Plate {
+  const low = [Infinity, Infinity], high = [-Infinity, -Infinity];
+  for (const { points } of surfaces) for (let i = 0; i < points.length; i++) {
+    const axis = i % 3;
+    if (axis === 2) continue;
+    // What is nearer to the reader looks larger, and sits further from the middle.
+    const middle = axis ? 0.5 : aspect / 2, at = middle + (points[i] - middle) * (2.6 / (2.6 - points[i - axis + 2]));
+    low[axis] = Math.min(low[axis], at);
+    high[axis] = Math.max(high[axis], at);
+  }
+  const size = Math.min((0.8 * aspect) / (high[0] - low[0]), 0.8 / (high[1] - low[1]));
+  const fit = <T extends { points: Float32Array }>(part: T): T => ({ ...part, points: part.points.map((v, i) =>
+    i % 3 === 2 ? v * size : (i % 3 ? 0.5 : aspect / 2) + (v - (low[i % 3] + high[i % 3]) / 2) * size) });
+  // The ground is the only ink this far down.
+  return { shadow, surfaces: surfaces.map(fit), strokes: strokes.filter((s) => s.points[2] > -0.45).map(fit) };
+}
+
 export function engrave(seed: string, options: EngravingOptions): Plate {
   const { motif, aspect, density = 1, detail = 1 } = options;
   const random = seeded(seed);
@@ -138,7 +158,7 @@ export function engrave(seed: string, options: EngravingOptions): Plate {
     // Solids stay near the middle, where they can fill the plate.
     const kit = new Kit(random, aspect, options.focus === undefined ? aspect * (0.5 + (drift - 0.5) * 0.5) : cx, detail, options.upright);
     recipe(kit);
-    return kit;
+    return options.bare ? alone(kit, aspect) : kit;
   }
   const out: Stroke[] = [];
 

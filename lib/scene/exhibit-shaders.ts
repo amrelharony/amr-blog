@@ -79,7 +79,7 @@ in vec3 world;
 in vec2 at;
 uniform vec3 inks[2];
 uniform vec2 turn;
-uniform float gap, light, disc, petals, cut;
+uniform float gap, light, disc, petals, cut, quiet; // quiet: a fainter pattern, 0 or 1
 out vec4 result;
 ${RULED}
 ${SUNNY}
@@ -109,7 +109,7 @@ void main() {
   float fade = smoothstep(1.0, 0.3, length(at));
   float lines = ruled(world.z * 34.0 / disc * 0.55, mix(0.18 - 0.13 * shadow, 0.13 + 0.50 * shadow, light), gap * 1.35) * beyond * fade * 0.42;
   float grown = smoothstep(0.0, 0.5, cut);
-  float ink = max(max(max(one, two) * inside * mix(0.50, 0.62, light), max(rings, ticks) * mix(0.62, 0.8, light)) * grown, lines);
+  float ink = max(max(max(one, two) * inside * mix(0.50, 0.62, light) * mix(1.0, 0.42 + 0.58 * shadow, quiet), max(rings, ticks) * mix(0.62, 0.8, light)) * grown, lines);
   float under = shadow * mix(0.55, 0.06, light) * max(inside, fade);
   float cover = ink + under * (1.0 - ink);
   float copper = r > 1.0 && r < 1.12 ? 1.0 : two > one ? 0.85 : 0.0;

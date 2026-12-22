@@ -145,6 +145,7 @@ export default function SearchPageClient() {
             className={"lb-search-hit" + (i === activeIdx ? " active" : "")}
             onMouseEnter={() => setActiveIdx(i)}
           >
+            <Engraving seed={a.slug} />
             <div className="lb-search-hit-title">{highlight(a.title, terms)}</div>
             {(a.snippet || a.excerpt) && (
               <p className="lb-search-hit-snippet">{highlight(a.snippet || a.excerpt, terms)}</p>

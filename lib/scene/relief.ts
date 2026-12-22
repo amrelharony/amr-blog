@@ -13,8 +13,8 @@ import { mesh } from "./mesh";
 import { LINE_FRAGMENT, LINE_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from "./plate-shaders";
 import { onTilt } from "./tilt";
 
-/** Layers of the soft shadow behind a solid. */
-const LAYERS = 6;
+/** Layers of the soft shadow behind a solid. Without a ground to hide them, more are needed. */
+const LAYERS = 6, BARE_LAYERS = 14;
 
 interface Batch { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number }
 interface Programs { lines: Program; solid: Program }
@@ -39,6 +39,9 @@ interface Plate {
   /** Turns with the scroll and the pointer, wherever that is. */
   follows: boolean;
   lifted: boolean;
+  bare: boolean;
+  /** How much of it is engraved, 0 to 1. */
+  grown: number;
   tilt: { x: number; y: number };
   dirty: boolean;
 }
@@ -62,6 +65,8 @@ class Relief {
   private byCanvas = new WeakMap<Element, Plate>();
   private frame = 0;
   private last = 0;
+  /** Seconds since the last frame. */
+  private passed = 0;
   private slow = 0;
   /** On devices that can't keep up, only the plate under the pointer moves. */
   private lean = false;
@@ -126,10 +131,10 @@ class Relief {
     });
   }
 
-  mount(canvas: HTMLCanvasElement, out: CanvasRenderingContext2D, engrave: Plate["engrave"], follows = false): ReliefPlate {
+  mount(canvas: HTMLCanvasElement, out: CanvasRenderingContext2D, engrave: Plate["engrave"], { follows = false, bare = false } = {}): ReliefPlate {
     const plate: Plate = {
       canvas, out, engrave, lines: null, solid: null, shadow: true, width: 0, height: 0,
-      visible: false, follows, lifted: false, tilt: { x: 0, y: 0 }, dirty: true,
+      visible: false, follows, lifted: false, bare, grown: bare && this.moving ? 0 : 1, tilt: { x: 0, y: 0 }, dirty: true,
     };
     this.plates.add(plate);
     this.byCanvas.set(canvas, plate);
@@ -178,6 +183,7 @@ class Relief {
     if (this.last && now - this.last > 30) this.slow++;
     else this.slow = Math.max(0, this.slow - 0.5);
     if (this.slow > 30) this.lean = true;
+    this.passed = this.last ? Math.min(now - this.last, 50) / 1000 : 0.016;
     this.last = now;
     // Read every position first and draw afterwards, so the browser lays out once.
     // A plate whose scene has taken over is out of sight.
@@ -300,6 +306,11 @@ class Relief {
       tilt.y = aim.y;
     }
 
+    // It waits for the reader to get to it.
+    const growing = plate.grown < 1 && box.bottom > 0 && box.top + box.height * 0.4 < window.innerHeight;
+    if (this.lean) plate.grown = 1;
+    else if (growing) plate.grown = Math.min(1, plate.grown + this.passed / 1.7);
+
     const inks = inksOf(canvas);
     const light = onLightPaper() ? 1 : 0;
     const { lines, solid } = plate;
@@ -310,6 +321,8 @@ class Relief {
       gl.uniform2f(at.tilt, tilt.x, tilt.y);
       gl.uniform3f(at.lamp, x, y, 0.62);
       gl.uniform1f(at.light, light);
+      // Quick at first, careful at the end.
+      gl.uniform1f(at.grown, 1 - (1 - plate.grown) ** 2);
       gl.uniform3fv(at.inks, inks);
       return at;
     };
@@ -338,9 +351,11 @@ class Relief {
     if (solid) {
       const at = start(this.built.solid, solid);
       gl.uniform1f(at.gap, 2.1 * scale);
+      const layers = plate.bare ? BARE_LAYERS : LAYERS;
+      gl.uniform1f(at.layers, layers);
       // Each layer of shadow lies just above the last, so it darkens a spot only once.
       gl.depthFunc(gl.LESS);
-      if (plate.shadow) drawSolid(at, 0, LAYERS);
+      if (plate.shadow) drawSolid(at, 0, layers);
       gl.depthFunc(gl.LEQUAL);
       depthOnly(() => drawSolid(at, 1));
     }
@@ -368,6 +383,6 @@ class Relief {
     out.clearRect(0, 0, width, height);
     out.drawImage(this.canvas, 0, this.canvas.height - height, width, height, 0, 0, width, height);
     canvas.dataset.drawn = "";
-    return this.moving && Math.hypot(aim.x - tilt.x, aim.y - tilt.y) > 0.002;
+    return growing || (this.moving && Math.hypot(aim.x - tilt.x, aim.y - tilt.y) > 0.002);
   }
 }

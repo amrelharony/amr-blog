@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { WeeklyItem } from "@/lib/weekly-articles";
+import TrendingRing from "./TrendingRing";
 
 export default function TrendingList({
   items, title, reveal = true,
@@ -15,6 +16,7 @@ export default function TrendingList({
           <path d="m2 16 7-7 5 5 8-10m-7 0h7v7" />
         </svg> {title}
       </div>
+      <TrendingRing slugs={items.map((a) => a.slug)} />
       <ol className="lb-trending-list">
         {items.map((a, i) => (
           <li key={a.id}>

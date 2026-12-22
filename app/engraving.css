@@ -49,6 +49,29 @@ html.lb-sepia:has([data-amr-network]) {
   border: 1px solid var(--border);
 }
 
+/* The most read articles, as a ring of figures above their list. The list shows which one is in front. */
+.lb-trending > .fb-plate { height: 236px; margin-block: 14px 6px; border: 1px solid var(--border); border-radius: 15px }
+.lb-trending .fb-turntable { cursor: pointer }
+.lb-trending-item[data-front] { background: var(--glow) }
+.lb-trending-item[data-front] .lb-trending-item-title { color: var(--accent) }
+
+/* Lists of articles: each has its own figure, as its card does. */
+.lb-wrap .lb-related-card { padding: 0 0 14px; overflow: hidden; border-radius: 12px }
+.lb-related-card > .fb-plate { height: 108px; border-bottom: 1px solid var(--border) }
+.lb-related-card > :not(.fb-plate) { margin-inline: 14px }
+.lb-wrap .lb-related-card-title { margin-top: 12px }
+.lb-search-hit:has(> .fb-plate) { position: relative; padding-left: 172px; min-height: 124px; overflow: hidden }
+.lb-search-hit > .fb-plate { position: absolute; inset: 0 auto 0 0; width: 152px }
+
+/* Drawings inside an article stand on the page itself, with the text around them. */
+.fb-vignette { float: right; clear: both; width: 270px; height: 250px; margin: 34px 0 12px 28px }
+.fb-vignette-plate { height: 100%; overflow: visible; background: none }
+.fb-vignette + h2 { margin-top: 48px }
+/* Blocks with a line or a colour of their own end where the drawing begins. */
+.lb-content:has(> .fb-vignette) > :is(h2, blockquote, table, hr) { display: flow-root }
+@media (min-width: 1100px) { .fb-vignette { width: 300px; height: 280px; margin-right: -84px } }
+@media print { .fb-vignette { display: none } }
+
 /* Collection headers: text on the left, the collection's own plate on the right. */
 .lb-wrap .fb-head {
   display: grid;
@@ -143,6 +166,7 @@ html.lb-sepia:has([data-amr-network]) {
 
 /* Thoughts and the newsletter */
 .fb-plate-notes { height: 150px; margin-bottom: 20px; border-radius: 15px; border: 1px solid var(--border) }
+.fb-plate-notes:has(> .fb-turntable) { height: clamp(220px, 30vw, 300px) }
 .lb-newsletter > .fb-plate-letter { height: 150px; margin: -26px -22px 22px; border-bottom: 1px solid var(--border); border-radius: 14px 14px 0 0 }
 
 .fb-medallion { width: 148px; height: 148px; border-radius: 50%; margin: 0 auto 24px; border: 1px solid var(--border) }
@@ -155,10 +179,16 @@ html.lb-sepia:has([data-amr-network]) {
   .lb-wrap .lb-card-v2 > .fb-plate { height: clamp(150px, 46vw, 230px) }
   /* From edge to edge. 16px is the page's own margin. */
   .lb-wrap .fb-plate-article { height: clamp(260px, 78vw, 400px); margin-inline: -16px; border-inline: 0; border-radius: 0 }
+  .lb-search-hit:has(> .fb-plate) { padding-left: 112px }
+  .lb-search-hit > .fb-plate { width: 96px }
+  .fb-vignette { float: none; width: auto; height: clamp(190px, 58vw, 300px); margin: 36px 0 -14px }
+  .fb-vignette + h2 { margin-top: 0; padding-top: 0; border-top: 0 }
   .lb-wrap .fb-head { grid-template-columns: minmax(0, 1fr); padding-top: 18px }
   .lb-wrap .fb-head > .fb-plate { grid-column: 1; grid-row: 1; min-height: 112px; margin-bottom: 20px }
   .lb-wrap .fb-head:has(.fb-turntable) { grid-template-columns: minmax(0, 1fr); padding-top: 0 }
   .lb-wrap .fb-head:has(.fb-turntable) > .fb-plate { min-height: clamp(250px, 72vw, 380px); margin-inline: -16px; border-inline: 0; border-radius: 0 }
+  /* Readers come here to type, so the search box has to be near the top. */
+  .lb-wrap .fb-head:has(.fb-turntable) > .fb-plate-low { min-height: 168px }
   .lb-wrap .fb-series-card.fb-series-card { grid-template-columns: 92px minmax(0, 1fr) auto; gap: 4px 14px; padding-right: 14px }
   .lb-wrap .lb-read-next-card { grid-template-columns: minmax(0, 1fr) }
   .lb-read-next-card > .fb-plate { height: clamp(140px, 42vw, 210px) }
