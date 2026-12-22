@@ -1,6 +1,6 @@
 # LinkedIn auto-publishing
 
-The blog auto-posts published **articles** (`longform_articles`) and **microblog thoughts**
+Fintech Bilinguals auto-posts published **articles** (`longform_articles`) and **microblog thoughts**
 (`microblog`) to a single LinkedIn account.
 
 - **Worker:** [`scripts/publish-linkedin.mjs`](../scripts/publish-linkedin.mjs) — pulls due rows

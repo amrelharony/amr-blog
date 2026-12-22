@@ -30,7 +30,7 @@ const MAX_TOTAL_TAGS = 20;
 export const MAX_SUGGESTED = 5;
 
 const TAGS_SYSTEM_PROMPT =
-  "You tag blog articles. Reply ONLY with a JSON array of 1 to 5 strings chosen " +
+  "You tag Fintech Bilinguals articles. Reply ONLY with a JSON array of 1 to 5 strings chosen " +
   "EXACTLY from the allowed list you are given. Pick the most specific fitting " +
   "topics. No other text, no markdown, no tags outside the list.";
 

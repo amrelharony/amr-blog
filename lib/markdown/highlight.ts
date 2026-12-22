@@ -4,7 +4,7 @@
 //   * input size cap — hljs grammars are regex-based, so the cap bounds their
 //     worst-case backtracking the same way the bounded quantifiers do in
 //     lib/markdown/postprocess.ts (see the ReDoS budget in highlight.test.ts)
-//   * any failure falls back to the plain escaped <code> the blog shipped before
+//   * any failure falls back to the plain escaped <code> the site shipped before
 import hljs from "highlight.js/lib/core";
 import bash from "highlight.js/lib/languages/bash";
 import csharp from "highlight.js/lib/languages/csharp";

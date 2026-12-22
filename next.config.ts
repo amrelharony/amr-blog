@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 // Baseline security headers. Kept intentionally conservative so nothing breaks:
 //   - nosniff: forbid MIME-sniffing (the pdf.js worker is served as JS, feeds as XML).
 //   - Referrer-Policy: don't leak full URLs cross-origin.
-//   - Permissions-Policy: disable features the blog never uses.
+//   - Permissions-Policy: disable features the site never uses.
 // NOT set here (would need confirmation / a CSP strategy — see review notes):
 //   a full Content-Security-Policy, HSTS (Vercel sets it on custom domains), and a
 //   site-wide X-Frame-Options (public pages may be embedded by the portfolio site).

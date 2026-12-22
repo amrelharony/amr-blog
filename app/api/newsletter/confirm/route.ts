@@ -50,7 +50,7 @@ async function rpc(fn: string, params: unknown) {
 export async function GET(req: NextRequest) {
   const token = new URL(req.url).searchParams.get("token");
   if (!isValidConfirmToken(token)) {
-    return page("Invalid Link", `<div class="icon">⚠️</div><div class="title">Invalid Link</div><div class="sub">This confirmation link is missing or malformed.</div><a class="btn" href="${SITE}">Go to Blog</a>`);
+    return page("Invalid Link", `<div class="icon">⚠️</div><div class="title">Invalid Link</div><div class="sub">This confirmation link is missing or malformed.</div><a class="btn" href="${SITE}">Go to Fintech Bilinguals</a>`);
   }
   // A transient network failure or the timeout above rejects here. Unhandled, that
   // replaced this route's whole reason for existing — the styled result page — with a
@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
     res = await rpc("confirm_newsletter", { p_token: token });
   } catch (e) {
     logEvent("newsletter.confirm.rpc_error", { message: e instanceof Error ? e.message : String(e) });
-    return page("Try Again", `<div class="icon">⚠️</div><div class="title">Something Went Wrong</div><div class="sub">We couldn't confirm your subscription just now. Your link is still valid — please try it again in a moment.</div><a class="btn" href="${SITE}">Go to Blog</a>`);
+    return page("Try Again", `<div class="icon">⚠️</div><div class="title">Something Went Wrong</div><div class="sub">We couldn't confirm your subscription just now. Your link is still valid — please try it again in a moment.</div><a class="btn" href="${SITE}">Go to Fintech Bilinguals</a>`);
   }
   let body: unknown = null;
   try {

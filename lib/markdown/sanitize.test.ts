@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { sanitizeHtml } from "@/lib/markdown/sanitize";
 
-describe("sanitizeHtml (text-only blog)", () => {
+describe("sanitizeHtml (text-only site)", () => {
   it("keeps the page title unique while retaining imported section text", () => {
     const html = sanitizeHtml(
       '<h1 onclick="test()">An <em>imported</em> heading</h1>' +

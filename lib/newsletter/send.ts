@@ -249,7 +249,7 @@ export function bulletinHTML(articles: BulletinArticle[], unsubUrl: string) {
     <a href="${SITE}/" style="display:inline-block;padding:15px 40px;color:#06080f;font-weight:700;font-size:12px;text-decoration:none;letter-spacing:1.5px;text-transform:uppercase;font-family:${mono};border-radius:10px;background:linear-gradient(135deg,#00e1ff,#6366f1)">VIEW ALL ARTICLES</a>
   </td></tr>
   <tr><td style="text-align:center;padding:28px 0 0;border-top:1px solid rgba(255,255,255,.06)">
-    <p style="color:#475569;font-size:11px;margin:16px 0 12px;font-family:${sans}">You're receiving this because you subscribed at <a href="${SITE}" style="color:#64748b;text-decoration:none">blog.amrelharony.com</a></p>
+    <p style="color:#475569;font-size:11px;margin:16px 0 12px;font-family:${sans}">You're receiving this because you subscribed at <a href="${SITE}" style="color:#64748b;text-decoration:none">fintechbilinguals.amrelharony.com</a></p>
     <a href="${unsubUrl}" style="color:#475569;font-size:11px;text-decoration:underline;font-family:${sans}">Unsubscribe</a>
     <p style="color:#1e293b;font-size:10px;margin:20px 0 0;font-family:${mono};letter-spacing:1.5px">© ${new Date().getFullYear()} AMR ELHARONY</p>
   </td></tr>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { author, blog, community, podcast, publisher, website } from "@/lib/community";
+import { author, articles, community, podcast, publisher, website } from "@/lib/community";
 import styles from "./community.module.css";
 import { getFeedArticles } from "@/lib/queries/articles";
 import { FEED_PAGE_SIZE } from "@/lib/constants";
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
 
 const communitySchema = {
   "@context": "https://schema.org",
-  "@graph": [author, publisher, website, blog, podcast],
+  "@graph": [author, publisher, website, articles, podcast],
 };
 
 function topTags(list: ArticleCard[], n = 10): string[] {

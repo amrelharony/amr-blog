@@ -4,7 +4,7 @@
 //
 // Search runs over plain text columns via Postgres' implicit
 // to_tsvector(col) @@ websearch_to_tsquery(q) — no schema changes required.
-// A sequential scan is fine at blog scale. OPTIONAL: if search ever feels
+// A sequential scan is fine at this scale. OPTIONAL: if search ever feels
 // slow, the owner can run this once in the Supabase SQL editor:
 //
 //   CREATE INDEX longform_articles_fts ON longform_articles

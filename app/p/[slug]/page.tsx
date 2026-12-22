@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { author, blog, community, publisher, SITE as siteUrl } from "@/lib/community";
+import { author, articles, community, publisher, SITE as siteUrl } from "@/lib/community";
 import {
   getArticleBySlug,
   getPrebuiltArticleSlugs,
@@ -32,7 +32,7 @@ import ShareActions from "@/components/ShareActions";
 import ArticleTrending from "@/components/ArticleTrending";
 
 // An hour, not 5 min. In the week to 2026-11-08, /p/ pages were 94% of the
-// blog's ISR writes (276k units), much of it crawler bursts: one crawler made 78k
+// site's ISR writes (276k units), much of it crawler bursts: one crawler made 78k
 // article requests in an hour, which at 300 s re-rendered each article up to 12
 // times. An hour caps that at once per article per hour. Content changes still
 // show at once, because every change to an article revalidates its page on
@@ -109,7 +109,7 @@ export default async function ArticlePage({ params }: Params) {
 
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "BlogPosting",
+    "@type": "Article",
     "@id": url + "#article",
     url,
     image: url + "/opengraph-image",
@@ -122,7 +122,7 @@ export default async function ArticlePage({ params }: Params) {
     ...(a.tldr ? { abstract: a.tldr } : {}),
     author,
     publisher,
-    isPartOf: { "@id": blog["@id"], "@type": blog["@type"], name: blog.name, url: blog.url },
+    isPartOf: { "@id": articles["@id"], "@type": articles["@type"], name: articles.name, url: articles.url },
     mainEntityOfPage: url,
     ...(a.tags?.length ? { keywords: a.tags.join(", ") } : {}),
   };
