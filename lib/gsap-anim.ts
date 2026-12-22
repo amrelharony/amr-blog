@@ -1,6 +1,6 @@
 "use client";
-// GSAP blog animations — ported from Js/blog-gsap.js (neutral mood profile; the
-// standalone blog has no emotion engine). Client-only; loaded via dynamic
+// GSAP animations — ported from Js/blog-gsap.js (neutral mood profile; the
+// standalone site has no emotion engine). Client-only; loaded via dynamic
 // import() from the animation components so gsap stays out of the shared
 // first-load bundle.
 import { gsap } from "gsap";

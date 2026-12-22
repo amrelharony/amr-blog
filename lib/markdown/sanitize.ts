@@ -11,7 +11,7 @@
 // postprocess.ts) emits: standard markdown + GFM tables, callout/embed/footnote
 // <div>/<span> wrappers, and embed <iframe>s — restricted to the YouTube/CodePen
 // hosts. Everything else (notably <img>/<figure>/<svg>/<math>/<style> and the inline
-// `style` attribute) is discarded — the blog is text-only and those are CSS-injection
+// `style` attribute) is discarded — the site is text-only and those are CSS-injection
 // / mXSS vectors. See lib/markdown/sanitize.test.ts.
 import sanitizeHtmlLib from "sanitize-html";
 

@@ -9,7 +9,7 @@ export const MAX_SUMMARY_CONTENT = 6000;
 export const MAX_TLDR = 500;
 
 export const TLDR_SYSTEM_PROMPT =
-  "You write a TL;DR for a blog article by Amr Elharony. Summarize the article below in 2-3 sentences (under 60 words). Speak as Amr in the first person, plainly and concretely. Capture the core thesis and takeaway only — do NOT invent facts, numbers, or links not present in the text. Return plain prose with no preamble, no markdown, no quotes.";
+  "You write a TL;DR for a Fintech Bilinguals article by Amr Elharony. Summarize the article below in 2-3 sentences (under 60 words). Speak as Amr in the first person, plainly and concretely. Capture the core thesis and takeaway only — do NOT invent facts, numbers, or links not present in the text. Return plain prose with no preamble, no markdown, no quotes.";
 
 export function buildTldrUserContent(title: string, content: string): string {
   const t = title.trim().slice(0, 200);

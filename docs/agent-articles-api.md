@@ -1,13 +1,13 @@
 # Articles API — authoring guide for the openclaw agent
 
-`POST /api/articles` lets a trusted agent publish a long-form article to the blog.
+`POST /api/articles` lets a trusted agent publish a long-form article to Fintech Bilinguals.
 Articles are **Markdown** (GitHub-Flavored). Tables and rich formatting work out of
 the box — the only hard rule is **no images** (they are stripped).
 
 ## Endpoint
 
 ```
-POST https://blog.amrelharony.com/api/articles
+POST https://fintechbilinguals.amrelharony.com/api/articles
 Authorization: Bearer <ARTICLES_API_KEY>
 Content-Type: application/json
 ```
@@ -25,7 +25,7 @@ header.) Max request body ≈ 1 MB.
 | `excerpt`      | no                 | `""`             | short summary; also used in the LinkedIn share text. **Max 500 chars** (keep it short — title + excerpt must fit LinkedIn's post limit) |
 | `tags`         | no                 | `[]`             | array `["ai","fintech"]` or comma string `"ai, fintech"`. Max 20 tags, 50 chars each (extras trimmed) |
 | `category`     | no                 | none             | exactly one of `Fintech`, `Leadership`, `Business`, `Tech` (case-insensitive) — or omit |
-| `cover_image`  | no                 | `""`             | **HTTPS** image URL; used only as a LinkedIn thumbnail (never shown on the blog) |
+| `cover_image`  | no                 | `""`             | **HTTPS** image URL; used only as a LinkedIn thumbnail (never shown on the site) |
 | `source_url`   | no                 | none             | attribution / canonical link (`http` or `https`) |
 | `series_name`  | no                 | none             | groups posts into a series (max 200 chars) |
 | `series_order` | no                 | `0`              | order within the series |
@@ -75,14 +75,14 @@ on the next hourly run.
 
 ### Not supported
 - **Images** — `![alt](url)` and any `<img>`/`<figure>` are removed by the sanitizer.
-  The blog is intentionally text-only. Don't include them.
+  The site is intentionally text-only. Don't include them.
 - Arbitrary raw HTML beyond the safe set is stripped; iframes are allowed only for
   YouTube / CodePen.
 
 ## Example
 
 ```bash
-curl -X POST https://blog.amrelharony.com/api/articles \
+curl -X POST https://fintechbilinguals.amrelharony.com/api/articles \
   -H "Authorization: Bearer $ARTICLES_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -103,7 +103,7 @@ curl -X POST https://blog.amrelharony.com/api/articles \
   "ok": true,
   "id": "…uuid…",
   "slug": "comparing-payment-rails-in-2026",
-  "url": "https://blog.amrelharony.com/p/comparing-payment-rails-in-2026",
+  "url": "https://fintechbilinguals.amrelharony.com/p/comparing-payment-rails-in-2026",
   "status": "publish",
   "published": true,
   "scheduled_at": null,
@@ -132,11 +132,11 @@ curl -X POST https://blog.amrelharony.com/api/articles \
 
 To attach a PDF that renders **inline** in the article (mobile-friendly viewer,
 with download / open-in-new-tab links): **host the PDF yourself on the VPS** and
-pass its URL as `pdf_url`. The blog stores the URL and the in-browser pdf.js viewer
+pass its URL as `pdf_url`. The site stores the URL and the in-browser pdf.js viewer
 fetches it directly — there is no upload.
 
 ```bash
-curl -X POST https://blog.amrelharony.com/api/articles \
+curl -X POST https://fintechbilinguals.amrelharony.com/api/articles \
   -H "Authorization: Bearer $ARTICLES_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -153,10 +153,10 @@ The response includes the `pdf_url` and `pdf_name` you sent (omit `pdf_name` and
 it's derived from the URL's filename).
 
 **Your VPS must serve the PDF with:**
-- **HTTPS** with a valid cert — the blog is HTTPS, so an `http://` URL is blocked as
+- **HTTPS** with a valid cert — the site is HTTPS, so an `http://` URL is blocked as
   mixed content. (`pdf_url` must start with `https://` or you get a `400`.)
-- a **CORS** header allowing the blog origin — the viewer fetches cross-origin:
-  `Access-Control-Allow-Origin: https://blog.amrelharony.com`
+- a **CORS** header allowing the site origin — the viewer fetches cross-origin:
+  `Access-Control-Allow-Origin: https://fintechbilinguals.amrelharony.com`
 - `Content-Type: application/pdf` (and ideally `Accept-Ranges: bytes`).
 
 nginx example:
@@ -164,7 +164,7 @@ nginx example:
 location /pdfs/ {
     root /var/www;                      # serves /var/www/pdfs/*.pdf
     default_type application/pdf;
-    add_header Access-Control-Allow-Origin  "https://blog.amrelharony.com" always;
+    add_header Access-Control-Allow-Origin  "https://fintechbilinguals.amrelharony.com" always;
     add_header Access-Control-Allow-Methods "GET, HEAD, OPTIONS" always;
     add_header Access-Control-Allow-Headers "Range" always;
 }

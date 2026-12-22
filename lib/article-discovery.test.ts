@@ -55,7 +55,7 @@ describe("Public article discovery", () => {
       if (!isValidElement<{ dangerouslySetInnerHTML: { __html: string } }>(child) || child.type !== "script") return [];
       return [JSON.parse(child.props.dangerouslySetInnerHTML.__html)];
     });
-    const post = scripts.find(item => item["@type"] === "BlogPosting");
+    const post = scripts.find(item => item["@type"] === "Article");
     expect(post).toMatchObject({ url, datePublished: article.created_at, author: { "@id": author["@id"] } });
     expect(post).not.toHaveProperty("dateModified");
   });

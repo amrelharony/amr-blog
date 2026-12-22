@@ -25,7 +25,7 @@ export default async function ReviewPage({ params }: Params) {
         <h1 className="lb-article-h1">Review link invalid or expired</h1>
         <p style={{ opacity: 0.7, marginTop: 12 }}>
           <Link href="/" className="lb-nav-brand">
-            ← Go to the blog
+            ← Go to Fintech Bilinguals
           </Link>
         </p>
       </div>

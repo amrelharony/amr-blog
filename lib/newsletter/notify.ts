@@ -85,7 +85,7 @@ export function articleEmailHTML(
     </table>
   </td></tr>
   <tr><td style="text-align:center;padding:20px 0 0;border-top:1px solid rgba(255,255,255,.06)">
-    <p style="color:#475569;font-size:11px;margin:16px 0 12px;font-family:${sans}">You get an email for every new article because you chose instant updates at <a href="${SITE}" style="color:#64748b;text-decoration:none">blog.amrelharony.com</a></p>
+    <p style="color:#475569;font-size:11px;margin:16px 0 12px;font-family:${sans}">You get an email for every new article because you chose instant updates at <a href="${SITE}" style="color:#64748b;text-decoration:none">fintechbilinguals.amrelharony.com</a></p>
     <a href="${unsubUrl}" style="color:#475569;font-size:11px;text-decoration:underline;font-family:${sans}">Unsubscribe</a>
     <p style="color:#1e293b;font-size:10px;margin:20px 0 0;font-family:${mono};letter-spacing:1.5px">© ${new Date().getFullYear()} AMR ELHARONY</p>
   </td></tr>

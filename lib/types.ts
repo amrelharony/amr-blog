@@ -1,4 +1,4 @@
-// Shapes for the blog content tables (subset of public.longform_articles / microblog).
+// Shapes for the content tables (subset of public.longform_articles / microblog).
 
 export interface Article {
   id: string;

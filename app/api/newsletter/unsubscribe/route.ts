@@ -21,7 +21,7 @@ function page(title: string, body: string) {
 }
 
 const invalidLink = () =>
-  page("Invalid Link", `<div class="icon">⚠️</div><div class="title">Invalid Link</div><div class="sub">This unsubscribe link is missing or malformed.</div><a class="btn" href="${SITE}">Go to Blog</a>`);
+  page("Invalid Link", `<div class="icon">⚠️</div><div class="title">Invalid Link</div><div class="sub">This unsubscribe link is missing or malformed.</div><a class="btn" href="${SITE}">Go to Fintech Bilinguals</a>`);
 
 // GET is a SAFE method (RFC 9110): it must NOT mutate. Email link-scanners and
 // prefetchers issue automated GETs against every URL in a message, which — if GET
@@ -57,9 +57,9 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({ p_token: token }),
     });
     if (!res.ok) throw new Error("rpc failed");
-    return page("Unsubscribed", `<div class="icon">👋</div><div class="title">You've Been Unsubscribed</div><div class="sub">Sorry to see you go. You'll no longer receive the biweekly newsletter from Amr Elharony.</div><a class="btn" href="${SITE}">Visit Blog</a>`);
+    return page("Unsubscribed", `<div class="icon">👋</div><div class="title">You've Been Unsubscribed</div><div class="sub">Sorry to see you go. You'll no longer receive the biweekly newsletter from Amr Elharony.</div><a class="btn" href="${SITE}">Visit Fintech Bilinguals</a>`);
   } catch (e) {
     logEvent("newsletter.unsubscribe.failed", { message: e instanceof Error ? e.message : String(e) });
-    return page("Error", `<div class="icon">⚠️</div><div class="title">Something went wrong</div><div class="sub">Please try again later.</div><a class="btn" href="${SITE}">Go to Blog</a>`);
+    return page("Error", `<div class="icon">⚠️</div><div class="title">Something went wrong</div><div class="sub">Please try again later.</div><a class="btn" href="${SITE}">Go to Fintech Bilinguals</a>`);
   }
 }

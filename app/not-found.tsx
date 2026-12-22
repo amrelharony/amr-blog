@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Not found" };
 export default function NotFound() {
   return (
     <div className="lb-wrap" style={{ maxWidth: 900 }}>
-      <nav className="lb-nav" role="navigation" aria-label="Blog navigation">
+      <nav className="lb-nav" role="navigation" aria-label="Site navigation">
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <Link className="lb-nav-back" href="/" role="link">
             <i className="fa-solid fa-arrow-left" aria-hidden="true" /> <span>Articles</span>

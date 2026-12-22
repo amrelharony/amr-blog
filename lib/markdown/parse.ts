@@ -1,4 +1,4 @@
-// Markdown → sanitized HTML, reproducing the exact pipeline of the current blog:
+// Markdown → sanitized HTML, reproducing the exact pipeline of the original site:
 //   Js/blog-article.js:1107  processFootnotes(processGalleries(B.parseMarkdown(content)))
 //   Js/blog-core.js:98       parseMarkdown = processEmbeds(postProcessHtml(marked.parse(md)))
 // then DOMPurify sanitize. Uses marked v18 (synchronous, async disabled).
@@ -36,7 +36,7 @@ function parseMarkdown(md: string | null | undefined): string {
 }
 
 /** Full article body pipeline → sanitized, embed-ready HTML string. Images are
- *  stripped by the sanitizer (text-only blog), so no gallery step is needed. */
+ *  stripped by the sanitizer (text-only site), so no gallery step is needed. */
 export function renderArticleHtml(md: string | null | undefined): string {
   const html = processFootnotes(parseMarkdown(md));
   return sanitizeHtml(html);

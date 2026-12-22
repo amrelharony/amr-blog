@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { SITE, author, blog, community, podcast, publisher, website } from "./community";
+import { SITE, author, articles, community, podcast, publisher, website } from "./community";
 import { episodesFromFeed } from "./podcast";
 import { GET as sitemap, revalidate } from "@/app/sitemap.xml/route";
 import robots from "@/app/robots";
@@ -18,11 +18,11 @@ describe("Community search identity", () => {
     expect(author["@id"]).toBe("https://amrelharony.com/#person");
     expect(community.url).toBe("https://fintechbilinguals.amrelharony.com/");
     expect(podcast.url).toBe(SITE + "/podcast");
-    expect(podcast.creator).toEqual(blog.author);
+    expect(podcast.creator).toEqual(articles.author);
     expect(publisher.founder).toEqual({ "@id": author["@id"] });
-    expect(blog.isPartOf).toEqual({ "@id": website["@id"] });
-    expect(podcast.publisher).toEqual(blog.publisher);
-    for (const item of [website, publisher, blog, podcast]) {
+    expect(articles.isPartOf).toEqual({ "@id": website["@id"] });
+    expect(podcast.publisher).toEqual(articles.publisher);
+    for (const item of [website, publisher, articles, podcast]) {
       expect(item["@id"]).toMatch(/^https:\/\/fintechbilinguals\.amrelharony\.com\/#/);
     }
   });

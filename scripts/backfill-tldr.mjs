@@ -59,7 +59,7 @@ const MAX_TLDR = 500;
 const MAX_CONTENT = 6000;
 
 const SYSTEM_PROMPT =
-  "You write a TL;DR for a blog article by Amr Elharony. Summarize the article below in 2-3 sentences (under 60 words). Speak as Amr in the first person, plainly and concretely. Capture the core thesis and takeaway only — do NOT invent facts, numbers, or links not present in the text. Return plain prose with no preamble, no markdown, no quotes.";
+  "You write a TL;DR for a Fintech Bilinguals article by Amr Elharony. Summarize the article below in 2-3 sentences (under 60 words). Speak as Amr in the first person, plainly and concretely. Capture the core thesis and takeaway only — do NOT invent facts, numbers, or links not present in the text. Return plain prose with no preamble, no markdown, no quotes.";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sbHeaders = {

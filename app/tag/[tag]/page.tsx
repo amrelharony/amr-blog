@@ -14,7 +14,7 @@ import FeedLoadMore from "@/components/FeedLoadMore";
 // ~9,300 tags, three quarters on a single article, and crawlers reach each one
 // less than once a day. Under the old 300 s TTL nearly every crawler hit found its
 // page stale and paid a function invocation, the DB queries and an ISR write;
-// /tag/[tag] was ~90% of the blog's function CPU. Freshness now comes from
+// /tag/[tag] was ~90% of the site's function CPU. Freshness now comes from
 // on-demand revalidation at every publish/edit path (lib/tag-pages.ts); the TTL
 // is only a backstop. Card view/reaction counts can lag by up to the TTL.
 // A warm page also rides out a Supabase blip: Next keeps serving the stale copy
@@ -64,7 +64,7 @@ export default async function TagPage({ params }: Params) {
 
   return (
     <div className="lb-wrap" style={{ maxWidth: 900 }}>
-      <nav className="lb-nav" role="navigation" aria-label="Blog navigation">
+      <nav className="lb-nav" role="navigation" aria-label="Site navigation">
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <Link className="lb-nav-back" href="/" role="link">
             <i className="fa-solid fa-arrow-left" aria-hidden="true" /> <span>Articles</span>

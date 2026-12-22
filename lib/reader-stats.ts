@@ -1,7 +1,7 @@
 "use client";
 // Lightweight standalone reading gamification — streak + counts derived from local
 // reading history. (The original blog-gamification.js bridged to the portfolio's XP
-// engine, which doesn't exist on the standalone blog, so this is a self-contained
+// engine, which doesn't exist on the standalone site, so this is a self-contained
 // reader-stats version using the same reading-streak logic.)
 const STREAK_LS = "_lb_reading_streak";
 const HIST_LS = "_lb_reading_history";

@@ -6754,7 +6754,7 @@ body[data-mood]:not([data-mood="neutral"]) .lb-cover-img {
   box-shadow: 0 0 16px var(--glowS, rgba(0, 225, 255, .15))
 }
 
-/* Text monogram replacement for the author photo (text-only blog). */
+/* Text monogram replacement for the author photo (text-only site). */
 .lb-author-monogram {
   display: flex;
   align-items: center;

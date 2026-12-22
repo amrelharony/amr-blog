@@ -58,9 +58,9 @@ export const website = {
   creator: host,
 };
 
-export const blog = {
-  "@type": "Blog",
-  "@id": community.url + "#blog",
+export const articles = {
+  "@type": "CollectionPage",
+  "@id": community.url + "#articles",
   url: community.url,
   name: community.name,
   author: host,
