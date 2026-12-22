@@ -78,7 +78,7 @@ void main() {
   int ink = int(mod(look.w, 2.0));
   vec3 base = mix(inks[ink], inks[1 - ink], (1.0 - abs(facing)) * 0.35 * (1.0 - ground));
   base = mix(base, mix(vec3(1.0), base * 0.7, light), clamp(sheen * 0.4, 0.0, 1.0));
-  float cover = mix(0.22 + 0.66 * bright, 1.0, light) * mix(1.0, 0.7, ground);
+  float cover = mix(0.36 + 0.60 * bright, 1.0, light) * mix(1.0, 0.7, ground);
   if (flip < 0.0) cover *= 0.24 * exp(-place.y / tall * 2.6) * (1.0 - ground);
   color = vec4(base, clamp(cover, 0.0, 1.0));
   gl_Position = view * vec4(place.x, place.y * flip, place.z, 1.0);
