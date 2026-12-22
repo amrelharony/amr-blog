@@ -48,7 +48,7 @@ jobs:
         run: |
           if [ -n "$CRON_SECRET" ]; then
             curl -sf -m 60 -H "Authorization: Bearer $CRON_SECRET" \
-              "https://fintechbilinguals.amrelharony.com/api/db-keepalive" || echo "sweep failed (non-fatal)"
+              "https://blog.amrelharony.com/api/db-keepalive" || echo "sweep failed (non-fatal)"
           else
             echo "CRON_SECRET not set — skipping sweep"
           fi
