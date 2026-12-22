@@ -3,6 +3,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { getLists, removeFromList, type ReadingList } from "@/lib/collections";
 import { fmtDate } from "@/lib/format";
+import Engraving from "./Engraving";
 import {
   READER_KEYS,
   buildExport,
@@ -162,7 +163,10 @@ export default function LibraryClient() {
                 <ul>
                   {l.items.map((it) => (
                     <li key={it.articleId}>
-                      <Link href={`/p/${it.slug}`}>{it.title || it.slug}</Link>
+                      <Link href={`/p/${it.slug}`}>
+                        <Engraving seed={it.slug} />
+                        {it.title || it.slug}
+                      </Link>
                       <button
                         type="button"
                         className="lb-library-x"
@@ -240,7 +244,10 @@ export default function LibraryClient() {
             <ul className="lb-library-history">
               {historyEntries.map(([id, e]) => (
                 <li key={id}>
-                  <Link href={`/p/${e.slug}`}>{e.title || e.slug}</Link>
+                  <Link href={`/p/${e.slug}`}>
+                    <Engraving seed={e.slug ?? id} />
+                    {e.title || e.slug}
+                  </Link>
                   <span className="lb-library-hmeta">
                     {e.completed ? "finished" : `${Math.round(e.progress || 0)}%`}
                     {e.last_read_at ? ` · ${fmtDate(e.last_read_at)}` : ""}

@@ -2,11 +2,43 @@
   max-width: 1248px;
 }
 .intro {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(310px, 1fr);
-  align-items: center;
-  gap: clamp(24px, 5vw, 76px);
-  padding: clamp(36px, 4vw, 60px) 0;
+  isolation: isolate;
+}
+.lead {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: clamp(460px, 47vw, 640px);
+  padding-block: 24px 84px;
+  max-width: 620px;
+}
+/* The 3D scene spans the window, behind the title. It sits outside the page column
+   so that it can, and starts under the author bar. */
+.scene {
+  position: absolute;
+  z-index: 0;
+  top: 68px;
+  left: 0;
+  right: 0;
+  height: calc(clamp(460px, 47vw, 640px) + 118px);
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000 80%, transparent), linear-gradient(90deg, #0002, #0004 24%, #000 54%);
+  mask-image: linear-gradient(#000 80%, transparent), linear-gradient(90deg, #0002, #0004 24%, #000 54%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+/* Where the ring stands: its bottom edge is the waterline. */
+.ring {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  width: min(48%, 560px);
+  height: calc(100% - 132px - clamp(110px, 11vw, 150px));
 }
 .byline {
   display: flex;
@@ -25,15 +57,15 @@
   margin-right: 6px;
 }
 .lead h1 {
-  margin: 10px 0 16px;
+  margin: 16px 0 24px;
   color: var(--text);
-  font: 400 clamp(46px, 5.45vw, 76px)/1.06 var(--fb-serif);
-  letter-spacing: -.054em;
+  font: 400 clamp(56px, 8.2vw, 112px)/.95 var(--fb-serif);
+  letter-spacing: -.055em;
 }
-.lead em { color: var(--accent) }
+.lead em { display: block; color: var(--accent) }
 .summary {
   font-size: clamp(16px, 1.55vw, 19px);
-  max-width: 46ch;
+  max-width: 38ch;
   line-height: 1.6;
   color: var(--sub);
   text-wrap: pretty;
@@ -66,26 +98,24 @@
 .links span { font-size: 16px }
 .byline a:hover, .topics > a:hover { text-decoration: underline; text-underline-offset: .24em }
 .podcast {
-  position: relative;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto auto minmax(80px, 1fr) auto;
   align-items: center;
-  color: #faf9f5;
-  padding: 28px 18px 26px;
-  border-radius: 16px;
-  background: linear-gradient(130deg,#113137 6%,#074946 100%);
-  border: 1px solid #356058;
-  isolation: isolate;
+  gap: 0 clamp(14px, 2vw, 26px);
+  margin-bottom: 30px;
+  padding: 14px 20px;
   overflow: hidden;
+  color: #faf9f5;
+  border-radius: 16px;
+  background: linear-gradient(100deg, #113137, #0c4744);
+  border: 1px solid #356058;
 }
-.wave { position: absolute; width: 100%; height: 120px; inset: 0 0 auto; z-index: -1 }
-.mic { box-shadow: 0 0 0 6px #113738; border-radius: 50% }
+.wave { width: 100%; height: 72px }
+.mic { width: 56px; height: 56px }
 .podcast h2 {
-  margin: 14px 0 18px;
-  font: 400 34px/1.08 var(--fb-serif);
+  font: 400 clamp(24px, 2.5vw, 32px)/1.08 var(--fb-serif);
   letter-spacing: -.03em;
 }
-.channels { justify-content: center }
 .channels a {
   min-height: 44px;
   font-size: 14px;
@@ -155,7 +185,6 @@
 .topics > div a { background: var(--bg2); padding: 0 12px; border: 1px solid var(--border); border-radius: 9px }
 .topics > div a:hover { border-color: var(--accent) }
 @media (max-width: 880px) {
-  .intro { grid-template-columns: 1.2fr 1fr; gap: 16px }
   .links a { font-size: 13px; padding: 0 12px }
   .channels a { padding-inline: 12px }
   .categories a { font-size: 14px }
@@ -163,21 +192,22 @@
   .columns { grid-template-columns: minmax(0, 1fr) minmax(242px, 32%) }
 }
 @media (max-width: 740px) {
-  .intro, .browse, .columns { grid-template-columns: minmax(0, 1fr) }
-  .intro { padding-block: 19px; gap: 18px }
-  .lead h1 { margin: 8px 0 10px; font-size: clamp(37px, 10.35vw, 58px) }
+  .browse, .columns { grid-template-columns: minmax(0, 1fr) }
+  .lead { min-height: 0; padding-block: 74px 20px }
+  .lead h1 { margin: 12px 0 14px; font-size: clamp(48px, 14.6vw, 84px) }
+  .ring { position: relative; order: -1; width: 100%; height: 236px; margin-top: 6px }
+  .scene {
+    top: 57px;
+    height: 440px;
+    -webkit-mask-image: linear-gradient(#000 56%, transparent 86%);
+    mask-image: linear-gradient(#000 56%, transparent 86%);
+  }
   .links { margin-top: 14px }
   .links a { min-height: 44px; gap: 4px }
-  .podcast {
-    display: grid;
-    align-items: center;
-    grid-template-columns: 72px auto;
-    gap: 8px 14px;
-    padding: 16px 18px;
-  }
-  .wave { width: 115px; height: 100%; opacity: .85 }
-  .mic { grid-row: span 2; justify-self: center; width: 56px; height: 56px }
-  .podcast h2 { margin: 0; font-size: 24px }
+  .podcast { grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin-bottom: 14px; padding: 14px 16px }
+  .wave { grid-column: 1 / -1; grid-row: 2; height: 52px }
+  .mic { width: 44px; height: 44px }
+  .podcast .channels { grid-column: 1 / -1 }
   .channels { gap: 8px; justify-content: start }
   .channels a { font-size: 13px; padding: 0 10px; gap: 6px }
   .categories { justify-content: space-between; gap: 6px }
@@ -190,8 +220,6 @@
 @media (max-width: 410px) {
   .links { gap: 8px }
   .links a { padding-inline: 8px; flex: auto; font-size: clamp(12px,3.2vw,13px) }
-  .podcast { grid-template-columns: 56px auto; padding: 14px; gap: 7px 18px }
-  .wave { width: 85px }
   .channels a { font-size: 12px; padding: 0 8px }
 }
 @media (max-width: 350px) {
@@ -199,7 +227,6 @@
   .links a { padding-inline: 5px }
   .channels a { padding-inline: 6px }
   .channels svg { width: 15px; height: auto }
-  .podcast { padding-inline: 7px; gap: 6px 5px }
 }
 /* Keep feed controls clear of the fixed 62px launcher and its touch area.
    Small viewport units prevent reflow as Chrome's address bar collapses. */
@@ -238,6 +265,21 @@
 .explore a { display: flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 550 }
 .explore a:hover { text-decoration: underline; text-underline-offset: 4px }
 @media (max-width: 480px) {
-  .podcast h2 a { font-size: 21px }
   .explore { padding-inline-end: 56px }
+}
+
+/* The feed is one column. The newest article leads with a full-width plate; the
+   rest keep theirs beside the text so the list stays quick to scan. */
+@media (min-width: 741px) {
+  .columns main :global(.lb-card-v2:first-child > .fb-plate) { height: 230px }
+  .columns main :global(.lb-card-v2:first-child .lb-card-v2-title) { font-size: clamp(30px, 3.3vw, 44px) }
+  .columns main :global(.lb-card-v2:not(:first-child)) { flex-direction: row }
+  .columns main :global(.lb-card-v2:not(:first-child) > .fb-plate) {
+    width: 31%;
+    height: auto;
+    min-height: 190px;
+    border-bottom: 0;
+    border-right: 1px solid var(--border);
+  }
+  .columns main :global(.lb-card-v2:not(:first-child) .lb-card-v2-body) { min-width: 0 }
 }

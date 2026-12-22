@@ -7,6 +7,7 @@ import { queryTerms } from "@/lib/search";
 import { highlight } from "@/lib/highlight";
 import { CATEGORIES } from "@/lib/categories";
 import { fmtDate } from "@/lib/format";
+import Engraving from "./Engraving";
 
 // Full search page: same /api/search backend as FeedSearch / the command
 // palette, plus category narrowing (server-side), tag narrowing (client-side),
@@ -144,6 +145,7 @@ export default function SearchPageClient() {
             className={"lb-search-hit" + (i === activeIdx ? " active" : "")}
             onMouseEnter={() => setActiveIdx(i)}
           >
+            <Engraving seed={a.slug} />
             <div className="lb-search-hit-title">{highlight(a.title, terms)}</div>
             {(a.snippet || a.excerpt) && (
               <p className="lb-search-hit-snippet">{highlight(a.snippet || a.excerpt, terms)}</p>
@@ -183,7 +185,7 @@ export default function SearchPageClient() {
 
         {showEmpty && (
           <div className="lb-empty" role="status">
-            <div className="lb-empty-icon">🔍</div>
+            <Engraving className="fb-medallion" seed="lens" motif="lens" focus={0.5} />
             No results for “{q.trim()}”{category ? ` in ${category}` : ""}.
           </div>
         )}

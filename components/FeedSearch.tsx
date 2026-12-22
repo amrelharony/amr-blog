@@ -7,6 +7,7 @@ import { highlight } from "@/lib/highlight";
 import { dispatchFeedSearching } from "@/lib/feed-events";
 import { queryTerms } from "@/lib/search";
 import { MIN_SEARCH_QUERY, useSearch } from "@/lib/use-search";
+import Engraving from "./Engraving";
 
 // Wires the homepage search box to the /api/search full-text endpoint. The
 // feed (hero + cards) is static server markup, so — like FeedAnimations /
@@ -123,7 +124,7 @@ export default function FeedSearch() {
         empty = document.createElement("div");
         empty.className = "lb-empty lb-search-empty";
         empty.setAttribute("role", "status");
-        empty.innerHTML = '<div class="lb-empty-icon">🔍</div>No matches in the loaded articles.';
+        empty.textContent = "No matches in the loaded articles.";
         grid.appendChild(empty);
       }
     } else {
@@ -215,7 +216,7 @@ export default function FeedSearch() {
             )}
             {noHits && (
               <div className="lb-empty" role="status">
-                <div className="lb-empty-icon">🔍</div>
+                <Engraving className="fb-medallion" seed="lens" motif="lens" focus={0.5} />
                 Nothing matches your search.
               </div>
             )}

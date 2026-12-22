@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import Engraving from "@/components/Engraving";
 
 // Route error boundary — the user-facing net for thrown data errors (e.g. the
 // `throw error` paths in lib/queries/* during a Supabase outage). Next 16.2
@@ -24,7 +25,7 @@ export default function Error({
     <div className="lb-wrap" style={{ maxWidth: 900 }}>
       <main>
         <div className="lb-empty" role="alert">
-          <div className="lb-empty-icon">⚠️</div>
+          <Engraving className="fb-medallion" seed="snapped" motif="snapped" focus={0.5} />
           Something broke while loading this page.
           <br />
           It&apos;s probably temporary — trying again usually fixes it.

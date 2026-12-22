@@ -10,6 +10,7 @@
 .show section { border-top: 1px solid var(--border) }
 .show nav { display: flex; flex-wrap: wrap; margin-top: 24px; gap: 8px 14px }
 .show nav a, .picks a { display: inline-flex; align-items: center; min-height: 44px }
+.wave { display: block; width: 100%; height: clamp(150px,24vw,260px); margin-top: 32px; border-radius: 16px; background: linear-gradient(100deg,#113137,#0c4744); border: 1px solid #356058 }
 .discussion { border-block-start: 1px solid var(--border); padding-block-start: 12px; margin-top: 20px }
 .discussion summary { font-weight: 600; cursor: pointer; padding-block: 12px; min-height: 44px; color: var(--accent) }
 .discussion summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px }

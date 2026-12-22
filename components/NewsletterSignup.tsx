@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import { DotFigure } from "./Exhibit";
 
 // Newsletter double-opt-in signup: subscribe_newsletter RPC → POST /api/newsletter/confirm
 // (sends the confirmation email via Resend). Corporate-email + job-title enforced server-side.
@@ -11,6 +12,7 @@ export default function NewsletterSignup() {
   const [phone, setPhone] = useState("");
   const [frequency, setFrequency] = useState<"digest" | "instant">("digest");
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(0);
   const [status, setStatus] = useState<{ t: string; err: boolean } | null>(null);
 
   const submit = async (e: React.FormEvent) => {
@@ -47,6 +49,7 @@ export default function NewsletterSignup() {
       // failed send (e.g. Resend down) shows an error instead of a false "check your inbox".
       if (!confirmRes.ok) throw new Error("Couldn't send the confirmation email. Please try again in a moment.");
       setStatus({ t: "Almost there — check your inbox to confirm. 📬", err: false });
+      setSent((n) => n + 1);
       setEmail("");
       setJob("");
       setPhone("");
@@ -59,7 +62,7 @@ export default function NewsletterSignup() {
 
   return (
     <div className="lb-newsletter lb-reveal">
-      <div className="lb-newsletter-icon">📬</div>
+      <DotFigure className="fb-plate-letter" seed="newsletter" motif="letter" sent={sent} />
       <div className="lb-newsletter-title">Biweekly Digest</div>
       <div className="lb-newsletter-sub">
         New articles on Agile, FinTech &amp; Digital Transformation — straight to your inbox. Corporate email required.

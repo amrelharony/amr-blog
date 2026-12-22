@@ -123,7 +123,7 @@ export function cardMicro(card: HTMLElement) {
   card.addEventListener("pointerdown", () => gsap.to(card, { scale: 0.97, duration: 0.15, ease: "power2.out" }));
   card.addEventListener("pointerup", () => gsap.to(card, { scale: 1, duration: 0.4, ease: "elastic.out(1, 0.4)" }));
   card.addEventListener("pointerleave", () => gsap.to(card, { scale: 1, duration: 0.25, ease: "power2.out", overwrite: true }));
-  card.addEventListener("mouseenter", () => gsap.to(card, { boxShadow: "0 6px 28px rgba(0,225,255,.12), inset 0 1px 0 rgba(255,255,255,.06)", duration: 0.3, ease: "power2.out" }));
+  card.addEventListener("mouseenter", () => gsap.to(card, { boxShadow: "0 10px 30px rgba(7,29,31,.16)", duration: 0.3, ease: "power2.out" }));
   card.addEventListener("mouseleave", () => gsap.to(card, { boxShadow: "none", duration: 0.35, ease: "power2.out" }));
 }
 

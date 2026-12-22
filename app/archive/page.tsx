@@ -2,7 +2,9 @@ import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAllPublishedForArchive } from "@/lib/queries/articles";
-import { groupByYear } from "@/lib/archive";
+import { groupByMonth, groupByYear } from "@/lib/archive";
+import ArchiveCity from "@/components/ArchiveCity";
+import Engraving from "@/components/Engraving";
 import TrendingStrip from "@/components/TrendingStrip";
 
 export const revalidate = 3600;
@@ -36,7 +38,6 @@ export default async function ArchivePage() {
 
       <header className="lb-feed-header lb-reveal">
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
-          <i className="fa-solid fa-box-archive" aria-hidden="true" style={{ marginRight: 14, opacity: 0.85 }} />
           Archive
         </h1>
         <p className="lb-feed-sub">
@@ -45,6 +46,8 @@ export default async function ArchivePage() {
         </p>
         <div className="lb-feed-line" aria-hidden="true" />
       </header>
+
+      <ArchiveCity months={groupByMonth(rows)} />
 
       <TrendingStrip days={30} count={5} title="MOST READ THIS MONTH" />
 
@@ -60,7 +63,7 @@ export default async function ArchivePage() {
         ))}
         {years.length === 0 && (
           <div className="lb-empty" role="status">
-            <div className="lb-empty-icon">🗄️</div>
+            <Engraving className="fb-medallion" seed="carton" motif="carton" focus={0.5} />
             Nothing published yet.
           </div>
         )}

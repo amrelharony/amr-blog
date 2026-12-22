@@ -25,6 +25,11 @@ const article = {
 const path = "/p/" + article.slug;
 const url = SITE + path;
 
+// Next bundles a React that has ViewTransition. The npm one these tests run on doesn't yet.
+vi.mock("react", async (original) => {
+  const react = await original<typeof import("react")>();
+  return { ...react, ViewTransition: react.Fragment };
+});
 vi.mock("@/lib/queries/articles", () => ({
   getArticleBySlug: async () => article,
   getArticlesByTag: async () => [article],

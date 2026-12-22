@@ -6,6 +6,9 @@ import { getFeedArticles } from "@/lib/queries/articles";
 import { FEED_PAGE_SIZE } from "@/lib/constants";
 import { CATEGORIES } from "@/lib/categories";
 import type { ArticleCard } from "@/lib/types";
+import HeroScene from "@/components/HeroScene";
+import Engraving from "@/components/Engraving";
+import Conversation from "@/components/Conversation";
 import ArticleCardV2 from "@/components/ArticleCardV2";
 import FeedLoadMore from "@/components/FeedLoadMore";
 import FeedTitle from "@/components/FeedTitle";
@@ -59,6 +62,8 @@ export default async function FeedPage() {
   const tags = topTags(articles);
 
   return (
+    <>
+    <HeroScene stand="ring-stand" className={styles.scene} />
     <div className={"lb-wrap " + styles.home}>
       <script
         type="application/ld+json"
@@ -76,14 +81,8 @@ export default async function FeedPage() {
             <a href={community.books}>Explore Amr’s books <span aria-hidden="true">↗</span></a>
           </div>
         </div>
+        <div id="ring-stand" className={styles.ring} aria-hidden="true" />
         <section className={styles.podcast} id="podcast" aria-labelledby="podcast-title">
-          <svg className={styles.wave} viewBox="0 0 410 122" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-            <path d="M-20 68 Q40 -25 109 66 T232 62 T362 64 T480 25" stroke="#7bdac6" strokeOpacity=".36" fill="none" />
-            <path d="M-40 81 Q44 -8 110 74 T242 72 T377 63 T470 24" stroke="#7bdac6" strokeOpacity=".24" fill="none" />
-            {[14,24,42,19,33,53,29,12,27,38,60,74,52,32,60,96,76,42,19,49,32,18,12,14,30,41,20,13,20,33,56,70,48,22,44,80,93,61,37,60,48,25,15,37,49,27,13].map((h, i) =>
-              <path key={i} d={`M${i * 9} ${61 - h / 2}v${h}`} stroke="#74d3bd" strokeOpacity=".7" strokeWidth="3" strokeLinecap="round" />
-            )}
-          </svg>
           <svg className={styles.mic} width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
             <circle cx="32" cy="32" r="31" fill="#102f35" stroke="#e7b576" strokeWidth="1.4" />
             <g stroke="#f8deb5" strokeWidth="2.3" strokeLinecap="round">
@@ -92,6 +91,7 @@ export default async function FeedPage() {
             </g>
           </svg>
           <h2 id="podcast-title"><Link href="/podcast">Podcast episodes →</Link></h2>
+          <Conversation className={styles.wave} />
           <div className={styles.channels}>
             <a href={community.spotify} aria-label="Listen on Spotify">
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -132,7 +132,7 @@ export default async function FeedPage() {
         <main id="lbGrid" role="feed" aria-label="Article list">
           {articles.length === 0 ? (
             <div className="lb-empty" role="status">
-              <div className="lb-empty-icon">✍️</div>
+              <Engraving className="fb-medallion" seed="carton" motif="carton" focus={0.5} />
               No articles published yet.
               <br />
               Check back soon.
@@ -183,5 +183,6 @@ export default async function FeedPage() {
       </div>
       <FeedSearch />
     </div>
+    </>
   );
 }

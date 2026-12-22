@@ -5,6 +5,8 @@ import Link from "next/link";
 import { getArticlesByCategory, getCategoryCount } from "@/lib/queries/articles";
 import { CATEGORIES, categoryBySlug } from "@/lib/categories";
 import { CATEGORY_PAGE_SIZE } from "@/lib/constants";
+import Engraving from "@/components/Engraving";
+import { CategoryFigure } from "@/components/Exhibit";
 import ArticleCardV2 from "@/components/ArticleCardV2";
 import FeedAnimations from "@/components/FeedAnimations";
 import FeedLoadMore from "@/components/FeedLoadMore";
@@ -102,9 +104,9 @@ export default async function CategoryPage({ params }: Params) {
       {/* Skip-link landing point (app/layout.tsx renders the link itself). */}
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
-      <header className="lb-feed-header lb-reveal">
+      <header className="lb-feed-header fb-head lb-reveal">
+        <CategoryFigure slug={cat.slug} label={cat.label} />
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
-          <i className={`fa-solid ${cat.icon}`} aria-hidden="true" style={{ marginRight: 14, opacity: 0.85 }} />
           {cat.label}
         </h1>
         <p className="lb-feed-sub">
@@ -135,7 +137,7 @@ export default async function CategoryPage({ params }: Params) {
       <main id="lbGrid" role="feed" aria-label="Article list">
         {articles.length === 0 ? (
           <div className="lb-empty" role="status">
-            <div className="lb-empty-icon">🗂️</div>
+            <Engraving className="fb-medallion" seed="carton" motif="carton" focus={0.5} />
             No articles in this category yet.
           </div>
         ) : (
