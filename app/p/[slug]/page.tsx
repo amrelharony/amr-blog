@@ -9,15 +9,17 @@ import {
   getSeriesSiblings,
 } from "@/lib/queries/articles";
 import { renderArticleHtml } from "@/lib/markdown/parse";
+import { sentences } from "@/lib/reader/narration";
 import { outline } from "@/lib/reader/outline";
-import { illustrate } from "@/lib/illustrate";
+import { explain } from "@/lib/reader/terms";
+import { figures, illustrate } from "@/lib/illustrate";
 import { fmtDate, readingTime, isoDate } from "@/lib/format";
 import { shareMessage, shareUrls } from "@/lib/share";
 import { articleCrumbs, breadcrumbJsonLd } from "@/lib/breadcrumbs";
 import { Exhibit } from "@/components/Exhibit";
 import ArticleAnimations from "@/components/ArticleAnimations";
 import ArticleExtras from "@/components/ArticleExtras";
-import Reader, { ListenButton, ReaderRail } from "@/components/reader/Reader";
+import Reader, { ReaderRail, StartButtons } from "@/components/reader/Reader";
 import ArticleEngagement from "@/components/ArticleEngagement";
 import ReadingTracker from "@/components/ReadingTracker";
 import CollectionsManager from "@/components/CollectionsManager";
@@ -92,7 +94,8 @@ export default async function ArticlePage({ params }: Params) {
   if (!a) notFound();
 
   const { html: text, items } = outline(renderArticleHtml(a.content));
-  const html = illustrate(text, a.slug);
+  const html = illustrate(explain(text), a.slug);
+  const points = a.tldr ? sentences(a.tldr).map(({ start, end }) => a.tldr!.slice(start, end)) : [];
   const url = `${siteUrl}/p/${a.slug}`;
   const shareText = shareMessage(a.title, a.excerpt);
   const share = shareUrls(a.title, a.excerpt, url);
@@ -107,6 +110,7 @@ export default async function ArticlePage({ params }: Params) {
   const seriesPrev = showSeries && seriesIdx > 0 ? siblings[seriesIdx - 1] : null;
   const seriesNext = showSeries && seriesIdx < siblings.length - 1 ? siblings[seriesIdx + 1] : null;
   const showRelated = related.length >= 2;
+  const upcoming = seriesNext ?? readNext;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -160,7 +164,8 @@ export default async function ArticlePage({ params }: Params) {
       {/* Skip-link landing point (app/layout.tsx renders the link itself). */}
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
-      <Reader key={a.slug} articleId={a.id} slug={a.slug} title={a.title} url={url} items={items} minutes={Math.max(1, Math.ceil(words / 200))}>
+      <Reader key={a.slug} articleId={a.id} slug={a.slug} title={a.title} url={url} items={items} minutes={Math.max(1, Math.ceil(words / 200))}
+        figures={figures(html, a.slug)} points={points} next={upcoming && { slug: upcoming.slug, title: upcoming.title }}>
       <div id="lbArticle">
         <article
           className="lb-article"
@@ -182,7 +187,7 @@ export default async function ArticlePage({ params }: Params) {
               <span>{readingTime(a.content)}</span>
               <span aria-label={`${a.views || 0} views`}>👁 {a.views || 0} views</span>
             </div>
-            <ListenButton />
+            <StartButtons />
           </header>
 
           <div className="rd-body">
@@ -193,7 +198,7 @@ export default async function ArticlePage({ params }: Params) {
               <div className="lb-tldr-label">
                 <i className="fa-solid fa-bolt" aria-hidden="true" /> Key takeaways
               </div>
-              <p className="lb-tldr-body">{a.tldr}</p>
+              <ul className="lb-tldr-body">{points.map((point) => <li key={point}>{point}</li>)}</ul>
             </aside>
           )}
 

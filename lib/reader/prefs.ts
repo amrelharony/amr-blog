@@ -1,6 +1,8 @@
 // Reading settings: what a reader chose, and the CSS variables it turns into.
 export const PREFS_KEY = "_lb_reading_prefs";
 
+/** Times the normal speed of the voice. */
+export const RATES = [0.8, 1, 1.2, 1.5, 1.75, 2];
 export const SIZES = [15, 17, 19, 21, 23, 26, 30] as const;
 export const FONTS = [
   ["Serif", "'Source Serif 4',Georgia,serif"],

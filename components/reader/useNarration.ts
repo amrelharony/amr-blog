@@ -10,9 +10,13 @@ export type NarrationStatus = "off" | "playing" | "paused";
 /** Characters an English voice says in a second at normal speed. */
 const PACE = 14.5;
 
-function paint(name: "rd-sentence" | "rd-word", range: Range | null) {
+/** A copy of a stretch of the text elsewhere on the page, which is marked along with it. */
+export interface Copy { root: HTMLElement; start: number; end: number }
+
+function paint(name: "rd-sentence" | "rd-word", ranges: (Range | null)[]) {
   if (typeof CSS === "undefined" || !CSS.highlights) return false;
-  if (range) CSS.highlights.set(name, new Highlight(range));
+  const found = ranges.filter((range) => range !== null);
+  if (found.length) CSS.highlights.set(name, new Highlight(...found));
   else CSS.highlights.delete(name);
   return true;
 }
@@ -39,10 +43,21 @@ export function useNarration(prefs: Prefs) {
   // Chrome forgets the events of an utterance that nothing refers to.
   const current = useRef<SpeechSynthesisUtterance | null>(null);
   const touched = useRef(0);
+  const copy = useRef<Copy | null>(null);
+  const beat = useRef<(() => void) | null>(null);
+
+  /** The words at two positions of the text, in the article and in the copy that is open. */
+  const both = useCallback((from: number, to: number) => {
+    const content = articleText(), other = copy.current;
+    return [
+      content && rangeAt(content, from, to),
+      other && from >= other.start && to <= other.end ? rangeAt(other.root, from - other.start, to - other.start) : null,
+    ];
+  }, []);
 
   const clear = useCallback(() => {
-    paint("rd-word", null);
-    if (!paint("rd-sentence", null)) document.querySelectorAll(".rd-spoken").forEach((block) => block.classList.remove("rd-spoken"));
+    paint("rd-word", []);
+    if (!paint("rd-sentence", [])) document.querySelectorAll(".rd-spoken").forEach((block) => block.classList.remove("rd-spoken"));
   }, []);
 
   const hush = useCallback(() => {
@@ -58,19 +73,17 @@ export function useNarration(prefs: Prefs) {
   }, [hush, clear]);
 
   const show = useCallback((line: Line) => {
-    const content = articleText();
-    if (!content) return;
-    const range = rangeAt(content, line.start, line.start + line.spoken.length);
+    const ranges = both(line.start, line.start + line.spoken.length), range = ranges[0];
     clear();
-    if (!paint("rd-sentence", range)) line.block.classList.add("rd-spoken");
-    if (!range || Date.now() - touched.current < 4000) return;
+    if (!paint("rd-sentence", ranges)) line.block.classList.add("rd-spoken");
+    if (!range || copy.current || Date.now() - touched.current < 4000) return;
     // Follow the voice, unless the reader is looking around, and only when it leaves the middle of the screen.
     const { top, bottom } = range.getBoundingClientRect();
     if (top < innerHeight * 0.12 || bottom > innerHeight * 0.72) {
       const target = scrollY + top - innerHeight * 0.3;
       scrollTo({ top: target, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }
-  }, [clear]);
+  }, [both, clear]);
 
   const speak = useCallback(function speak(at: number, letter = 0) {
     const line = script.current[at];
@@ -97,8 +110,8 @@ export function useNarration(prefs: Prefs) {
       const [from, to] = wordAt(line.spoken, letter + event.charIndex);
       if (to <= from) return;
       place.current.letter = from;
-      const content = articleText();
-      if (content) paint("rd-word", rangeAt(content, line.start + from, line.start + to));
+      paint("rd-word", both(line.start + from, line.start + to));
+      beat.current?.();
     };
     words.onend = () => {
       if (turn.current === mine) speak(at + 1);
@@ -110,20 +123,24 @@ export function useNarration(prefs: Prefs) {
     };
     current.current = words;
     speechSynthesis.speak(words);
-  }, [clear, hush, show, stop]);
+  }, [both, clear, hush, show, stop]);
 
-  /** Starts at the first sentence on the screen, or at the top for a reader who is still above the text. */
-  const start = useCallback(() => {
+  /**
+   * Starts at a position in the text. Without one, at the first sentence on the screen,
+   * or at the top for a reader who is still above the text.
+   */
+  const start = useCallback((from?: number) => {
     const content = articleText();
     if (!content) return;
-    const script_ = runsOf(content).flatMap(({ block, start: from, text }) =>
-      sentences(text).map(({ start: at, spoken }) => ({ block, start: from + at, spoken })));
+    const script_ = runsOf(content).flatMap(({ block, start: first, text }) =>
+      sentences(text).map(({ start: at, spoken }) => ({ block, start: first + at, spoken })));
     if (!script_.length) return;
     script.current = script_;
     setLines(script_);
     setFailed(false);
     touched.current = 0;
-    const seen = content.getBoundingClientRect().top > 0 ? 0 : script_.findIndex((line) =>
+    const seen = from !== undefined ? script_.findIndex((line) => line.start + line.spoken.length > from)
+      : content.getBoundingClientRect().top > 0 ? 0 : script_.findIndex((line) =>
       (rangeAt(content, line.start, line.start + line.spoken.length)?.getBoundingClientRect().top ?? 0) > 60);
     speak(Math.max(0, seen));
   }, [speak]);
@@ -142,6 +159,25 @@ export function useNarration(prefs: Prefs) {
     const at = Math.min(script.current.length - 1, Math.max(0, place.current.line + by));
     speak(at);
   }, [speak]);
+
+  /** Goes to a position in the text, and stays paused if it was. */
+  const seek = useCallback((from: number) => {
+    const at = script.current.findIndex((line) => line.start + line.spoken.length > from);
+    if (at < 0) return;
+    if (status === "playing") speak(at);
+    else {
+      place.current = { line: at, letter: 0 };
+      setIndex(at);
+    }
+  }, [status, speak]);
+
+  /** Marks the words in a copy of the text too, until it is taken away with null. */
+  const follow = useCallback((next: Copy | null, onWord?: () => void) => {
+    copy.current = next;
+    beat.current = onWord ?? null;
+    const line = script.current[place.current.line];
+    if (next && line && current.current) paint("rd-sentence", both(line.start, line.start + line.spoken.length));
+  }, [both]);
 
   const reveal = useCallback(() => {
     touched.current = 0;
@@ -178,6 +214,11 @@ export function useNarration(prefs: Prefs) {
   }, [hush, clear]);
 
   const left = lines.slice(index).reduce((sum, { spoken }) => sum + spoken.length, 0) / PACE / (prefs.rate ?? 1);
-  return { status, supported, failed, voices, index, total: lines.length, secondsLeft: left, toggle, stop, jump, reveal };
+  return {
+    status, supported, failed, voices, index, total: lines.length, secondsLeft: left,
+    /** Where the sentence being read starts in the text. */
+    offset: status === "off" ? -1 : lines[index]?.start ?? -1,
+    start, toggle, stop, jump, seek, follow, reveal,
+  };
 }
 export type Narration = ReturnType<typeof useNarration>;

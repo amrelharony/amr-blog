@@ -1,8 +1,11 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import type { Motif } from "@/lib/engraving";
 import type { TocItem } from "@/lib/toc";
 import { clip, passagesMarkdown } from "@/lib/reader/passages";
+import { RATES } from "@/lib/reader/prefs";
 import { blockAt, readShare, worthResuming } from "@/lib/reader/progress";
 import { READER_KEYS } from "@/lib/reader-data";
 import { articleText, blocksOf, bring, copyText, marksOf } from "./dom";
@@ -10,13 +13,32 @@ import { Icon } from "./icons";
 import Passages from "./Passages";
 import Settings from "./Settings";
 import { useHighlights } from "./useHighlights";
+import Terms from "./Terms";
 import { useNarration, type Narration } from "./useNarration";
 import { usePrefs } from "./usePrefs";
+import type { Upcoming } from "./Walk";
+
+const Walk = dynamic(() => import("./Walk"), { ssr: false });
 
 type Panel = "contents" | "settings" | "highlights";
-const RATES = [0.8, 1, 1.2, 1.5, 1.75, 2];
+/** The tools are beside the text on a wide screen, and in a bar at the foot of a narrow one. */
+type Place = "rail" | "bar";
 
-const Shared = createContext<{ items: TocItem[]; section: number; narration: Narration; minutes: number; go: (id: string) => void; thread: (element: HTMLElement | null) => void } | null>(null);
+const Shared = createContext<{
+  items: TocItem[];
+  section: number;
+  narration: Narration;
+  minutes: number;
+  parts: number;
+  left: number;
+  highlighted: number;
+  open: { panel: Panel; place: Place } | null;
+  panel: ReactNode;
+  toggle: (panel: Panel, place: Place, from: HTMLElement) => void;
+  walk: (top: boolean) => void;
+  go: (id: string) => void;
+  thread: (element: HTMLElement | null) => void;
+} | null>(null);
 const useShared = () => useContext(Shared)!;
 
 function Contents({ onGo }: { onGo?: () => void }) {
@@ -47,27 +69,72 @@ export function ReaderRail() {
     if (!box || !current || box.scrollHeight <= box.clientHeight) return;
     box.scrollTop = current.offsetTop - box.clientHeight / 2;
   }, [section]);
-  if (items.length < 2) return <div className="rd-rail" />;
   return (
-    <nav ref={rail} className="rd-rail" aria-label="In this article">
-      <p>In this article</p>
-      <div className="rd-thread">
-        <i ref={thread} aria-hidden="true" />
-        <Contents />
-      </div>
+    <nav ref={rail} className="rd-rail" aria-label="Reading">
+      <Tools place="rail" />
+      {items.length > 1 && (
+        <>
+          <p>In this article</p>
+          <div className="rd-thread">
+            <i ref={thread} aria-hidden="true" />
+            <Contents />
+          </div>
+        </>
+      )}
     </nav>
   );
 }
 
-export function ListenButton() {
-  const { narration, minutes } = useShared();
-  if (!narration.supported) return null;
-  const { status, toggle } = narration;
+function Tools({ place }: { place: Place }) {
+  const { items, section, narration, left, highlighted, open, panel, toggle, walk } = useShared();
+  const mine = open?.place === place ? open.panel : null;
+  const reading = left ? `${left} min left` : "Finished";
+  const opens = (which: Panel) => ({
+    "aria-expanded": mine === which,
+    "aria-controls": mine === which ? "rd-panel" : undefined,
+    onClick: (event: MouseEvent<HTMLElement>) => toggle(which, place, event.currentTarget),
+  });
+  const ring = (
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+      <circle cx="13" cy="13" r="11" pathLength="1" />
+      <circle className="rd-ring" cx="13" cy="13" r="11" pathLength="1" />
+      {left ? place === "bar" && <path d="M9 10.5h8M9 13h8M9 15.5h5" /> : <path d="M8.5 13.5l3 3 6-6.5" />}
+    </svg>
+  );
   return (
-    <button type="button" className="rd-listen" onClick={toggle}>
-      <Icon name={status === "playing" ? "pause" : "listen"} size={18} />
-      {status === "playing" ? "Pause" : status === "paused" ? "Go on listening" : `Listen, ${minutes} min`}
-    </button>
+    <div className="rd-tools" data-place={place}>
+      {place === "rail" ? <span className="rd-where">{ring}<b>{reading}</b></span> : (
+        <button type="button" className="rd-where" disabled={items.length < 2} {...opens("contents")} aria-label={`Contents. ${items[section]?.text ?? ""} ${reading}`}>
+          {ring}<span><b>{items[section]?.text ?? "Contents"}</b><small>{reading}</small></span>
+        </button>
+      )}
+      {narration.supported && narration.status === "off" && place === "bar" && (
+        <button type="button" aria-label="Listen to the article" title="Listen" onClick={() => narration.start()}><Icon name="listen" /></button>
+      )}
+      <button type="button" aria-label="Walk through it, one part at a time" title="Walk through" onClick={() => walk(false)}><Icon name="walk" /></button>
+      <button type="button" className="rd-aa" aria-label="Reading settings" title="Reading settings" {...opens("settings")}><span aria-hidden="true">Aa</span></button>
+      {(highlighted > 0 || mine === "highlights") && (
+        <button type="button" aria-label={`Your highlights, ${highlighted}`} title="Your highlights" {...opens("highlights")}><Icon name="pen" /><sup aria-hidden="true">{highlighted}</sup></button>
+      )}
+      {mine && panel}
+    </div>
+  );
+}
+
+/** The two other ways through an article, under its title. */
+export function StartButtons() {
+  const { narration, minutes, parts, walk } = useShared();
+  const { status, supported, toggle } = narration;
+  return (
+    <div className="rd-start">
+      {supported && (
+        <button type="button" className="rd-primary" onClick={toggle}>
+          <Icon name={status === "playing" ? "pause" : "play"} size={18} />
+          {status === "playing" ? "Pause" : status === "paused" ? "Go on listening" : `Listen, ${minutes} min`}
+        </button>
+      )}
+      <button type="button" onClick={() => walk(true)}><Icon name="walk" size={18} />{parts > 1 ? `Walk through, ${parts} parts` : "Walk through"}</button>
+    </div>
   );
 }
 
@@ -78,27 +145,33 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
  * bar of tools, listening, highlights and settings. The text itself is `children` and
  * never renders again.
  */
-export default function Reader({ articleId, slug, title, url, minutes, items, children }: {
+export default function Reader({ articleId, slug, title, url, minutes, items, figures, points, next, children }: {
   articleId: string;
   slug: string;
   title: string;
   url: string;
   minutes: number;
   items: TocItem[];
+  /** One for the start and one for each section. */
+  figures: Motif[];
+  /** The key takeaways, one sentence each. */
+  points: string[];
+  next: Upcoming | null;
   children: ReactNode;
 }) {
   const [prefs, update] = usePrefs();
   const narration = useNarration(prefs);
   const highlights = useHighlights(articleId);
-  const [panel, setPanel] = useState<Panel | null>(null);
+  const [open, setOpen] = useState<{ panel: Panel; place: Place } | null>(null);
+  const [walking, setWalking] = useState<"top" | "here" | null>(null);
   const [section, setSection] = useState(-1);
   const [left, setLeft] = useState(minutes);
   const [away, setAway] = useState(false);
+  const [inText, setInText] = useState(false);
+  const [begun, setBegun] = useState(false);
   const [resume, setResume] = useState<{ block: HTMLElement; label: string } | null>(null);
   const [copied, setCopied] = useState(false);
-  const dock = useRef<HTMLElement>(null);
   const bar = useRef<HTMLElement>(null);
-  const ring = useRef<SVGCircleElement>(null);
   const knot = useRef<HTMLElement | null>(null);
   const thread = useCallback((element: HTMLElement | null) => { knot.current = element; }, []);
   const opener = useRef<HTMLElement | null>(null);
@@ -109,6 +182,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, ch
     if (!content) return;
     let blocks: HTMLElement[] = [], tops: number[] = [], heads: number[] = [], stops: number[] = [];
     let height = 0, frame = 0, now = -1, before = scrollY;
+    const rings = document.querySelectorAll<SVGCircleElement>(".rd-ring");
     const measure = () => {
       const top = content.getBoundingClientRect().top;
       height = content.offsetHeight;
@@ -125,7 +199,9 @@ export default function Reader({ articleId, slug, title, url, minutes, items, ch
       const { top } = content.getBoundingClientRect();
       const share = readShare(top, height, innerHeight);
       if (bar.current) bar.current.style.transform = `scaleX(${share})`;
-      if (ring.current) ring.current.style.strokeDashoffset = String(1 - share);
+      rings.forEach((ring) => { ring.style.strokeDashoffset = String(1 - share); });
+      setInText(share > 0 && share < 1);
+      setBegun(share > 0);
       setLeft(share >= 1 ? 0 : Math.max(1, Math.ceil(minutes * (1 - share))));
 
       const at = share >= 1 && heads.length ? heads.length - 1 : blockAt(heads, innerHeight * 0.4 - top);
@@ -189,19 +265,27 @@ export default function Reader({ articleId, slug, title, url, minutes, items, ch
     target.focus({ preventScroll: true });
   }, []);
 
-  const toggle = (which: Panel, from: HTMLElement) => {
-    opener.current = from;
-    setPanel((open) => open === which ? null : which);
-  };
+  // Everything that floats over the page goes while its text is being read.
   useEffect(() => {
-    if (!panel) return;
+    document.body.toggleAttribute("data-reading", inText);
+    return () => document.body.removeAttribute("data-reading");
+  }, [inText]);
+
+  const toggle = useCallback((panel: Panel, place: Place, from: HTMLElement) => {
+    opener.current = from;
+    setOpen((now) => now?.panel === panel && now.place === place ? null : { panel, place });
+  }, []);
+  const shut = useCallback(() => {
+    setOpen(null);
+    opener.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (!open) return;
     const outside = (event: PointerEvent) => {
-      if (!dock.current?.contains(event.target as Node)) setPanel(null);
+      if (!(event.target as Element).closest?.(".rd-tools")) setOpen(null);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setPanel(null);
-      opener.current?.focus();
+      if (event.key === "Escape") shut();
     };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
@@ -209,57 +293,71 @@ export default function Reader({ articleId, slug, title, url, minutes, items, ch
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", escape);
     };
-  }, [panel]);
+  }, [open, shut]);
+  // Beside its button, and all of it on the screen.
+  useLayoutEffect(() => {
+    const box = open?.place === "rail" ? document.getElementById("rd-panel") : null;
+    if (!box) return;
+    const beside = box.parentElement!.getBoundingClientRect().top;
+    box.style.top = `${Math.max(16, Math.min(beside, innerHeight - box.offsetHeight - 16))}px`;
+  }, [open]);
+  const walk = useCallback((top: boolean) => {
+    setOpen(null);
+    setResume(null);
+    setWalking(top ? "top" : "here");
+  }, []);
+  const leave = useCallback(() => setWalking(null), []);
 
-  const shared = useMemo(() => ({ items, section, narration, minutes, go, thread }), [items, section, narration, minutes, go, thread]);
   const { status } = narration;
-  const { list } = highlights;
+  const { list, remove } = highlights;
+  const panel = open && (
+    <div className="rd-panel" id="rd-panel" role="region" aria-labelledby="rd-panel-title">
+      <div className="rd-panel-head">
+        <h2 id="rd-panel-title">{{ contents: "In this article", settings: "Reading settings", highlights: "Your highlights" }[open.panel]}</h2>
+        <button type="button" aria-label="Close" onClick={shut}><Icon name="close" /></button>
+      </div>
+      {open.panel === "contents" && <Contents onGo={() => setOpen(null)} />}
+      {open.panel === "settings" && <Settings prefs={prefs} update={update} narration={narration} />}
+      {open.panel === "highlights" && (
+        <>
+          <ol className="rd-list">
+            {list.map((item) => (
+              <li key={item.id} data-color={item.color}>
+                <button type="button" onClick={() => {
+                  const content = articleText();
+                  const target = content && marksOf(content, item.id)[0];
+                  if (target) bring(target, "center");
+                  setOpen(null);
+                }}>{clip(item.text, 160)}{item.note && <small>{item.note}</small>}</button>
+                <button type="button" aria-label="Remove highlight" onClick={() => remove(item.id)}><Icon name="bin" size={18} /></button>
+              </li>
+            ))}
+          </ol>
+          {list.length ? (
+            <button type="button" className="rd-text-button" onClick={async () => {
+              setCopied(await copyText(passagesMarkdown(title, url, list)));
+              window.setTimeout(() => setCopied(false), 2200);
+            }}>{copied ? "Copied" : "Copy all with notes"}</button>
+          ) : <p>Select any words in the article to highlight them.</p>}
+          <Link className="rd-text-button" href="/library">Everything you highlighted</Link>
+        </>
+      )}
+    </div>
+  );
+  const shared = {
+    items, section, narration, minutes, parts: figures.length, left, highlighted: list.length, open, panel, toggle, walk, go, thread,
+  };
   const rate = prefs.rate ?? 1;
-  const reading = left ? `${left} min left` : "Finished";
-  const hide = away && !panel && status === "off" && !resume;
+  // Before the text begins, the buttons under the title do the same.
+  const hide = (away || !begun) && !open && !resume;
 
   return (
     <Shared.Provider value={shared}>
       <div className="rd-progress" aria-hidden="true"><i ref={bar} /></div>
       {children}
 
-      <section ref={dock} className="rd-dock" aria-label="Reading tools" data-away={hide || undefined}>
-        {panel && (
-          <div className="rd-panel" id="rd-panel" role="region" aria-labelledby="rd-panel-title">
-            <div className="rd-panel-head">
-              <h2 id="rd-panel-title">{{ contents: "In this article", settings: "Reading settings", highlights: "Your highlights" }[panel]}</h2>
-              <button type="button" aria-label="Close" onClick={() => { setPanel(null); opener.current?.focus(); }}><Icon name="close" /></button>
-            </div>
-            {panel === "contents" && <Contents onGo={() => setPanel(null)} />}
-            {panel === "settings" && <Settings prefs={prefs} update={update} narration={narration} />}
-            {panel === "highlights" && (
-              <>
-                <ol className="rd-list">
-                  {list.map((item) => (
-                    <li key={item.id} data-color={item.color}>
-                      <button type="button" onClick={() => {
-                        const content = articleText();
-                        const target = content && marksOf(content, item.id)[0];
-                        if (target) bring(target, "center");
-                        setPanel(null);
-                      }}>{clip(item.text, 160)}{item.note && <small>{item.note}</small>}</button>
-                      <button type="button" aria-label="Remove highlight" onClick={() => highlights.remove(item.id)}><Icon name="bin" size={18} /></button>
-                    </li>
-                  ))}
-                </ol>
-                {list.length ? (
-                  <button type="button" className="rd-text-button" onClick={async () => {
-                    setCopied(await copyText(passagesMarkdown(title, url, list)));
-                    window.setTimeout(() => setCopied(false), 2200);
-                  }}>{copied ? "Copied" : "Copy all with notes"}</button>
-                ) : <p>Select any words in the article to highlight them.</p>}
-                <Link className="rd-text-button" href="/library">Everything you highlighted</Link>
-              </>
-            )}
-          </div>
-        )}
-
-        {resume && !panel && status === "off" && (
+      <section className="rd-dock" aria-label="Reading tools" data-away={hide || undefined}>
+        {resume && !open && status === "off" && (
           <div className="rd-resume">
             <button type="button" onClick={() => { bring(resume.block, "center"); setResume(null); }}>
               <small>Continue where you left off</small>{resume.label}
@@ -271,42 +369,26 @@ export default function Reader({ articleId, slug, title, url, minutes, items, ch
         {narration.failed && <p className="rd-failed" role="alert">This browser could not read the article aloud. Try another voice in the reading settings, or another browser.</p>}
         {status !== "off" && (
           <div className="rd-player" role="group" aria-label="Listening">
+            <i className="rd-heard" aria-hidden="true" style={{ transform: `scaleX(${narration.index / Math.max(1, narration.total)})` }} />
+            <button type="button" className="rd-now" aria-label="Open the walk through" title="Open the walk through" onClick={() => walk(false)}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/profile.jpg" alt="" width={40} height={40} />
+              <span><b>{items[section]?.text ?? title}</b><small>{clock(narration.secondsLeft)} left</small></span>
+            </button>
+            <button type="button" className="rd-speed" aria-label={`Speed, now ${rate} times`} onClick={() => update({ rate: RATES[(RATES.indexOf(rate) + 1) % RATES.length] })}>{rate}×</button>
             <button type="button" aria-label="Previous sentence" onClick={() => narration.jump(-1)}><Icon name="back" /></button>
             <button type="button" className="rd-primary" aria-label={status === "playing" ? "Pause" : "Go on"} onClick={narration.toggle}>
               <Icon name={status === "playing" ? "pause" : "play"} />
             </button>
-            <button type="button" aria-label="Next sentence" onClick={() => narration.jump(1)}><Icon name="next" /></button>
-            <button type="button" className="rd-time" aria-label="Show the sentence being read" title="Show the sentence being read" onClick={narration.reveal}>
-              {clock(narration.secondsLeft)}
-              <span aria-hidden="true"><i style={{ transform: `scaleX(${narration.index / Math.max(1, narration.total)})` }} /></span>
-            </button>
-            <button type="button" aria-label={`Speed, now ${rate} times`} onClick={() => update({ rate: RATES[(RATES.indexOf(rate) + 1) % RATES.length] })}>{rate}×</button>
+            <button type="button" className="rd-forward" aria-label="Next sentence" onClick={() => narration.jump(1)}><Icon name="next" /></button>
             <button type="button" aria-label="Stop listening" onClick={narration.stop}><Icon name="close" /></button>
           </div>
         )}
-
-        <div className="rd-tools">
-          <button type="button" className="rd-where" aria-expanded={panel === "contents"} aria-controls={panel === "contents" ? "rd-panel" : undefined}
-            aria-label={`Contents. ${items[section]?.text ?? ""} ${reading}`} disabled={items.length < 2} onClick={(event) => toggle("contents", event.currentTarget)}>
-            <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-              <circle cx="13" cy="13" r="11" pathLength="1" />
-              <circle ref={ring} cx="13" cy="13" r="11" pathLength="1" />
-              {left ? <path d="M9 10.5h8M9 13h8M9 15.5h5" /> : <path d="M8.5 13.5l3 3 6-6.5" />}
-            </svg>
-            <span><b>{items[section]?.text ?? "Contents"}</b><small>{reading}</small></span>
-          </button>
-          {narration.supported && status === "off" && (
-            <button type="button" aria-label="Listen to the article" title="Listen" onClick={narration.toggle}><Icon name="listen" /></button>
-          )}
-          <button type="button" className="rd-aa" aria-label="Reading settings" title="Reading settings" aria-expanded={panel === "settings"}
-            aria-controls={panel === "settings" ? "rd-panel" : undefined} onClick={(event) => toggle("settings", event.currentTarget)}><span aria-hidden="true">Aa</span></button>
-          {(list.length > 0 || panel === "highlights") && (
-            <button type="button" aria-label={`Your highlights, ${list.length}`} title="Your highlights" aria-expanded={panel === "highlights"}
-              aria-controls={panel === "highlights" ? "rd-panel" : undefined} onClick={(event) => toggle("highlights", event.currentTarget)}><Icon name="pen" /><sup aria-hidden="true">{list.length}</sup></button>
-          )}
-        </div>
+        <Tools place="bar" />
       </section>
 
+      {walking && <Walk title={title} points={points} slug={slug} items={items} figures={figures} narration={narration} next={next} top={walking === "top"} onClose={leave} />}
+      <Terms />
       <Passages highlights={highlights} title={title} url={url} slug={slug} />
     </Shared.Provider>
   );

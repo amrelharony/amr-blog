@@ -1,5 +1,5 @@
 "use client";
-import { FONTS, SIZES, SPACINGS, THEMES, WIDTHS, type Prefs } from "@/lib/reader/prefs";
+import { FONTS, RATES, SIZES, SPACINGS, THEMES, WIDTHS, type Prefs } from "@/lib/reader/prefs";
 import type { Narration } from "./useNarration";
 
 function Choice<T extends string | number>({ label, options, value, onPick, samples }: {
@@ -55,6 +55,11 @@ export default function Settings({ prefs, update, narration }: { prefs: Prefs; u
       </div>
       <Switch label="Dim all but the current paragraph" on={!!prefs.focus} onChange={(focus) => update({ focus })} />
       <Switch label="Drawings in the text" on={prefs.figures !== false} onChange={(figures) => update({ figures })} />
+      {narration.supported && (
+        <div className="rd-speeds">
+          <Choice label="Listening speed" options={RATES.map((rate) => [`${rate}×`, rate] as const)} value={prefs.rate ?? 1} onPick={(rate) => update({ rate })} />
+        </div>
+      )}
       {narration.voices.length > 1 && (
         <label className="rd-setting rd-voice">
           <span className="rd-setting-name">Voice</span>

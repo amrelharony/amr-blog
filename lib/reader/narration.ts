@@ -62,14 +62,26 @@ export function wordAt(text: string, index: number): [number, number] {
 
 export interface Voice { name: string; lang: string; voiceURI: string; localService: boolean; default: boolean }
 
-/** English voices, the most natural ones first. */
+/** Men's names among the voices of Edge, Apple's systems, Chrome and Windows, and the codes Android uses. */
+const MALE = /\b(?:andrew|brian|christopher|eric|guy|roger|steffan|ryan|thomas|william|liam|connor|prabhat|luke|wayne|mitchell|james|abeo|chilemba|elimu|sam|davis|tony|jason|jacob|brandon|aaron|alex|daniel|arthur|evan|nathan|tom|oliver|jamie|lee|gordon|rishi|david|mark|george|richard|sean|ravi|male)(?:multilingual)?\b|-x-(?:iol|iom|tpd|gbb|gbd|rjs)\b/i;
+/** Voices made for fun or for very old machines. */
+const ROBOTIC = /compact|espeak|eloquence|\b(?:fred|ralph|albert|junior|eddy|reed|rocko|grandpa|grandma|flo|sandy|shelley)\b/i;
+
+export const isMale = ({ name, voiceURI }: Pick<Voice, "name" | "voiceURI">) => MALE.test(name) || MALE.test(voiceURI);
+
+/**
+ * English voices, the most natural ones first. The articles are Amr's, so a man reads
+ * them: other voices are offered only on a device that has no man's voice.
+ */
 export function rankVoices<T extends Voice>(voices: readonly T[]): T[] {
   const score = ({ name, lang }: Voice) =>
     (/natural|neural|premium|enhanced|siri/i.test(name) ? 4 : 0) + (/google/i.test(name) ? 2 : 0) +
-    (/^en[-_]US/i.test(lang) ? 1 : 0) - (/compact|espeak|eloquence/i.test(name) ? 4 : 0);
-  return voices
+    (/multilingual/i.test(name) ? 1 : 0) + (/^en[-_]US/i.test(lang) ? 1 : 0) - (ROBOTIC.test(name) ? 9 : 0);
+  const english = voices
     .filter(({ lang }) => /^en\b|^en[-_]/i.test(lang))
     .map((voice, i) => ({ voice, i, score: score(voice) }))
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .map(({ voice }) => voice);
+  const men = english.filter((voice) => isMale(voice) && !ROBOTIC.test(voice.name));
+  return men.length ? men : english;
 }

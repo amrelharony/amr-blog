@@ -1,17 +1,13 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { clip, passageUrl } from "@/lib/reader/passages";
 import { articleText, copyText, marksOf, offsetOf } from "./dom";
+import { Floating, boxOf, type Box } from "./Floating";
 import { Icon } from "./icons";
 import QuoteCard from "./QuoteCard";
 import { COLORS, type Highlights } from "./useHighlights";
 
 interface Passage { text: string; start: number; end: number }
-interface Box { top: number; bottom: number; left: number; right: number }
-
-const boxOf = ({ top, bottom, left, right }: DOMRect): Box =>
-  ({ top: top + scrollY, bottom: bottom + scrollY, left, right });
 
 /** The reader's selection, if it lies in the article's text, without the white space around it. */
 function selected(): { passage: Passage; box: Box } | null {
@@ -32,40 +28,6 @@ function selected(): { passage: Passage; box: Box } | null {
     passage: { text: selection.toString().trim() || trimmed, start, end: start + trimmed.length },
     box: boxOf(range.getBoundingClientRect()),
   };
-}
-
-/** Beside the words for a pointer, and at the foot of the screen for a thumb. */
-function Floating({ box, label, children, onClose }: { box: Box; label: string; children: React.ReactNode; onClose?: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const { offsetWidth: width, offsetHeight: height } = element;
-    const left = Math.min(innerWidth - width - 12, Math.max(12, (box.left + box.right - width) / 2));
-    const above = box.top - height - 10;
-    element.style.setProperty("--left", `${left}px`);
-    // A passage taller than the screen leaves no room on either side: then over it, in sight.
-    const top = Math.min(above > scrollY + 8 ? above : box.bottom + 10, scrollY + innerHeight - height - 12);
-    element.style.setProperty("--top", `${top}px`);
-    // Only once it is in place, or the page scrolls to where it was.
-    element.querySelector<HTMLElement>("[data-focus]")?.focus({ preventScroll: true });
-  }, [box]);
-  useEffect(() => {
-    if (!onClose) return;
-    const outside = (event: PointerEvent) => {
-      if (!ref.current?.contains(event.target as Node)) onClose();
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [onClose]);
-  return createPortal(<div ref={ref} className="rd-floating" role="group" aria-label={label}>{children}</div>, document.body);
 }
 
 function Colors({ value, onPick }: { value?: string; onPick: (color: string) => void }) {

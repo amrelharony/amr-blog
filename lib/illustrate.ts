@@ -1,6 +1,6 @@
 // Chooses drawings for the inside of an article: which sections get one, and which of
 // the site's figures says something about what the section says.
-import { motifFor, type Motif } from "@/lib/engraving";
+import { isSolid, motifFor, MOTIFS, type Motif } from "@/lib/engraving";
 
 /** Words that call for a figure, as beginnings of words unless marked otherwise. */
 const SUBJECTS: Partial<Record<Motif, string>> = {
@@ -66,6 +66,19 @@ const MOST = 5;
 
 const plain = (html: string) => html.replace(/<[^>]*>/g, " ");
 
+/** The figure not used yet that says most about a section, if one says anything. */
+function suits(heading: string, text: string, used: ReadonlySet<Motif>): Motif | null {
+  const words = text.split(/\s+/).length;
+  let best: Motif | null = null, most = 1;
+  for (const [figure, pattern, signs] of PATTERNS) {
+    if (used.has(figure)) continue;
+    // The heading names the subject. In the text a word has to come back to count for much.
+    const score = 5 * (plain(heading).match(pattern)?.length ?? 0) + 3 * signs.filter((s) => heading.includes(s)).length + (text.match(pattern)?.length ?? 0) / Math.sqrt(words / 60);
+    if (score > most) [best, most] = [figure, score];
+  }
+  return best;
+}
+
 /**
  * Marks where drawings go in an article's HTML, with an empty element that
  * components/Vignettes.tsx fills in the browser. `slug` decides nothing but which
@@ -83,16 +96,38 @@ export function illustrate(html: string, slug: string): string {
     since += words;
     // One more than the figure at the top.
     if (!heading || words < 25 || used.size > MOST || (used.size > 1 && before < APART) || CLOSING.test(plain(heading[1]))) return part;
-    let best: Motif | null = null, most = 1;
-    for (const [figure, pattern, signs] of PATTERNS) {
-      if (used.has(figure)) continue;
-      // The heading names the subject. In the text a word has to come back to count for much.
-      const score = 5 * (plain(heading[1]).match(pattern)?.length ?? 0) + 3 * signs.filter((s) => heading[1].includes(s)).length + (text.match(pattern)?.length ?? 0) / Math.sqrt(words / 60);
-      if (score > most) [best, most] = [figure, score];
-    }
+    const best = suits(heading[1], text, used);
     if (!best) return part;
     used.add(best);
     since = words;
     return `<div class="fb-vignette" data-figure="${best}" aria-hidden="true"></div>${part}`;
   }).join("");
+}
+
+/**
+ * A figure for the start of an article and for each of its sections, none of them twice.
+ * Takes what `illustrate` returns, and keeps the figures it chose.
+ */
+export function figures(html: string, slug: string): Motif[] {
+  const parts = html.split(/(?=<div class="fb-vignette")|(?<!<\/div>)(?=<h2[\s>])/).map((part) => ({
+    chosen: /^<div class="fb-vignette" data-figure="([a-z]+)"/.exec(part)?.[1] as Motif | undefined,
+    heading: /<h2[^>]*>([\s\S]*?)<\/h2>/.exec(part)?.[1] ?? "",
+    text: plain(part),
+  }));
+  if (/^\s*<(?:div class="fb-vignette"|h2)/.test(html)) parts.unshift({ chosen: undefined, heading: "", text: "" });
+  const top = motifFor(null, slug);
+  const used = new Set<Motif>([top, ...parts.flatMap(({ chosen }) => chosen ?? [])]);
+  const spare = MOTIFS.filter(isSolid);
+  let next = [...slug].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) >>> 0, 7) % spare.length;
+  return parts.map(({ chosen, heading, text }, i) => {
+    if (!i) return isSolid(top) ? top : chosen ?? "peel";
+    let figure = chosen ?? suits(heading, text, used);
+    // A step that shares no factor with the number of figures meets each of them once.
+    for (let tries = 0; !figure && tries < spare.length; tries++) {
+      next = (next + 7) % spare.length;
+      if (!used.has(spare[next])) figure = spare[next];
+    }
+    used.add(figure ??= spare[next]);
+    return figure;
+  });
 }

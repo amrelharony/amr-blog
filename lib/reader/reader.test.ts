@@ -88,10 +88,17 @@ describe("narration", () => {
     expect(wordAt("the bank's 53%, up", 4)).toEqual([4, 10]);
     expect(wordAt("the bank's 53%, up", 11)).toEqual([11, 14]);
   });
-  it("prefers natural English voices", () => {
+  describe("voices", () => {
     const voice = (name: string, lang: string) => ({ name, lang, voiceURI: name, localService: true, default: false });
-    expect(rankVoices([voice("Anna", "de-DE"), voice("eSpeak", "en-GB"), voice("Google US English", "en-US"), voice("Ava (Natural)", "en-US"), voice("Sam", "en_AU")])
-      .map((v) => v.name)).toEqual(["Ava (Natural)", "Google US English", "Sam", "eSpeak"]);
+    const names = (...voices: [string, string][]) => rankVoices(voices.map(([name, lang]) => voice(name, lang))).map(({ name }) => name);
+    it("offers only men, the most natural first, when the device has any", () => {
+      expect(names(["Ava (Natural)", "en-US"], ["Daniel", "en-GB"], ["Markus (Natural)", "de-DE"], ["Microsoft Andrew Online (Natural)", "en-US"]))
+        .toEqual(["Microsoft Andrew Online (Natural)", "Daniel"]);
+    });
+    it("offers the most natural English voices on other devices", () => {
+      expect(names(["Anna", "de-DE"], ["eSpeak", "en-GB"], ["Google US English", "en-US"], ["Ava (Natural)", "en-US"], ["Karen", "en_AU"]))
+        .toEqual(["Ava (Natural)", "Google US English", "Karen", "eSpeak"]);
+    });
   });
 });
 
