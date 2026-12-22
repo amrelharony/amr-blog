@@ -44,7 +44,7 @@ describe("script", () => {
   });
   it("counts places that fit the text it was made from", () => {
     const shown = html.replace(/<[^>]*>/g, "").replaceAll("&gt;", ">");
-    expect(fingerprint(shown)).toBe(text);
+    expect(fingerprint(shown + lines.map(({ spoken }) => spoken).join(""))).toBe(text);
     const placed = placeLines(lines.map(({ from, to }) => [from, to, 0, 1]), shown);
     expect(placed.map(({ start, end }) => shown.slice(start, end))).toEqual(lines.map(({ spoken }) => spoken));
   });

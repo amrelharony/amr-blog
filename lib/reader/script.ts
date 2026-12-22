@@ -17,6 +17,7 @@ export interface ScriptLine {
   then: "sentence" | "paragraph" | "section";
 }
 
+/** The lines of an article, and a fingerprint that changes with its text and with what is said of it. */
 export function script(html: string): { text: string; lines: ScriptLine[] } {
   const runs: { block: Node; name: string; start: number; text: string }[] = [];
   let text = "";
@@ -48,7 +49,7 @@ export function script(html: string): { text: string; lines: ScriptLine[] } {
       then: i < all.length - 1 ? "sentence" : "paragraph",
     })));
   return {
-    text: fingerprint(text),
+    text: fingerprint(text + lines.map(({ spoken }) => spoken).join("")),
     lines: lines.map(({ name, ...line }, i) => ({
       ...line,
       then: /^h\d$/.test(lines[i + 1]?.name ?? "") || /^h\d$/.test(name) && line.then === "paragraph" ? "section" : line.then,

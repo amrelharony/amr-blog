@@ -23,8 +23,9 @@ VOICE, NAME = "am_michael", "Michael"
 RATE = 24000
 # Seconds of silence after a sentence, by what follows it.
 PAUSES = {"sentence": 0.32, "paragraph": 0.62, "section": 0.95}
-# Edits are looked for in this many of the first articles, the newest and most read.
-WATCHED = 320
+# Edits are looked for in this many of the first articles, the newest and most read, and in
+# a different part of the others every six hours, which gets through them all in ten days.
+WATCHED, PARTS = 320, 40
 MACHINES, SHARE = 8, 60
 MINUTES = float(os.environ.get("MINUTES", 300))
 
@@ -46,7 +47,7 @@ def gh(*arguments, check=True):
 
 
 def label(script):
-    """Says what is in a recording: the voice and the fingerprint of the text."""
+    """Says what is in a recording: the voice and the fingerprint of what it says."""
     return f"{VOICE}.{script['text']}"
 
 
@@ -65,10 +66,11 @@ def kept():
 
 def due():
     """The articles that have no recording in this voice, or one of an older text."""
-    done = kept()
+    done, part = kept(), int(time.time() // 21600) % PARTS
     for rank, article in enumerate(get("/api/voice")):
         before = done.get(article["slug"], "")
-        if not before.startswith(f"{VOICE}.") or rank < WATCHED and label(get(f"/api/voice/{article['slug']}/script")) != before:
+        watched = rank < WATCHED or rank % PARTS == part
+        if not before.startswith(f"{VOICE}.") or watched and label(get(f"/api/voice/{article['slug']}/script")) != before:
             yield article
 
 

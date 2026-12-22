@@ -14,7 +14,7 @@ export type RecordedLine = [from: number, to: number, at: number, until: number,
 export interface Recording {
   /** The voice's name, as readers see it. */
   voice: string;
-  /** The fingerprint of the text that was recorded. */
+  /** The fingerprint of what was recorded, from script(). */
   text: string;
   lines: RecordedLine[];
 }

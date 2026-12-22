@@ -73,6 +73,10 @@ describe("narration", () => {
     const [only] = sentences("We 🤝 agree, see https://example.com/a?b=c now.");
     expect(only.spoken.replace(/\s+/g, " ")).toBe("We agree, see now.");
   });
+  it("leaves out a sentence that only leads to a link", () => {
+    expect(sentences("It works. For more, follow me on: https://example.com/").map((s) => s.spoken)).toEqual(["It works."]);
+    expect(sentences("Three things matter:").map((s) => s.spoken)).toEqual(["Three things matter:"]);
+  });
   it("has nothing to say for signs alone", () => {
     expect(sentences("🎯🎯 !")).toEqual([]);
     expect(sentences("")).toEqual([]);

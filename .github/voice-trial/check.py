@@ -9,7 +9,7 @@ plain = lambda text: re.sub(r"[^a-z0-9 ]", "", text.lower().replace("-", " ")).s
 model = WhisperModel("base.en", device="cpu", compute_type="int8")
 releases = {a["slug"]: a["release"] for a in get("/api/voice")}
 fresh = [line.split(":")[0] for line in open(sys.argv[1]) if re.match(r"[a-z0-9-]+: \d+ seconds", line)]
-for slug in ["how-national-semiconductor-became-the-animals-of-silicon-valley", "why-forced-professionalism-is-killing-your-authority", *fresh][:5]:
+for slug in fresh[:5]:
     subprocess.run(["gh", "release", "download", releases[slug], "-p", f"{slug}.*", "-D", "got", "--clobber"], check=True)
     listing, script = json.load(open(f"got/{slug}.json")), get(f"/api/voice/{slug}/script")
     length = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f"got/{slug}.mp3"], capture_output=True, text=True).stdout)

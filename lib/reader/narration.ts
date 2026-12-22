@@ -49,6 +49,8 @@ export function sentences(text: string): Sentence[] {
       const lead = part.length - part.trimStart().length;
       const start = a + lead;
       const end = start + part.trim().length;
+      // "Follow me on:" says nothing without the address after it, which is silent.
+      if (quiet[end - 1] === ":" && /^\s*https?:\/\//.test(text.slice(end, b))) continue;
       out.push({ start, end, spoken: quiet.slice(start, end) });
     }
   });
