@@ -11,6 +11,7 @@ layout(location = 1) in vec3 speed;
 layout(location = 2) in vec4 home;   // and a number of its own, 0 to 1
 uniform float time, elapsed, since, reach; // since: seconds the dots have had to gather
 uniform vec3 eye, ray;               // the pointer's line through the scene
+uniform float gust, loose;         // a gust blows them all off, 1 to 0. Loose: the share that never settles
 uniform float push, spin;           // spin: how fast the figure turns, in radians a second
 out vec3 nextPlace, nextSpeed;
 ${HOME}
@@ -27,8 +28,12 @@ void main() {
   float far = length(goal);
   // They don't all set out at once: first the foot of the figure, then the rest.
   float called = smoothstep(0.0, 0.9, since - 0.15 - home.w * 0.7 - home.y * 0.55 / reach);
+  // A gust takes some dots sooner than others, and lets go of them again.
+  float blown = gust * smoothstep(0.0, 0.25, gust + home.w * 0.2 - 0.1);
+  called *= (1.0 - smoothstep(0.0, 0.35, blown)) * (1.0 - step(1.0 - loose, fract(home.w * 7.31)));
   vec3 force = goal * mix(1.2, 34.0 + 10.0 * home.w, called);
   force += flow(place / reach) * reach * (min(far / reach, 1.0) * 7.0 + (1.0 - called) * 5.0);
+  force += vec3(0.9, 1.5 + home.w, -0.5) * reach * 26.0 * blown * blown;
   // The pointer parts them.
   vec3 off = place - eye;
   off -= ray * dot(off, ray);

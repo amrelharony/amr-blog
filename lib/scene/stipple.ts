@@ -54,7 +54,13 @@ export function scatter({ vertices, indices, radius }: Sculpture, count: number,
   return { homes, looks, area: total / 2 };
 }
 
-export function createStipple(canvas: HTMLCanvasElement, still: boolean, seed: string, motif: Motif): Stage | null {
+export interface Dots extends Stage {
+  /** Blows the dots away. They come back by themselves. */
+  scatter(): void;
+}
+
+/** `loose` is the share of the dots, 0 to 1, that drift about and never find their place. */
+export function createStipple(canvas: HTMLCanvasElement, still: boolean, seed: string, motif: Motif, loose = 0): Dots | null {
   const figure = sculpt(seed, motif);
   if (!figure) return null;
   const { radius, height } = figure;
@@ -95,8 +101,9 @@ export function createStipple(canvas: HTMLCanvasElement, still: boolean, seed: s
   let camera: Camera | null = null;
   let finger: { x: number; y: number } | null = null;
   let push = 0;
+  let gust = 0;
 
-  return stage(canvas, still, (gl) => {
+  const scene = stage(canvas, still, (gl) => {
     const move = program(gl, MOVE_VERTEX, MOVE_FRAGMENT, ["nextPlace", "nextSpeed"]);
     const dot = program(gl, DOT_VERTEX, DOT_FRAGMENT);
     const solid = program(gl, FIGURE_VERTEX, DEPTH_FRAGMENT);
@@ -168,6 +175,9 @@ export function createStipple(canvas: HTMLCanvasElement, still: boolean, seed: s
           gl.uniform3f(move.at.eye, ...camera.eye);
           gl.uniform3f(move.at.ray, ...(finger ? camera.ray(finger.x, finger.y) : camera.ray(9, 9)));
           gl.uniform1f(move.at.push, push);
+          gl.uniform1f(move.at.gust, gust);
+          gl.uniform1f(move.at.loose, loose);
+          gust = Math.max(0, gust - view.elapsed / 1.1);
           gl.uniform1f(move.at.spin, (turn - from) / view.elapsed);
           gl.enable(gl.RASTERIZER_DISCARD);
           // Small steps, so that a slow frame doesn't throw the dots about.
@@ -255,4 +265,11 @@ export function createStipple(canvas: HTMLCanvasElement, still: boolean, seed: s
       },
     };
   });
+  return scene && {
+    ...scene,
+    scatter() {
+      gust = 1;
+      scene.refresh();
+    },
+  };
 }

@@ -60,6 +60,9 @@ html.lb-sepia:has([data-amr-network]) {
 .lb-related-card > .fb-plate { height: 108px; border-bottom: 1px solid var(--border) }
 .lb-related-card > :not(.fb-plate) { margin-inline: 14px }
 .lb-wrap .lb-related-card-title { margin-top: 12px }
+.lb-library li:has(.fb-plate) { align-items: center }
+.lb-library li > a:has(.fb-plate) { display: flex; align-items: center; gap: 14px; flex: 1 }
+.lb-library li .fb-plate { flex: none; width: 92px; height: 60px; border: 1px solid var(--border); border-radius: 9px }
 .lb-search-hit:has(> .fb-plate) { position: relative; padding-left: 172px; min-height: 124px; overflow: hidden }
 .lb-search-hit > .fb-plate { position: absolute; inset: 0 auto 0 0; width: 152px }
 
@@ -167,8 +170,9 @@ html.lb-sepia:has([data-amr-network]) {
 /* Thoughts and the newsletter */
 .fb-plate-notes { height: 150px; margin-bottom: 20px; border-radius: 15px; border: 1px solid var(--border) }
 .fb-plate-notes:has(> .fb-turntable) { height: clamp(220px, 30vw, 300px) }
-.lb-newsletter > .fb-plate-letter { height: 150px; margin: -26px -22px 22px; border-bottom: 1px solid var(--border); border-radius: 14px 14px 0 0 }
+.lb-newsletter > .fb-plate-letter { align-self: stretch; height: 190px; margin: -26px -22px 22px; border-bottom: 1px solid var(--border); border-radius: 14px 14px 0 0 }
 
+.fb-plate-lost { height: clamp(260px, 40vw, 380px); margin-bottom: 24px; border: 1px solid var(--border); border-radius: 15px }
 .fb-medallion { width: 148px; height: 148px; border-radius: 50%; margin: 0 auto 24px; border: 1px solid var(--border) }
 
 .fb-offline { position: relative; width: 148px; margin: 0 auto }
@@ -180,6 +184,8 @@ html.lb-sepia:has([data-amr-network]) {
   /* From edge to edge. 16px is the page's own margin. */
   .lb-wrap .fb-plate-article { height: clamp(260px, 78vw, 400px); margin-inline: -16px; border-inline: 0; border-radius: 0 }
   .lb-search-hit:has(> .fb-plate) { padding-left: 112px }
+  .lb-library li .fb-plate { width: 68px; height: 52px }
+  .lb-library .lb-library-hmeta { flex: 0 1 88px; white-space: normal; text-align: right }
   .lb-search-hit > .fb-plate { width: 96px }
   .fb-vignette { float: none; width: auto; height: clamp(190px, 58vw, 300px); margin: 36px 0 -14px }
   .fb-vignette + h2 { margin-top: 0; padding-top: 0; border-top: 0 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import Engraving from "@/components/Engraving";
+import { DotFigure } from "@/components/Exhibit";
 
 // Root not-found: triggered by notFound() (e.g. unknown /p/[slug]) and any
 // unmatched URL. Renders inside the root layout, so theme/particles/controls
@@ -25,7 +25,7 @@ export default function NotFound() {
 
       <main>
         <div className="lb-empty" role="status">
-          <Engraving className="fb-medallion" seed="not-found" motif="snapped" focus={0.5} />
+          <DotFigure className="fb-plate-lost" seed="not-found" motif="snapped" loose={0.3} />
           404 — this page drifted off the feed.
           <br />
           It may have been unpublished, renamed, or never existed.

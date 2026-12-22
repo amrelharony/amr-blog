@@ -1,7 +1,8 @@
 "use client";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { isSolid, motifFor, type Motif } from "@/lib/engraving";
 import type { Stage } from "@/lib/scene/stage";
+import type { Dots } from "@/lib/scene/stipple";
 import Engraving from "./Engraving";
 import { useScene } from "./useScene";
 
@@ -33,6 +34,27 @@ export function Exhibit({ seed, motif, travels, className }: { seed: string; mot
 }
 
 const EMBLEM_OF: Record<string, Motif> = { fintech: "coins", leadership: "pawns", business: "chart", tech: "chip" };
+
+/**
+ * An emblem made of ink dots. They blow away and come back each time `sent` grows, and
+ * the share of them given by `loose` never settles.
+ */
+export function DotFigure({ seed, motif, loose, sent = 0, className }: { seed: string; motif: Motif; loose?: number; sent?: number; className?: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const start = useCallback(async (element: HTMLCanvasElement, still: boolean) => {
+    const { createStipple } = await import("@/lib/scene/stipple");
+    return createStipple(element, still, seed, motif, loose);
+  }, [seed, motif, loose]);
+  const { scene, failed } = useScene<Dots>(canvas, start);
+  useEffect(() => {
+    if (sent) scene.current?.scatter();
+  }, [scene, sent]);
+  return (
+    <Engraving className={className} seed={seed} motif={motif} focus={0.5}>
+      {!failed && <canvas ref={canvas} className="fb-scene fb-turntable" />}
+    </Engraving>
+  );
+}
 
 /** A category's picture: its plate at first, then thousands of dots that gather into its emblem (lib/scene/stipple.ts). */
 export function CategoryFigure({ slug, label }: { slug: string; label: string }) {
