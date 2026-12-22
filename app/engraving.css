@@ -167,6 +167,11 @@ html.lb-sepia:has([data-amr-network]) {
   box-shadow: none;
 }
 
+/* The foot of every page */
+.fb-tide { position: relative; height: clamp(210px, 24vw, 340px); overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 26%); mask-image: linear-gradient(transparent, #000 26%) }
+.fb-tide > .fb-scene { position: absolute; inset: 0; width: 100%; height: 100% }
+@media print { .fb-tide { display: none } }
+
 /* Thoughts and the newsletter */
 .fb-plate-notes { height: 150px; margin-bottom: 20px; border-radius: 15px; border: 1px solid var(--border) }
 .fb-plate-notes:has(> .fb-turntable) { height: clamp(220px, 30vw, 300px) }

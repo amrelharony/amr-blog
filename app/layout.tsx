@@ -9,6 +9,7 @@ import DeferredStyles from "@/components/DeferredStyles";
 import SiteControls from "@/components/SiteControls";
 import HolidayEngine from "@/components/HolidayEngine";
 import Mascot from "@/components/Mascot";
+import Tide from "@/components/Tide";
 import ThemeManager from "@/components/ThemeManager";
 import PwaRegister from "@/components/PwaRegister";
 
@@ -55,6 +56,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <DeferredStyles />
         {children}
+        <Tide />
         <PwaRegister />
         <HolidayEngine />
         <Mascot />
