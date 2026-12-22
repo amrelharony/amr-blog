@@ -18,7 +18,7 @@ function mount(granted = true, reduced = false) {
     dataset: {} as Record<string, string>, style: { removeProperty() {}, setProperty() {} },
     setAttribute() {}, removeAttribute() {}, remove() {}, append() {}, isConnected: true,
   });
-  const figure = element();
+  const figure = Object.assign(element(), {amrTilt:null as {roll:number}|null});
   let first = true;
   const doc = Object.assign(new EventTarget(), {
     baseURI: "https://example.test/", createElement() {
@@ -101,6 +101,17 @@ test("diagonal balance keeps the planted toe fixed and the knees under the hips"
   });
   const rig = engine.bind({file:"life/physical",index:3});
   assert(rig.balance);
+  assert(!script.includes("--amr-lean"));
+  for (const outfit of [engine.bind({file:"scenes/weather-cold",index:3}),
+    engine.bind({file:"scenes/weather-wind",index:0}),engine.bind({file:"amr-character",index:9})]) {
+    assert(outfit.outfit);
+    for (const x of [-1,1]) {
+      const gyro={continuous:true,x,y:.6,turn:x,lagX:.1,lagY:.1,brace:1,nod:0};
+      const bones=engine.sample(outfit,1,1,x,.6,null,null,0,0,0,null,null,{gyro});
+      assert(bones[3][1]*x>0);
+      for (const part of [0,9,10,11,17,18,19]) assert.deepEqual([...bones[part]],[1,0,0,0]);
+    }
+  }
   for (const x of [-1,0,1]) for (const y of [-1,0,1]) for (const turn of [-1,0,1]) {
     const gyro={continuous:true,x,y,turn,lagX:0,lagY:0,brace:1,nod:0};
     const bones=engine.sample(rig,1,1,x,y,null,null,0,0,0,null,null,{gyro});
@@ -124,9 +135,11 @@ test("tilt waits for consent, survives bandwidth changes and detaches when hidde
     tilt(0);
     tilt(24);
     assert.equal(figure.dataset.lean, "right");
+    assert((figure.amrTilt?.roll ?? 0)>0);
     connection.dispatchEvent(new Event("change"));
     tilt(-24);
     assert.equal(figure.dataset.lean, "left");
+    assert((figure.amrTilt?.roll ?? 0)<0);
     actor.setOpen(true);
     assert.deepEqual(listeners(), [0,0]);
     actor.setOpen(false);
@@ -134,6 +147,7 @@ test("tilt waits for consent, survives bandwidth changes and detaches when hidde
     actor.disableMotion();
     assert.deepEqual(listeners(), [0,0]);
     assert.equal(figure.dataset.lean, undefined);
+    assert.equal(figure.amrTilt,null);
     assert.equal(actor.motionStatus().offer, false);
   } finally { actor.destroy(); }
 });

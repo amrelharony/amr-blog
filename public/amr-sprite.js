@@ -115,6 +115,10 @@
     clips[name] = ['amr-character',[8+i],[2100],8+i];
   }
   clips.pickup = clips.wave;
+  // These winter drawings have level shoes and a separate rig for the
+  // scarf, neck and sleeves. Hold the stance while the reader moves.
+  clips.cold = ['scenes/weather-cold','3',[3300],3];
+  clips.wind = ['scenes/weather-wind','0',[3300],0];
   clips.peek = clips.listen;
   clips.offline = clips.caution;
   clips.online = clips.approve;
@@ -458,7 +462,7 @@
     const peaks = new Map()
     const gyro = createGyro()
     const anticipation = { yaw: 0, pitch: 0, roll: 0, at: 0 }
-    let anchor, calibrateUntil = 0, receivedRate = false
+    let anchor, calibrateUntil = 0
     let motionBlockedUntil = 0
     function cue(pose) {
       const now = performance.now()
@@ -555,11 +559,14 @@
         const relativePitch = ((pitch - baseline.pitch + 540) % 360)-180
         anchor = {x:lateral*(1-.55*uprightWeight), y:relativePitch, z:lateral*uprightWeight}
       }
-      // A 3° lean moves the head only four pixels on a phone. Keep a quiet
-      // center, then move the head about 9–15 pixels on a deliberate turn.
+      // Feed the joints directly on orientation-only phones too. Never
+      // rotate the launcher, the contact shadow or the shoes as a unit.
       const lean = Math.sign(offset) * Math.min(10, Math.max(0, Math.abs(offset) - .05) * 52)
-      const value = lean.toFixed(1) + 'deg'
-      if (value !== lastLean) figure.style.setProperty('--amr-lean', value)
+      if (playful && canRespond() && now>=motionBlockedUntil && up>-.75 && z>-.75) {
+        const unit = v=>Math.sign(v)*Math.min(1, Math.max(0,Math.abs(v)-2)/28)
+        figure.amrTilt={roll:unit(anchor.x),pitch:unit(anchor.y),yaw:unit(anchor.z),at:now}
+      } else figure.amrTilt=null
+      const value = Math.round(lean)
       if (figure.dataset && value !== lastLean) {
         if (Math.abs(lean) >= 5) figure.dataset.lean = lean < 0 ? 'left' : 'right'
         else if (Math.abs(lean) < 3) delete figure.dataset.lean
@@ -611,10 +618,6 @@
       // shake, face-down phone, orientation change or active interaction.
       if (playful && event.rotationRate && (Number.isFinite(event.rotationRate.alpha) ||
           Number.isFinite(event.rotationRate.beta) || Number.isFinite(event.rotationRate.gamma))) {
-        if (!receivedRate) {
-          receivedRate=true
-          figure.style.setProperty('--amr-limit','1deg')
-        }
         if (now < motionBlockedUntil || !canRespond() || invertedSince!=null || faceDownSince!=null) {
           figure.amrGyro = null
           gyro.reset()
@@ -659,8 +662,7 @@
       window.removeEventListener('devicemotion', move)
       figure.amrGyro = null
       gyro.reset()
-      figure.style.removeProperty('--amr-lean')
-      figure.style.removeProperty('--amr-limit')
+      figure.amrTilt = null
       if (figure.dataset) delete figure.dataset.lean
     }
   }
@@ -674,7 +676,7 @@
     figure.setAttribute('aria-hidden','true');
     figure.className = 'amr-figure';
     sprite.className = 'amr-sprite';
-    figure.style.cssText = 'display:block;position:absolute;inset:0;pointer-events:none;user-select:none;transform-origin:50% 96%;transform:rotate(var(--amr-lean,0deg));transition:transform .24s ease-out';
+    figure.style.cssText = 'display:block;position:absolute;inset:0;pointer-events:none;user-select:none';
     sprite.style.cssText = 'position:absolute;display:block;bottom:0;left:50%;height:100%;width:auto;aspect-ratio:3/4;transform:translateX(-50%);filter:drop-shadow(0 1px 1px #24191233)';
     shadow.style.cssText = 'position:absolute;inset:auto 14% 0;height:6%;background:radial-gradient(ellipse,#25150448,transparent 72%)';
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
@@ -707,7 +709,6 @@
     const available = () => !pose || pose==='rest' || pose==='gaze' || pose==='blink';
     const balancing = () => !inline && !!stopSensors && !quiet();
     const tracking = () => figure.amrGyro && performance.now()-figure.amrGyro.at<450;
-    let sceneSequence=-1;
     // The greeting may still be downloading when the visitor looks around.
     // Let a fresh glance replace that greeting, never an intentional gesture.
     let greetingSequence = -1;
@@ -734,7 +735,7 @@
     }
     function upgrade() {
       if (rig || rigPending || quiet() || !live()) return;
-      rigPending = import(new URL('rig.js?v=gyro-3',folder).href).then(engine => {
+      rigPending = import(new URL('rig.js?v=gyro-4',folder).href).then(engine => {
         if (disposed) return;
         rig = engine;
         if (live() && frame) render(frame);
@@ -759,7 +760,7 @@
     }
     function render(state) {
       const {file,slot,name,image,beat,timing}=state;
-      const cols = file==='amr-gaze' ? 3 : 4;
+      const cols = file==='amr-gaze' ? 3 : file.startsWith('scenes/') ? 2 : 4;
       const rows = file==='amr-gaze' ? 3 : file==='amr-character' ? 4 : 2;
       const position = (slot%cols*100/(cols-1))+'% '+(Math.floor(slot/cols)*100/(rows-1))+'%';
       const key = file+':'+slot;
@@ -767,12 +768,6 @@
       const cell = cells.get(key);
       sprite.dataset.frame = key;
       sprite.dataset.pose = figure.dataset.pose = name;
-      // The articulated feet already carry the weight shift. Keep the full
-      // simple lean on phones with orientation data alone or a static fallback.
-      const planted = rig && balancing() && (file==='life/physical' && slot===3 ||
-        name==='blink' || name==='wink');
-      figure.style.transform=planted ? 'rotate(clamp(calc(-1 * var(--amr-limit,10deg)),var(--amr-lean,0deg),var(--amr-limit,10deg)))' :
-        'rotate(var(--amr-lean,0deg))';
       let surface;
       if (rig) {
         const {AmrProportions,AmrSkeleton} = rig;
@@ -1093,9 +1088,7 @@
       const scene = data.code>=51?'rain':data.temp<12?'cold':data.wind>=30?'wind':
         data.code<=1 && data.isDay && data.temp>=28?'sun':null;
       if (scene && available() && performance.now()>=nextAmbient) {
-        const before = sequence;
         remember('sessionStorage',k,'1');cue(scene);
-        if (sequence!==before) sceneSequence=sequence;
       }
     }
     function syncMotion() {
@@ -1104,7 +1097,7 @@
         stopSensors ||= followDevice(figure,name=>{
           if (inline || !calm()) return;
           if (name==='balance-start') {
-            if (sequence===sceneSequence || sequence===greetingSequence) react('rest');
+            if (sequence===greetingSequence) react('rest');
           } else if (name.startsWith('gyro-')) {
             if (!canLook()) return;
             clearTimeout(greetTimer); greeted=true;
@@ -1257,6 +1250,7 @@
         if (!live()) return;
         lastScroll=performance.now();
         figure.amrGyro=null;
+        figure.amrTilt=null;
         if (pose?.startsWith('gyro-')) react('rest');
         clearDetail();
         clearHover();

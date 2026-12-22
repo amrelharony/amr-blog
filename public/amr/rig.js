@@ -215,8 +215,11 @@ export const AmrSkeleton = (() => {
             look:[clamp(1.12*x+.12*z),clamp(1.15*y)]};
     }
     function gyroscope(s,u,now,elapsed,scrolling,pointer) {
-        const sheet=turns[s.pose],sample=s.tracking.amrGyro;
-        if (s.rig.balance) {
+        const sheet=turns[s.pose],rate=s.tracking.amrGyro,tilt=s.tracking.amrTilt;
+        // A held orientation can outlast the stream of rotation rates.
+        const sample=rate && now-rate.at<160 ? rate :
+            tilt ? {roll:tilt.roll,pitch:tilt.pitch,yaw:tilt.yaw,at:now} : rate;
+        if (s.rig.balance || s.rig.outfit) {
             const blocked=scrolling || document.activeElement?.matches('input,textarea,select,[contenteditable=true]') ||
                 s.tracking.closest?.('[data-yielding],[data-dragging]');
             let target=sample;
@@ -361,6 +364,7 @@ export const AmrSkeleton = (() => {
     // screen-left. Wrists inside pockets follow the pelvis. In those frames
     // a fingertip estimate is actually on the cloth underneath the cuff.
     const pockets={
+        'scenes/weather-wind':'3001',
         'amr-gaze':'333333333', 'amr-character':'3311000011000000',
         'amr-motion-attention':'33333333', 'amr-motion-bashful':'33311113',
         'amr-motion-cheer':'00000013', 'amr-motion-coffee':'11111111',
@@ -458,6 +462,7 @@ export const AmrSkeleton = (() => {
             file==='executive/keepsakes' && slot>=6 || file==='executive/overtime' && slot===1 ? 1 : -1;
         const rig={file,slot,p,shoulders,hips,neck,grip:propHand<0?grip:p[5+propHand],propHand,gait,air,free,low:bytes.charCodeAt(26),
             balance:file==='life/physical' && slot===3,
+            outfit:file.startsWith('scenes/weather-') || file==='amr-character' && slot>=8,
             detail,occluded,...contact,look:sightline(file,slot),intent:acting[file]?.[slot],
             fixed,seated:file==='executive/perch' && slot<4,
             faceGrip:!free && (Math.min(distance(p[0],p[5]),distance(p[0],p[6]))<48 ||
@@ -583,9 +588,38 @@ export const AmrSkeleton = (() => {
         }
         return parts;
     }
+    // Weather outfits keep the pelvis, trousers and soles in their drawing.
+    // The face turns about the collar. A smaller, delayed shoulder movement
+    // carries the hands, and the free scarf end follows behind both.
+    function bundled(rig,t,gaze,eyeX,eyeY) {
+        const {x,y,turn,lagX,lagY,brace}=gaze;
+        const {p,hips,shoulders,neck,grip}=rig;
+        const cosy=rig.file==='scenes/weather-cold',wind=rig.file==='scenes/weather-wind';
+        const breath=breathing(t);
+        const cross=clamp(.76*x+.29*turn);
+        const spine=bone(identity,hips,.011*cross,.27*cross,-.25*breath);
+        const chest=bone(spine,shoulders,.028*cross-.012*lagX,.6*cross,
+            -.57*breath+.67*y-.42*brace);
+        const clearance=rig.file==='amr-character' && rig.slot===9 ? .54 : 1;
+        const head=bone(chest,neck,clearance*(.093*eyeX+.022*turn-.017*cross),
+            1.26*eyeX*clearance,(2.18*eyeY+.5*gaze.nod)*clearance);
+        const scarf=bone(chest,grip,.02*cross-.048*lagX,-.5*lagX,.4*y-.4*lagY);
+        const parts=[identity,spine,chest,head,cosy||wind?scarf:rig.faceGrip?head:chest];
+        for(let k=0;k<2;k++) {
+            const side=k?-1:1;
+            const lift=cosy ? .78*brace+.42*side*cross+.22*lagY : .18*side*cross;
+            const shoulder=bone(chest,p[k+1],side*.016*lift,0,-lift);
+            const hand=cosy ? bone(scarf,p[k+5],side*.024*lift,-side*.53*lift,-lift)
+                : wind ? identity : rig.faceGrip && k===1 ? head : chest;
+            parts.push(shoulder,...reach(p[k+1],p[k+3],p[k+5],shoulder,hand,rig.low&(1<<k)),
+                identity,identity,identity,spine);
+        }
+        return parts;
+    }
     // Bone order matches the skin weights below. All transforms use the
     // original bind pose, so there is no cumulative drift on looping clips.
     function sample(rig,t,u=1,x=0,y=0,beat,phase,emphasis=0,shoulderX=x,acknowledgment=0,face,entry,gesture={lean:0,accent:0}) {
+        if (rig.outfit && gesture.gyro?.continuous) return bundled(rig,t,gesture.gyro,x,y);
         if (rig.balance && gesture.gyro?.continuous) return balancing(rig,t,gesture.gyro,x,y);
         const {p,hips,shoulders,neck,grip,gait,air,free,low}=rig;
         const breath=breathing(t),sway=Math.sin(.89*t+.27*Math.sin(.45*t)),pulse=Math.sin(Math.PI*u);
@@ -912,7 +946,9 @@ export const AmrSkeleton = (() => {
             for(let k=offset[i];k<ids.length;k++) values[k]/=retained;
         }
         offset[nx*ny]=ids.length;
-        const result={offset,ids:new Uint8Array(ids),weights:new Float32Array(values)};
+        const result={offset,ids:new Uint8Array(ids),weights:new Float32Array(values),
+            outfit:rig.outfit,wind:rig.file==='scenes/weather-wind',cold:rig.file==='scenes/weather-cold',
+            umbrella:rig.file==='amr-character' && rig.slot===9};
         // Cap cached geometry for gallery sessions on memory-limited phones.
         if (meshes.size>=18) meshes.delete(meshes.keys().next().value);
         meshes.set(rig,result);
@@ -920,7 +956,7 @@ export const AmrSkeleton = (() => {
     }
     // Inverse skinning on a shared grid ensures that adjacent bones always
     // meet. Edge vertices stay fixed to prevent cutting off a shoe or prop.
-    function deform(mesh,parts,uv) {
+    function deform(mesh,parts,uv,gyro) {
         const {offset,ids,weights}=mesh;
         for (let row=0;row<ny;row++) for (let col=0;col<nx;col++) {
             const i=row*nx+col,x=col*step,y=row*step;
@@ -930,7 +966,24 @@ export const AmrSkeleton = (() => {
                 sx+=w*(m[0]*a+m[1]*b-x);
                 sy+=w*(m[0]*b-m[1]*a-y);
             }
-            const limit=Math.min(4.25,x*.43,(W-x)*.43,y*.43,(H-y)*.43);
+            if (mesh.outfit) {
+                const upper=1-arc(y,136,166);
+                sx*=upper;sy*=upper;
+                if (mesh.umbrella) {
+                    const clear=arc(y,34,58)*arc(x,62,79)*(1-arc(x,129,147));
+                    sx*=clear;sy*=clear;
+                }
+                if (mesh.wind && gyro) {
+                    const edge=(1-arc(x,28,107))*arc(y,67,95)*(1-arc(y,123,152));
+                    sy+=edge*(2.1*gyro.x-3.4*gyro.lagX-.85*gyro.lagY);
+                    sx-=edge*1.24*gyro.lagX;
+                }
+                if (mesh.cold && gyro) {
+                    const fringe=(1-arc(Math.abs(x-97),8,23))*arc(y,107,137)*(1-arc(y,146,162));
+                    sx+=fringe*(1.35*gyro.x-2.2*gyro.lagX);
+                }
+            }
+            const limit=Math.min(mesh.outfit?7:4.25,x*.43,(W-x)*.43,y*.43,(H-y)*.43);
             const scale=Math.min(1,limit/Math.max(.001,Math.abs(sx),Math.abs(sy)));
             uv[2*i]=sx*scale;uv[2*i+1]=sy*scale;
         }
@@ -1260,12 +1313,12 @@ export const AmrSkeleton = (() => {
         const mood=expression(s,elapsed,clip?.phase);
         const entry=settle(s.entry,now-s.start,s.duration);
         const parts=sample(rig,s.time,u,s.x,s.y,motion,clip?.phase,s.emphasis,s.shoulderX,acknowledge,mood,entry,s.gesture);
-        if (s.gyro?.continuous) balanceMap(s,parts);
-        else deform(s.mesh,parts,s.uv);
+        if (rig.balance && s.gyro?.continuous) balanceMap(s,parts);
+        else deform(s.mesh,parts,s.uv,s.gyro);
         fineMotion(s,parts,u);
         raster(s);
         s.surface.g.putImageData(s.output,0,0);
-        if (s.gyro?.continuous) {
+        if (rig.balance && s.gyro?.continuous) {
             // In the drawing his hand covers part of the jacket. Finish the
             // exposed seam behind it as he lifts his wrist away from the hip.
             const g=s.surface.g,scale=s.width/W;
@@ -1386,6 +1439,8 @@ export const AmrSkeleton = (() => {
     // mask. Left/right pairs use the character's perspective. Measurements
     // are taken after proportion correction, before any mirroring.
     const tracks={
+        "scenes/weather-cold": "XjN6aERqjIU0hoCBQoBypFClccFPxHHkUOQAXTV6aERoioY2hnpzSHRxoE+gcsBOwHLkTuIAXjR8aUVqhYg8hnB8WnxzoVCgcsBPwHLkUeMAXjN+aUJpjoczh3yASIB0pFClcsJQxHLkUeQA",
+        "scenes/weather-wind": "fDWabGNqpolUh5qgYJuOo2+lkLpsvY/ia+IAcjWcZGRpsYBZjKiGU4WTo3Ckk8NtxJHibOIAgTqaal5prYRKgJV+O3SOpGmkkMVmxJDkZ+MAejSbaF1qqohOhp+gY4GOpGujkMFoxJDjaeMA",
         "amr-character": "YTJ8bEZrhYo8iHygRp9xplKmcMJRxXHlUeQAYTJ8bEZrhIo7iHugSKBwqFKnb8RRxnHlUeUAYjJ9a0hphok9iHyfNndxpVKlcMVRxnLlUuUAZTmAcExqiY81fX+lNGh0q1SpdMhUyHTmVeYAYi91ZE5kfH87fYyOMJ5pnVSfUsBpwDngfOcAYjB1ZE5keX86fYqKL5tpnFaeUsFpwTrge+gAYCx4W0xZhHE3bJVgLF1ukFKPfqtFpmLGOcUAYTR2bEZofoc2gI+TMZFln0ifgbRNt27ePOAAYziEY1ZdjIA8VoSVREB6m16aer1cwHviW+MAS1OChkqCiZ04m4GqSY92sFSxd7JUr3fkVOMAXD6CZUprjYY+iXt4UXl2olekdcNWw3blV+UAYWB+h0aJeqFPoWmWcJdysVSzcslRyHLoUucDYTyEbkxukIg/ioSfUn14pVikeMNYxXjkWOQAWkJ+aUZyjok5j4F4Sn51pFSldsNVxXblVeUAXD5/ZENzmng/jpNgXJN0p1SpcrxRwHHkUeQAXUd7dkB3ipYwlYSQO5Bxq1CtcsRQynDlUeUA",
         "amr-gaze": "ajF6a0BrhoY2iHueQJxuok+jb7xNtnLkTeIAXiZ+akJpiIY3hX2cQptyo1GicsBOu3TlT+MAVCx8aEVnhoM6hH6aQ5lwoFKgcMFPvXPlUOMAXDF5ZUJmhYI5g3yZQplvoFGeb8FOvnLlUOQAXzN+bkFuh4s2inygQp9xpVClcrhOsXTkTuIAYzB7ZEZjhIA6gXyYQ5dvoFGeb8FOwHLlT+MAWD54ZUJohIM5hHyaQpluoVGhb8NPw3LkUOQAYUR8bEJrh4g4iHyeQp1wpVGlccFOv3PlT+QAZUB8aEVnhYQ4hHybQptvolGhb8JOwHLlTuQA",
         "amr-motion-attention": "YDV+bEVriIY4hn+dRJ1ypFKjcsJQwHTmTuQAUjZ4akBsh4Q2iIGaRZ1yo1OjdMBRw3XlTuQATzNyZDxpg342hoCXRpxxn1Ohc8NRxHPlTuUARDl0aD50iIA6kIOYTqJ3oVemdrpSxHbkUeYAXzV+bERriIY3h36dQ5xypFGjcrxPuXTmTOQAXzV+akVpiIU4hX6bQ5tyo1KhcsFQwXXmTuQAXDR8ZkJlhoI0gHuZPpZtnk6dcMFMvXXmTuQAbjV6bkRhfosufW+dN5VkoUWcbL1GunflUeMA",
@@ -1422,6 +1477,8 @@ export const AmrSkeleton = (() => {
     // digit pivots relative to tips, then eye and hand confidence values.
     // The offline measurements require no model, camera or network at runtime.
     const details={
+        "scenes/weather-cold": "VDRSLW0zbixxdtpve5VwfYZxgIdxg4dQdDlReXRRe3ZQfodPgIjd39jeVDVSL2w0bi5uY9prZ5VraYZrbHZqb3dTZDlXZ2VXaXZXa5ZXbpfh4NDaVTRTL200by5tbI1rZIxqZIxqZY1qaotkbExpZUtqZFxrZWxsamzi6KrJVTNTLW0zbyxvcttueoRvfHZufndugYdXcipYd3VYeIdZfIdZfojc39rV",
+        "scenes/weather-wind": "cjVwL4s0jC6RpKWPrJWNrMiRrMmTr8dso1Rpp4ZppXhnpohip5nc55iLczRvLYgshySTf+iUhMSVh9aYi8acjbdfeV1KbcxCb9s+csw7esrp7NX0czhyMoo8jTeGbet9b+d7cdd6dNh7d9lFZzlGajNGbjNEcEVBdEbj6erlbzVtL4cziC2Op8SPr6SMrdiPrtiRsNZub0tyc4ZzdpZ0eJd2fIfg7ZLa",
         "amr-character": "VzJVLG8ycStuqbRvsqRvsbdzsqdztMZUq0NRs3RQs2ZMsndItJbi5pubVzNVLHAzcSttqrRtsaZrsMhvsrdwtMZRqmNPsXRPsGZLsHdHspbc3ZibWDNWLXAycSxyqJRxr5Vxr6d0sKd0sbc/ZH4zXowxXX0tX30pZozj5Z3dWzlZM3Q4dTJwq8VzsqVzsah2s6d2tLdJVi09Qo8zQa8sRK4nS63o6ZnqXTBbK3UudiiSmmOSncaPn9aOodePorg2sJMzsHkxr2otrXoqrHnh6uDqXDFZK3QudSiQlWOSl7SPmdaPm9aRnLc1rJMxrYkvq3ksqnkoqHnn8OToWy1XJnIpcyCMS86ePV+nP0+vSDyyUio3R00eOs0UPuwQRusQUNnk6ufqWjRYLnMydCyYnjSnmzSqnDSpnUSnnUU+nmMroaMno6Ijo5MfpKTi5+30YTdeMXc0dy5/mJWCnpaBn5aCoaeDoKdVMmtYMTZXMzVVNkZQOFfX7KLAXFJaTHZPdkh1rrZ5spZ7sZl8sqh/sqdWgzlYhlVZiGZZindYjHjf6J3GWUBWOm85bzNwa+lua8ZvcJZvc4ZvdoZeaylea2Vfb4Zfcpdfdpfk4NvWWmFYXHFgclpFkNg+lMQ+lrY+mLc/mseCkTaElYWDlpeCmZeBnJfm9NCwXD9ZOXI5czJzpNZ2rJV2rKd5rch6sMZhbyllcVZmdXZmd3hlfHfh4J7VVUNRPWw9azZ6adx4a8Z4b5Z3c4Z2dodTbjpWcGVWcoZXdYdZeIfi2uPVVEBROms8bDZ/V7iBW4GGXoGJYIKNX5R2iwiDlBmCkyp/lTp9lTrq6MfJV0ZWQG9IcUJ5g/p2hedyiPhxi/h0j9lHgylOhCdRiBhRiihPjjnc2OPj",
         "amr-gaze": "TyhQIWMuZyhwpKVxrJVyq5hzq6h0rrZPpURKrHRKrHZHq3dDrobx45ukUyZRIGwmbh9yo6R0q5R0q6d1q6d2rrZJonVHqYVJqXZGqHdCqZbq35WmXytcJ3EmcCBxoKZ0qJZ0qZd1qKh2q7ZJoIRJpYVJpXdGpIdDpYfU4J2oPi09KE4uTylvn6Z0p4Z0p5h0pal1qLdKoIRJpIVIpXZGpIdDpYfs5pqsVDNSLm0zbixzpKVxraVzrqd0r7Z2sLZNpVRKq3VKq2ZGq4dDrobq6Zqjci5xKIEsgSZxn5V0p5Z0qJd1pqh1qbZJn4VHpIVJpHdGpHdDpIfe56ClPj08OFA/UDpvoaVzqIZ0qJh0p6l1qqdJooRJpYZHpYdGpXhDp4fn556qVUNTPmxCbT5ypZRxq6ZzrZd0rad0sLZNpGROqmZNq1dKq2hFrYfm4pGdbj9tO388gTdxoaV0qZZzqqdzqbh0rLZIooRGqIVHqHZEp3dBqIfZ4Z+t",
         "amr-motion-attention": "VjVUL240cC50pKR0q6V1q6d3q6d3rbZJooVJpYZJpXdGpYdDppfl56CzRzdEMV8zYC13oqR5qJZ5qJd6p5h6qadRolVPqHVOpmdLqHdGqZfv4Z+YNjczMEszSyx1oKR4qKZ4qKh4pbl4qLdToVVRpYdRpmhNp3hJqZfq55+cLUIoO0A6PjF5oLR/poZ+ppd+pJiCp5dWpVZWqWZVqWhSqnhQq4fx65mYVTVUL241by90o6Rzq6Z0q6d2q6d2rbZPolVLqIVMp2dJqIZDqJbk5puaWjVYL3Ezci1xoqVxqaZzqad0qbh1q7ZLn3VKpYVKpHdHpIdDpJff4piiXDNYLHEscSRsn7VtpZdspahvprhwqcZJnXZJpYVJpXdGpXhBp5ff6ZadcTVyLIY7ijNbouZZqMdaqLlbqslirpdBnHVBpXRBpGc/pXc7pXfj7IaN",
