@@ -1,0 +1,153 @@
+/* Banknote engravings: components/Engraving.tsx and components/BraidedRing.tsx.
+   Two inks, one for each language of Fintech Bilinguals. Both must stay hex:
+   the ring hands them to a shader. */
+html:has([data-amr-network]) {
+  --ink-tech: #80d7c6;
+  --ink-business: #e7b576;
+  --plate: linear-gradient(120deg, #0b1b20, #12313a);
+}
+html.light-mode:has([data-amr-network]) {
+  --ink-tech: #006b61;
+  --ink-business: #b0602b;
+  --plate: linear-gradient(120deg, #f1f0e4, #e3efe8);
+}
+html.lb-sepia:has([data-amr-network]) {
+  --ink-tech: #206454;
+  --ink-business: #984719;
+  --plate: linear-gradient(120deg, #efe3c6, #f7eed8);
+}
+.fb-plate {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: var(--plate);
+}
+.fb-plate canvas, .fb-ring > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity .6s ease-out;
+}
+.fb-plate canvas[data-drawn], .fb-ring > canvas[data-drawn] { opacity: 1 }
+.fb-ring > .fb-plate { position: absolute; inset: 6% 0 6% auto; aspect-ratio: 1; border-radius: 50% }
+
+/* Article cards: the plate sits above the text. */
+.lb-wrap .lb-card-v2 > .fb-plate { height: 132px; flex: none; border-bottom: 1px solid var(--border) }
+.lb-card-v2-topic::before { content: "·"; margin-inline: .55em; color: var(--sub) }
+.lb-card-v2-topic { color: var(--sub) }
+
+/* Article header */
+.lb-wrap .fb-plate-article {
+  height: clamp(132px, 21vw, 230px);
+  margin-bottom: clamp(20px, 3vw, 32px);
+  border-radius: 15px;
+  border: 1px solid var(--border);
+}
+
+/* Collection headers: text on the left, the collection's own plate on the right. */
+.lb-wrap .fb-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 34%);
+  align-items: center;
+  column-gap: clamp(20px, 4vw, 44px);
+  text-align: left;
+}
+.lb-wrap .fb-head > :not(.fb-plate) { grid-column: 1 }
+.lb-wrap .fb-head > .fb-plate {
+  grid-column: 2;
+  grid-row: 1 / span 6;
+  align-self: stretch;
+  min-height: 190px;
+  border-radius: 15px;
+  border: 1px solid var(--border);
+}
+.lb-wrap .fb-head .lb-cat-blurb { margin-inline: 0 }
+
+/* Series index and "read next" */
+.lb-wrap .fb-series-card.fb-series-card {
+  grid-template-columns: 148px minmax(0, 1fr) auto;
+  padding: 0 18px 0 0;
+  overflow: hidden;
+  gap: 4px 20px;
+  align-items: center;
+}
+.lb-wrap .fb-series-card > .fb-plate { grid-row: 1 / span 2; align-self: stretch; min-height: 104px }
+.lb-wrap .fb-series-card > .lb-series-name { align-self: end; padding-top: 16px }
+.lb-wrap .fb-series-card > .lb-archive-count { align-self: start; padding-bottom: 16px; grid-column: 2 }
+.lb-wrap .fb-series-card.fb-series-card > i { grid-column: 3 }
+.lb-wrap .lb-read-next-card {
+  display: grid;
+  grid-template-columns: minmax(150px, 30%) minmax(0, 1fr);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--bg2);
+}
+.lb-wrap .lb-read-next-card:hover { border-color: var(--accent); background: var(--bg2); box-shadow: none; transform: none }
+.lb-read-next-body { padding: clamp(18px, 2.6vw, 28px) }
+.lb-wrap .lb-read-next-title { font: 400 clamp(22px, 2.4vw, 28px)/1.18 var(--fb-serif); letter-spacing: -.02em; color: var(--text) }
+
+.lb-wrap :is(.lb-read-next-label, .lb-read-next-cta, .lb-related-title) { color: var(--accent) }
+.lb-wrap .lb-trending-badge {
+  margin-left: .8em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fb-copper);
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* Newsletter: the same paper and ink as everything around it. */
+.lb-wrap .lb-newsletter {
+  padding: 26px 22px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--bg2);
+  box-shadow: none;
+}
+.lb-wrap .lb-newsletter::before { display: none }
+.lb-wrap .lb-newsletter-title { font: 400 27px/1.15 var(--fb-serif); letter-spacing: -.025em; text-transform: none; color: var(--text) }
+.lb-wrap .lb-newsletter-sub { font: 400 14px/1.55 Inter, system-ui, sans-serif; color: var(--sub); letter-spacing: 0 }
+.lb-wrap .lb-newsletter-form input:not([type=radio]) {
+  min-height: 44px;
+  font: 400 16px/1.4 Inter, system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.lb-wrap .lb-newsletter-form input::placeholder { color: var(--sub); opacity: 1 }
+.lb-wrap .lb-newsletter-freq { flex-direction: column; align-items: flex-start; gap: 4px }
+.lb-wrap .lb-newsletter-freq label { min-height: 36px; font-size: 14px }
+.lb-wrap .lb-newsletter-freq input { flex: none; width: 18px; height: 18px; accent-color: var(--accent) }
+.lb-wrap .lb-newsletter-form button {
+  min-height: 46px;
+  font: 600 15px/1.4 Inter, system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--fb-action-ink);
+  background: var(--accent);
+  border-radius: 9px;
+  box-shadow: none;
+}
+
+.fb-medallion { width: 148px; height: 148px; border-radius: 50%; margin: 0 auto 24px; border: 1px solid var(--border) }
+
+@media (max-width: 740px) {
+  .lb-wrap .lb-card-v2 > .fb-plate { height: 96px }
+  .lb-wrap .fb-head { grid-template-columns: minmax(0, 1fr); padding-top: 18px }
+  .lb-wrap .fb-head > .fb-plate { grid-column: 1; grid-row: 1; min-height: 112px; margin-bottom: 20px }
+  .lb-wrap .fb-series-card.fb-series-card { grid-template-columns: 92px minmax(0, 1fr) auto; gap: 4px 14px; padding-right: 14px }
+  .lb-wrap .lb-read-next-card { grid-template-columns: minmax(0, 1fr) }
+  .lb-read-next-card > .fb-plate { height: 96px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fb-plate canvas, .fb-ring > canvas { transition: none }
+}
+@media print {
+  .fb-plate, .fb-ring { display: none !important }
+}

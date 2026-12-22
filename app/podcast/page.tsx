@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { author, community, podcast, preview, publisher, website } from "@/lib/community";
 import { getEpisodes } from "@/lib/podcast";
+import Conversation from "@/components/Conversation";
 import styles from "./podcast.module.css";
 
 export const revalidate = 86400;
@@ -42,6 +43,7 @@ export default async function PodcastPage() {
           <a href={community.streams}>Watch on YouTube ↗</a>
           <a href={community.podcastFeed}>Podcast RSS</a>
         </nav>
+        <Conversation className={styles.wave} />
       </header>
       <section id="conversations">
         <h2>Two conversations to start with</h2>

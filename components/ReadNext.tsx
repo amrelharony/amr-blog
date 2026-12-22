@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import type { Recommendation } from "@/lib/recommendations";
+import Engraving from "./Engraving";
 import { useNearSection } from "./useNearSection";
 
 // Titles, links, dates and the top excerpt are still server-rendered. Load
@@ -36,14 +37,17 @@ export default function ReadNext({ first, related }: {
       <div ref={target} className="lb-read-next lb-reveal">
         <div className="lb-read-next-label">READ NEXT</div>
         <Link className="lb-read-next-card" prefetch={false} href={`/p/${first.slug}`}>
-          <div className="lb-read-next-title">{first.title}</div>
-          {first.excerpt && <p className="lb-read-next-excerpt">{first.excerpt}</p>}
-          <div className="lb-read-next-meta">
-            <span>{first.date}</span>
-            {views(first)}
-            <span className="lb-read-next-cta">
-              Continue reading <i className="fa-solid fa-arrow-right" aria-hidden="true" />
-            </span>
+          <Engraving seed={first.slug} category={first.category} />
+          <div className="lb-read-next-body">
+            <div className="lb-read-next-title">{first.title}</div>
+            {first.excerpt && <p className="lb-read-next-excerpt">{first.excerpt}</p>}
+            <div className="lb-read-next-meta">
+              <span>{first.date}</span>
+              {views(first)}
+              <span className="lb-read-next-cta">
+                Continue reading <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+              </span>
+            </div>
           </div>
         </Link>
       </div>

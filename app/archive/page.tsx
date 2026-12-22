@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getAllPublishedForArchive } from "@/lib/queries/articles";
 import { groupByYear } from "@/lib/archive";
+import Engraving from "@/components/Engraving";
 import TrendingStrip from "@/components/TrendingStrip";
 
 export const revalidate = 3600;
@@ -34,9 +35,9 @@ export default async function ArchivePage() {
       {/* Skip-link landing point (app/layout.tsx renders the link itself). */}
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
-      <header className="lb-feed-header lb-reveal">
+      <header className="lb-feed-header fb-head lb-reveal">
+        <Engraving seed="archive" motif="ribbon" />
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
-          <i className="fa-solid fa-box-archive" aria-hidden="true" style={{ marginRight: 14, opacity: 0.85 }} />
           Archive
         </h1>
         <p className="lb-feed-sub">

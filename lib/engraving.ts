@@ -1,0 +1,196 @@
+// Banknote-style line engravings, generated from a seed (an article slug, a
+// category, a series name). The same seed always gives the same plate, so the
+// feed card, the article header and the share image of one article match without
+// storing any artwork. Pure math, no DOM: components/Engraving.tsx draws it to a
+// canvas and lib/og.tsx serializes it to SVG for the share images.
+//
+// Two inks are always interwoven, one for each language the site speaks:
+// ink 0 is technology (teal) and ink 1 is business (copper).
+
+export type Motif = "rosette" | "orbits" | "ribbon" | "lattice";
+
+/** A polyline as [x0, y0, x1, y1, …]. The plate is 1 unit high and `aspect` wide. */
+export interface Stroke {
+  ink: 0 | 1;
+  alpha: number;
+  points: Float32Array;
+}
+
+export interface EngravingOptions {
+  motif: Motif;
+  /** Plate width divided by its height. */
+  aspect: number;
+  /** Radians. Advancing it turns the pattern, for hover motion. */
+  phase?: number;
+  /** 0–1. Fewer, more widely spaced lines for small plates. */
+  density?: number;
+  /** Horizontal centre of the figure, 0–1. Seeded when omitted. Also centres a rosette vertically. */
+  focus?: number;
+}
+
+const TAU = Math.PI * 2;
+const MOTIFS: Motif[] = ["rosette", "orbits", "ribbon", "lattice"];
+const CATEGORY_MOTIF: Record<string, Motif> = {
+  fintech: "rosette",
+  leadership: "orbits",
+  business: "ribbon",
+  tech: "lattice",
+};
+
+/** FNV-1a, folded into a mulberry32 stream of numbers in [0, 1). */
+export function seeded(seed: string): () => number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 0x01000193);
+  return () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Each category has its own figure. Uncategorized pieces pick one by seed. */
+export function motifFor(category: string | null | undefined, seed: string): Motif {
+  return CATEGORY_MOTIF[(category || "").toLowerCase()] ?? MOTIFS[Math.floor(seeded("motif:" + seed)() * MOTIFS.length)];
+}
+
+function trace(steps: number, at: (t: number) => [number, number]): Float32Array {
+  const points = new Float32Array((steps + 1) * 2);
+  for (let i = 0; i <= steps; i++) {
+    const [x, y] = at(i / steps);
+    points[i * 2] = x;
+    points[i * 2 + 1] = y;
+  }
+  return points;
+}
+
+/** One braided ring: `lines` copies of a wave around a circle, each shifted a little. */
+function ring(
+  out: Stroke[], ink: 0 | 1, alpha: number, lines: number,
+  cx: number, cy: number, radius: number, depth: number, lobes: number, turn: number, beat = 0,
+) {
+  const steps = Math.min(720, Math.max(180, lobes * 14));
+  for (let j = 0; j < lines; j++) {
+    const shift = (j / lines) * TAU;
+    out.push({ ink, alpha, points: trace(steps, (t) => {
+      const a = t * TAU;
+      const swell = beat ? 0.72 + 0.28 * Math.cos(a * beat + turn) : 1;
+      const r = radius + depth * swell * Math.cos(lobes * a + shift + turn);
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    }) });
+  }
+}
+
+export function engrave(seed: string, options: EngravingOptions): Stroke[] {
+  const { motif, aspect, phase = 0, density = 1 } = options;
+  const random = seeded(seed);
+  const pick = (min: number, max: number) => min + random() * (max - min);
+  const whole = (min: number, max: number) => Math.floor(pick(min, max + 1));
+  const count = (n: number) => Math.max(4, Math.round(n * density));
+  // Draw the seeded centre even when `focus` overrides it, so both plates of one
+  // article go on to use the same numbers.
+  const drift = pick(0.36, 0.64);
+  const cx = aspect * (options.focus ?? drift);
+  const out: Stroke[] = [];
+
+  if (motif === "rosette") {
+    const lift = pick(0.42, 0.58);
+    const cy = options.focus === undefined ? lift : 0.5;
+    const lobes = whole(5, 12);
+    const start = pick(0, TAU);
+    // Rings widen outwards until they leave the plate, like the ground of a note.
+    const reach = Math.hypot(Math.max(cx, aspect - cx), 0.6);
+    let radius = pick(0.12, 0.19);
+    let ink: 0 | 1 = random() < 0.5 ? 0 : 1;
+    ring(out, ink === 0 ? 1 : 0, 0.85, count(6), cx, cy, radius * 0.46, radius * 0.4, whole(3, 6), start - phase);
+    for (let k = 0; radius < reach && k < 8; k++) {
+      const depth = radius * pick(0.2, 0.36);
+      const scalloped = random() < 0.5;
+      ring(
+        out, ink, Math.max(0.16, 0.9 - k * 0.15), count(k < 2 ? 9 : 11), cx, cy, radius + depth, depth,
+        lobes * (k < 2 ? 2 : 3) + k, (k % 2 ? -1 : 1) * phase + start, scalloped ? lobes : 0,
+      );
+      radius += depth * pick(1.75, 2.15);
+      ink = ink === 0 ? 1 : 0;
+    }
+  } else if (motif === "orbits") {
+    // Two people, two rings, and the ground they share.
+    // Wide plates move them apart and add outer rings, so the ground still fills.
+    const wide = Math.min(1.9, Math.max(1, aspect / 1.9));
+    const gap = pick(0.24, 0.34) * wide;
+    const cy = pick(0.46, 0.54);
+    const tilt = pick(-0.5, 0.5);
+    const lobes = whole(5, 9);
+    ([0, 1] as const).forEach((ink) => {
+      const side = ink === 0 ? -1 : 1;
+      const x = cx + side * gap * Math.cos(tilt);
+      const y = cy + side * gap * Math.sin(tilt);
+      const start = pick(0, TAU);
+      for (let k = 0; k < Math.round(4 * wide); k++) {
+        const radius = 0.09 + k * 0.155;
+        ring(out, ink, Math.max(0.2, 0.92 - k * 0.2), count(6 + Math.min(k, 4)), x, y, radius, 0.055 + k * 0.012, lobes * (k + 1) + 2, side * phase + start + k);
+      }
+    });
+  } else if (motif === "ribbon") {
+    // Two currents crossing the plate, thinning to a node and opening again.
+    const bends = pick(0.75, 1.35);
+    const start = pick(0, TAU);
+    const knots = pick(1.4, 2.4);
+    const rise = pick(-0.16, 0.16);
+    ([0, 1] as const).forEach((ink) => {
+      const lines = count(34);
+      for (let j = 0; j < lines; j++) {
+        const u = (j / (lines - 1)) * 2 - 1;
+        out.push({ ink, alpha: 0.42 + 0.5 * (1 - Math.abs(u)), points: trace(150, (t) => {
+          const x = t * 1.04 - 0.02;
+          const a = x * bends * aspect * 1.9 + start + ink * Math.PI;
+          const spread = 0.05 + 0.2 * (0.5 + 0.5 * Math.cos(x * knots * TAU + ink * 1.7 + phase));
+          const y = 0.5 + rise * (x - 0.5) * 2 + 0.24 * Math.sin(a + phase * 0.5)
+            + u * spread * Math.cos(a * 0.6 + u * 1.3 + phase * 0.35);
+          return [x * aspect, y];
+        }) });
+      }
+    });
+  } else {
+    // Lissajous nets: a woven mesh with the regularity of a wafer.
+    const [a, b] = ([[3, 4], [5, 4], [5, 6], [3, 5], [7, 6]] as const)[whole(0, 4)];
+    const start = pick(0.2, 1.2);
+    const spread = pick(0.42, 0.62);
+    // A net has no centre to look at, so it always runs edge to edge.
+    const width = aspect * pick(0.52, 0.6);
+    ([0, 1] as const).forEach((ink) => {
+      const lines = count(15);
+      for (let j = 0; j < lines; j++) {
+        const u = j / lines;
+        const scale = 1.02 - u * 0.2;
+        out.push({ ink, alpha: 0.78 - 0.4 * u, points: trace(420, (t) => {
+          const s = t * TAU;
+          const delta = start + ink * 0.8 + u * spread + phase * 0.4;
+          return [
+            aspect / 2 + width * scale * Math.sin((ink ? b : a) * s + delta),
+            0.5 + 0.56 * scale * Math.sin((ink ? a : b) * s),
+          ];
+        }) });
+      }
+    });
+  }
+  return out;
+}
+
+/** The plate as one SVG document, for renderers without a canvas. */
+export function engravingSvg(
+  strokes: Stroke[], width: number, height: number, inks: readonly [string, string], lineWidth = 1,
+): string {
+  // Strokes that share an ink and an alpha collapse into one path.
+  const paths = new Map<string, string>();
+  for (const { ink, alpha, points } of strokes) {
+    let d = "";
+    for (let i = 0; i < points.length; i += 2) {
+      d += `${i ? "L" : "M"}${(points[i] * height).toFixed(1)} ${(points[i + 1] * height).toFixed(1)}`;
+    }
+    const key = `stroke="${inks[ink]}" stroke-opacity="${alpha.toFixed(2)}"`;
+    paths.set(key, (paths.get(key) || "") + d);
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" stroke-width="${lineWidth}">${
+    [...paths].map(([key, d]) => `<path ${key} d="${d}"/>`).join("")}</svg>`;
+}

@@ -2,6 +2,7 @@ import { author, collectionMetadata } from "@/lib/community";
 import { fmtDate, isoDate } from "@/lib/format";
 import type { Metadata } from "next";
 import Link from "next/link";
+import Engraving from "@/components/Engraving";
 import { notFound } from "next/navigation";
 import { getSeriesParts } from "@/lib/queries/articles";
 import { decodeRouteParam } from "@/lib/route-param";
@@ -56,7 +57,8 @@ export default async function SeriesPage({ params }: Params) {
       {/* Skip-link landing point (app/layout.tsx renders the link itself). */}
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
-      <header className="lb-feed-header lb-reveal">
+      <header className="lb-feed-header fb-head lb-reveal">
+        <Engraving seed={name} />
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 44px)" }}>
           {name}
         </h1>

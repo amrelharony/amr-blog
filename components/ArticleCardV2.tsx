@@ -2,6 +2,7 @@ import Link from "next/link";
 import { fmtDate } from "@/lib/format";
 import { rxCount, isTrending } from "@/lib/ranking";
 import type { ArticleCard } from "@/lib/types";
+import Engraving from "./Engraving";
 
 // Feed/tag card markup, shared by the server pages (app/page.tsx,
 // app/tag/[tag]/page.tsx) and the client load-more appender. No hooks, so it
@@ -16,9 +17,11 @@ export default function ArticleCardV2({ a, idx }: { a: ArticleCard; idx: number 
       href={`/p/${a.slug}`}
       aria-label={a.title}
     >
+      <Engraving seed={a.slug} category={a.category} />
       <div className="lb-card-v2-body">
         <div className="lb-card-v2-date">
           {fmtDate(a.created_at)}
+          {a.category && <span className="lb-card-v2-topic">{a.category}</span>}
           {isTrending(a) && (
             <span className="lb-trending-badge">
               {" "}

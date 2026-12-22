@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getAllSeriesRows } from "@/lib/queries/articles";
 import { seriesIndex } from "@/lib/archive";
 import { fmtDate } from "@/lib/format";
+import Engraving from "@/components/Engraving";
 
 export const revalidate = 3600;
 
@@ -33,9 +34,9 @@ export default async function SeriesIndexPage() {
       {/* Skip-link landing point (app/layout.tsx renders the link itself). */}
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
-      <header className="lb-feed-header lb-reveal">
+      <header className="lb-feed-header fb-head lb-reveal">
+        <Engraving seed="series" motif="orbits" />
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
-          <i className="fa-solid fa-layer-group" aria-hidden="true" style={{ marginRight: 14, opacity: 0.85 }} />
           Series
         </h1>
         <p className="lb-feed-sub">
@@ -48,9 +49,10 @@ export default async function SeriesIndexPage() {
         {series.map((s) => (
           <Link
             key={s.name}
-            className="lb-archive-year-card"
+            className="lb-archive-year-card fb-series-card"
             href={`/series/${encodeURIComponent(s.name)}`}
           >
+            <Engraving seed={s.name} />
             <span className="lb-series-name">{s.name}</span>
             <span className="lb-archive-count">
               {s.count} {s.count === 1 ? "part" : "parts"} · updated {fmtDate(s.latest)}
