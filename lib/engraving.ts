@@ -48,6 +48,8 @@ export interface Plate {
   surfaces: Surface[];
   /** Whether solids cast a shadow on the paper behind them. */
   shadow: boolean;
+  /** How an `upright` solid would have been turned. */
+  turned?: { yaw: number; pitch: number; roll: number };
 }
 
 export interface EngravingOptions {
@@ -60,6 +62,8 @@ export interface EngravingOptions {
   focus?: number;
   /** 0–1. Fewer facets on solids, for drawing without a graphics card. */
   detail?: number;
+  /** Solids only: y up, centred on zero and not turned, for scenes that walk around them. */
+  upright?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -86,6 +90,11 @@ export function seeded(seed: string): () => number {
 /** Category pages have figures of their own. Everything else, articles included, goes by its slug or name. */
 export function motifFor(category: string | null | undefined, seed: string): Motif {
   return CATEGORY_MOTIF[(category || "").toLowerCase()] ?? MOTIFS[figureIndex(seed)];
+}
+
+/** Whether the figure is a thing in space that can be walked around, not lines on paper. */
+export function isSolid(motif: Motif): boolean {
+  return motif in FIGURES || motif in EMBLEMS;
 }
 
 function trace(steps: number, at: (t: number) => [number, number, number]): Float32Array {
@@ -127,7 +136,7 @@ export function engrave(seed: string, options: EngravingOptions): Plate {
   const recipe = { ...FIGURES, ...EMBLEMS }[motif as FigureName | EmblemName];
   if (recipe) {
     // Solids stay near the middle, where they can fill the plate.
-    const kit = new Kit(random, aspect, options.focus === undefined ? aspect * (0.5 + (drift - 0.5) * 0.5) : cx, detail);
+    const kit = new Kit(random, aspect, options.focus === undefined ? aspect * (0.5 + (drift - 0.5) * 0.5) : cx, detail, options.upright);
     recipe(kit);
     return kit;
   }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import Engraving from "@/components/Engraving";
+import { Exhibit } from "@/components/Exhibit";
 import LibraryClient from "@/components/LibraryClient";
 
 export const metadata: Metadata = {
@@ -29,7 +29,7 @@ export default function LibraryPage() {
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
       <header className="lb-feed-header fb-head lb-reveal">
-        <Engraving seed="library" motif="shelf" />
+        <Exhibit seed="library" motif="shelf" />
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
           Your library
         </h1>

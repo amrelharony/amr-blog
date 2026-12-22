@@ -3,8 +3,11 @@
 export type Uniforms = Record<string, WebGLUniformLocation | null>;
 export interface Program { handle: WebGLProgram; at: Uniforms }
 
-/** Compiles a program and looks up its uniforms, or returns null when the driver refuses. */
-export function program(gl: WebGL2RenderingContext, vertex: string, fragment: string): Program | null {
+/**
+ * Compiles a program and looks up its uniforms, or returns null when the driver refuses.
+ * `written` names what the vertex shader writes back to a buffer, one after the other.
+ */
+export function program(gl: WebGL2RenderingContext, vertex: string, fragment: string, written?: string[]): Program | null {
   const handle = gl.createProgram();
   for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
     const shader = gl.createShader(type);
@@ -15,6 +18,7 @@ export function program(gl: WebGL2RenderingContext, vertex: string, fragment: st
     // Freed with the program, once it is deleted.
     gl.deleteShader(shader);
   }
+  if (written) gl.transformFeedbackVaryings(handle, written, gl.INTERLEAVED_ATTRIBS);
   gl.linkProgram(handle);
   if (!gl.getProgramParameter(handle, gl.LINK_STATUS)) {
     if (process.env.NODE_ENV !== "production") {

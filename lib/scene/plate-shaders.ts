@@ -107,7 +107,6 @@ layout(location = 1) in vec3 facing;
 layout(location = 2) in vec3 rule; // ruling, crossing, ink
 uniform vec3 lamp;
 uniform int pass;     // 0 shadow, 1 depth only, 2 ink
-uniform float layer;  // which of the soft shadow's layers, 0 to 1
 invariant gl_Position;
 out vec3 at, normal;
 out vec2 lines;
@@ -116,8 +115,9 @@ ${LEAN}
 void main() {
   vec3 p = point;
   if (pass == 0) {
-    // The shadow lies on the paper behind the figure. Several of them, each from a
+    // The shadow lies on the paper behind the figure. Six of them, each from a
     // slightly larger lamp, make its edge soft.
+    float layer = float(gl_InstanceID) / 5.0;
     vec2 away = normalize(vec2(plate.x * 0.5, 0.5) - lamp.xy + 1e-4) * (0.12 + 0.34 * layer);
     p = vec3(p.xy + away * (p.z + 0.62), -0.5);
   }
@@ -125,7 +125,7 @@ void main() {
   normal = turned(vec3(facing.x, -facing.y, facing.z));
   lines = rule.xy;
   ink = int(rule.z);
-  gl_Position = place(flatten(at), pass == 0 ? -1.3 + layer * 0.05 : at.z);
+  gl_Position = place(flatten(at), pass == 0 ? -1.3 + float(gl_InstanceID) * 0.01 : at.z);
 }`;
 
 export const SOLID_FRAGMENT = `

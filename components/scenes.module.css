@@ -15,6 +15,9 @@
 .globe { height: clamp(360px, 60vw, 560px) }
 .caseload { height: clamp(190px, 34vw, 290px); margin-block: 18px 6px }
 
+/* Until the scene has placed them, its labels would all sit in one corner. */
+.view canvas:not([data-drawn]) ~ * { visibility: hidden }
+
 /* Labels are points without a size. The scene moves them, and their text hangs off them. */
 .months > *, .years > *, .days > *, .topics > *, .tip {
   position: absolute;

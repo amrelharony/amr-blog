@@ -6,6 +6,7 @@ import { getArticlesByCategory, getCategoryCount } from "@/lib/queries/articles"
 import { CATEGORIES, categoryBySlug } from "@/lib/categories";
 import { CATEGORY_PAGE_SIZE } from "@/lib/constants";
 import Engraving from "@/components/Engraving";
+import { CategoryFigure } from "@/components/Exhibit";
 import ArticleCardV2 from "@/components/ArticleCardV2";
 import FeedAnimations from "@/components/FeedAnimations";
 import FeedLoadMore from "@/components/FeedLoadMore";
@@ -104,7 +105,7 @@ export default async function CategoryPage({ params }: Params) {
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
       <header className="lb-feed-header fb-head lb-reveal">
-        <Engraving seed={cat.slug} category={cat.label} />
+        <CategoryFigure slug={cat.slug} label={cat.label} />
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
           {cat.label}
         </h1>

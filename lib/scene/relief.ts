@@ -4,12 +4,17 @@
 // a handful of contexts, and copies its picture out into its own 2D canvas. Lines of
 // ink stand above the paper, pass over and under each other and catch the light the
 // way engine-turned metal does. Solid figures are shaded with ruled lines. Both cast
-// shadows. The pointer is the lamp for all plates in view. On touch screens,
-// scrolling moves it.
-import type { Plate as Engraved, Surface } from "@/lib/engraving";
+// shadows. The pointer is the lamp for all plates in view. On touch screens, scrolling
+// and leaning the device move it, and scrolling also turns the figures.
+import type { Plate as Engraved } from "@/lib/engraving";
 import { prefersReducedMotion } from "@/lib/reveal";
 import { inksOf, onLightPaper, program, type Program } from "./gl";
+import { mesh } from "./mesh";
 import { LINE_FRAGMENT, LINE_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from "./plate-shaders";
+import { onTilt } from "./tilt";
+
+/** Layers of the soft shadow behind a solid. */
+const LAYERS = 6;
 
 interface Batch { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number }
 interface Programs { lines: Program; solid: Program }
@@ -18,51 +23,6 @@ function build(gl: WebGL2RenderingContext): Programs | null {
   const lines = program(gl, LINE_VERTEX, LINE_FRAGMENT);
   const solid = program(gl, SOLID_VERTEX, SOLID_FRAGMENT);
   return lines && solid && { lines, solid };
-}
-
-/** Point, normal, ruling, crossing and ink for every corner of a surface's grid. */
-function mesh(surfaces: Surface[]) {
-  const corners = surfaces.reduce((n, s) => n + (s.rows + 1) * (s.cols + 1), 0);
-  const faces = surfaces.reduce((n, s) => n + s.rows * s.cols, 0);
-  const vertices = new Float32Array(corners * 9);
-  const indices = new Uint32Array(faces * 6);
-  let base = 0, v = 0, f = 0;
-  for (const { ink, rows, cols, points, rulings, crossings } of surfaces) {
-    const row = cols + 1;
-    const point = (i: number, j: number) => (i * row + j) * 3;
-    // The first and last columns of a closed loop are the same points.
-    const near = (a: number, b: number) => Math.abs(points[a] - points[b]) + Math.abs(points[a + 1] - points[b + 1]) + Math.abs(points[a + 2] - points[b + 2]) < 1e-5;
-    const loopV = cols > 2 && near(point(rows >> 1, 0), point(rows >> 1, cols)) && near(point(0, 0), point(0, cols));
-    const loopU = rows > 2 && near(point(0, cols >> 1), point(rows, cols >> 1)) && near(point(0, 0), point(rows, 0));
-    const normal = (i: number, j: number) => {
-      const up = point(i < rows ? i + 1 : loopU ? 1 : i, j), down = point(i > 0 ? i - 1 : loopU ? rows - 1 : i, j);
-      const right = point(i, j < cols ? j + 1 : loopV ? 1 : j), left = point(i, j > 0 ? j - 1 : loopV ? cols - 1 : j);
-      const ax = points[up] - points[down], ay = points[up + 1] - points[down + 1], az = points[up + 2] - points[down + 2];
-      const bx = points[right] - points[left], by = points[right + 1] - points[left + 1], bz = points[right + 2] - points[left + 2];
-      const n = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
-      return [n, Math.hypot(...n)] as const;
-    };
-    for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) {
-      let [n, size] = normal(i, j);
-      // At a pole a whole row or column shares one point, so borrow the normal beside it.
-      if (size < 1e-9) [n, size] = normal(i, j < cols ? j + 1 : j - 1);
-      if (size < 1e-9) [n, size] = normal(i < rows ? i + 1 : i - 1, j);
-      const p = point(i, j);
-      size ||= 1;
-      vertices.set([
-        points[p], points[p + 1], points[p + 2], n[0] / size, n[1] / size, n[2] / size,
-        (j / cols) * rulings, (i / rows) * crossings, ink,
-      ], v);
-      v += 9;
-      if (i < rows && j < cols) {
-        const a = base + i * row + j;
-        indices.set([a, a + row, a + 1, a + 1, a + row, a + row + 1], f);
-        f += 6;
-      }
-    }
-    base += (rows + 1) * row;
-  }
-  return { vertices, indices };
 }
 
 interface Plate {
@@ -106,6 +66,11 @@ class Relief {
   /** On devices that can't keep up, only the plate under the pointer moves. */
   private lean = false;
   private pointer: { x: number; y: number } | null = null;
+  /** How the device leans, where there is no pointer. */
+  private held = { x: 0, y: 0 };
+  /** Fingers scroll, so the page has to keep up with them: plates take turns being lit. */
+  private fingers = false;
+  private turn = 0;
   private moving = !prefersReducedMotion();
   private watcher: IntersectionObserver;
   private sizer: ResizeObserver;
@@ -154,6 +119,11 @@ class Relief {
       this.stir();
     }, { passive: true });
     window.addEventListener("scroll", () => this.stir(), { passive: true });
+    this.fingers = matchMedia("(hover: none)").matches;
+    onTilt((x, y) => {
+      this.held = { x, y };
+      this.stir();
+    });
   }
 
   mount(canvas: HTMLCanvasElement, out: CanvasRenderingContext2D, engrave: Plate["engrave"], follows = false): ReliefPlate {
@@ -210,12 +180,19 @@ class Relief {
     if (this.slow > 30) this.lean = true;
     this.last = now;
     // Read every position first and draw afterwards, so the browser lays out once.
-    const due = [...this.plates].filter((p) => p.dirty && p.visible).map((p) => [p, p.canvas.getBoundingClientRect()] as const);
+    // A plate whose scene has taken over is out of sight.
+    const due = [...this.plates].filter((p) => p.dirty && p.visible && !(p.canvas.nextElementSibling as HTMLElement | null)?.matches("[data-drawn]")).map((p) => [p, p.canvas.getBoundingClientRect()] as const)
+      // One that only needs new light can wait until it is really on the screen.
+      .filter(([p, box]) => p.canvas.dataset.drawn === undefined || (box.bottom > -20 && box.top < window.innerHeight + 20));
     let more = false;
-    for (const [plate, box] of due) {
-      plate.dirty = this.draw(plate, box);
-      more ||= plate.dirty;
-    }
+    due.forEach(([plate, box], i) => {
+      if (this.fingers && due.length > 1 && plate.canvas.dataset.drawn !== undefined && (i + this.turn) % 2) more = true;
+      else {
+        plate.dirty = this.draw(plate, box);
+        more ||= plate.dirty;
+      }
+    });
+    this.turn++;
     if (more) this.frame = requestAnimationFrame(this.tick);
   };
 
@@ -298,7 +275,7 @@ class Relief {
     }
 
     // Without a pointer the lamp hangs over the window, so scrolling sweeps the light.
-    const from = this.pointer ?? { x: window.innerWidth * 0.3, y: window.innerHeight * 0.38 };
+    const from = this.pointer ?? { x: window.innerWidth * (0.3 + this.held.x * 0.7), y: window.innerHeight * (0.38 + this.held.y * 0.5) };
     const x = (from.x - box.left) / box.height;
     const y = (from.y - box.top) / box.height;
     const aspect = width / height;
@@ -310,7 +287,11 @@ class Relief {
         // It turns away as the reader scrolls past, and towards the pointer.
         x: Math.max(-0.3, Math.min(0.3, ((box.top + box.height / 2) / window.innerHeight - 0.4) * 0.7)),
         y: this.pointer ? (this.pointer.x / window.innerWidth - 0.5) * 0.44 : Math.max(-0.22, Math.min(0.22, (box.top / window.innerHeight - 0.2) * 0.6)),
-      } : { x: Math.max(-0.16, Math.min(0.16, ((box.top + box.height / 2) / window.innerHeight - 0.5) * 0.32)), y: 0 };
+      } : {
+        x: Math.max(-0.16, Math.min(0.16, ((box.top + box.height / 2) / window.innerHeight - 0.5) * 0.32)),
+        // Nothing can hover on a touch screen, so there the figures turn as they pass.
+        y: this.fingers && this.moving ? Math.max(-0.27, Math.min(0.27, ((box.top + box.height / 2) / window.innerHeight - 0.5) * 0.7 + this.held.x * 0.2)) : 0,
+      };
     if (this.moving && canvas.dataset.drawn !== undefined) {
       tilt.x += (aim.x - tilt.x) * 0.14;
       tilt.y += (aim.y - tilt.y) * 0.14;
@@ -332,9 +313,9 @@ class Relief {
       gl.uniform3fv(at.inks, inks);
       return at;
     };
-    const drawSolid = (at: Program["at"], pass: number) => {
+    const drawSolid = (at: Program["at"], pass: number, copies = 1) => {
       gl.uniform1i(at.pass, pass);
-      gl.drawElements(gl.TRIANGLES, solid!.count, gl.UNSIGNED_INT, 0);
+      gl.drawElementsInstanced(gl.TRIANGLES, solid!.count, gl.UNSIGNED_INT, 0, copies);
     };
     /** Fills in depth alone, so that whatever is drawn next is hidden behind it. */
     const depthOnly = (draw: () => void) => {
@@ -359,10 +340,7 @@ class Relief {
       gl.uniform1f(at.gap, 2.1 * scale);
       // Each layer of shadow lies just above the last, so it darkens a spot only once.
       gl.depthFunc(gl.LESS);
-      for (let layer = 0; plate.shadow && layer < 6; layer++) {
-        gl.uniform1f(at.layer, layer / 5);
-        drawSolid(at, 0);
-      }
+      if (plate.shadow) drawSolid(at, 0, LAYERS);
       gl.depthFunc(gl.LEQUAL);
       depthOnly(() => drawSolid(at, 1));
     }

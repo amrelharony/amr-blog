@@ -48,6 +48,8 @@ export class Kit {
   shadow = true;
   /** Half the plate's width in the figure's own units, with room to tilt. Set by `pose`. */
   reach = 1;
+  /** How `pose` would have turned a figure that is drawn `upright` instead. */
+  turned = { yaw: 0, pitch: 0, roll: 0 };
   private place: (p: V3) => V3 = (p) => p;
 
   constructor(
@@ -56,6 +58,8 @@ export class Kit {
     readonly centre: number,
     /** Scales the number of facets. Drawing without a graphics card uses fewer. */
     private detail: number,
+    /** Leaves the figure as it is modelled, for scenes that turn it themselves: y up, centred on zero, no ground. */
+    private upright = false,
   ) {}
 
   pick(min: number, max: number) { return min + this.random() * (max - min); }
@@ -68,6 +72,11 @@ export class Kit {
     // On wide plates a figure comes closer, and may run past the top and bottom.
     const s = size * (1 + 0.24 * Math.min(1, Math.max(0, (this.aspect - 1) / 2)));
     this.reach = ((this.aspect / 2 + Math.abs(x - this.aspect / 2)) / s) * 1.3;
+    this.turned = { yaw, pitch, roll };
+    if (this.upright) {
+      this.place = (p) => [p[0] * s, p[1] * s, p[2] * s];
+      return;
+    }
     this.place = (p) => {
       const q = turnZ(turnX(turnY(p, yaw), pitch), roll);
       return [x + q[0] * s, y - q[1] * s, q[2] * s + lift];
@@ -178,6 +187,7 @@ export class Kit {
   ground() {
     const { aspect, centre } = this;
     const kind = this.whole(0, 3), ink = this.ink(), start = this.pick(0, TAU), waves = this.whole(5, 11);
+    if (this.upright) return;
     const draw = (alpha: number, steps: number, at: (t: number) => [number, number], tone = ink) => {
       const points = new Float32Array((steps + 1) * 3);
       for (let i = 0; i <= steps; i++) points.set([...at(i / steps), -0.5], i * 3);

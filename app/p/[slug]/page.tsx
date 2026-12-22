@@ -12,7 +12,7 @@ import { renderArticleHtml } from "@/lib/markdown/parse";
 import { fmtDate, readingTime, isoDate } from "@/lib/format";
 import { shareMessage, shareUrls } from "@/lib/share";
 import { articleCrumbs, breadcrumbJsonLd } from "@/lib/breadcrumbs";
-import Engraving from "@/components/Engraving";
+import { Exhibit } from "@/components/Exhibit";
 import ArticleAnimations from "@/components/ArticleAnimations";
 import ArticleReader from "@/components/ArticleReader";
 import ArticleEngagement from "@/components/ArticleEngagement";
@@ -162,7 +162,7 @@ export default async function ArticlePage({ params }: Params) {
           data-article-id={a.id}
         >
           <header className="lb-article-header">
-            <Engraving className="fb-plate-article" seed={a.slug} travels follows />
+            <Exhibit className="fb-plate-article" seed={a.slug} travels />
             <div className="lb-article-date lb-reveal">
               <time dateTime={isoDate(a.created_at)}>
                 {fmtDate(a.created_at)}

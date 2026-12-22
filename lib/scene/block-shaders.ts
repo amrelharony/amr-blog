@@ -2,7 +2,8 @@
 // sound and stacks of cases, standing on engraved ground that mirrors them.
 import { RULED } from "./ruled";
 
-const SHADE = `
+/** Reads the shadow map (lib/scene/shades.ts). */
+export const SUNNY = `
 uniform mat4 sun;
 uniform highp sampler2DShadow shades;
 /** How much sun reaches a point, 0 to 1, with a soft edge. */
@@ -59,7 +60,7 @@ uniform vec3 eye, lamp, inks[2];
 uniform float gap, light, mirror, rule, storey, pixel, dim;
 out vec4 result;
 ${RULED}
-${SHADE}
+${SUNNY}
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 void main() {
   vec3 n = normalize(normal);
@@ -132,7 +133,7 @@ uniform vec3 inks[2];
 uniform float gap, light;
 out vec4 result;
 ${RULED}
-${SHADE}
+${SUNNY}
 void main() {
   float shadow = 1.0 - sunny(world, vec3(0.0, 1.0, 0.0));
   float fade = smoothstep(1.0, 0.45, length(at));

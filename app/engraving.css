@@ -31,6 +31,9 @@ html.lb-sepia:has([data-amr-network]) {
   transition: opacity .6s ease-out;
 }
 .fb-plate canvas[data-drawn], .fb-scene[data-drawn] { opacity: 1 }
+.fb-plate:has(> .fb-scene[data-drawn]) > canvas:not(.fb-scene) { opacity: 0 }
+.fb-turntable { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none }
+.fb-turntable:active { cursor: grabbing }
 .fb-stand-flat { position: absolute; inset: 0; margin: auto; width: auto; height: 100%; aspect-ratio: 1; border-radius: 50% }
 
 /* Article cards: the plate sits above the text. */
@@ -40,7 +43,7 @@ html.lb-sepia:has([data-amr-network]) {
 
 /* Article header */
 .lb-wrap .fb-plate-article {
-  height: clamp(132px, 21vw, 230px);
+  height: clamp(280px, 36vw, 400px);
   margin-bottom: clamp(20px, 3vw, 32px);
   border-radius: 15px;
   border: 1px solid var(--border);
@@ -64,6 +67,9 @@ html.lb-sepia:has([data-amr-network]) {
   border: 1px solid var(--border);
 }
 .lb-wrap .fb-head .lb-cat-blurb { margin-inline: 0 }
+/* A scene needs more room than a plate. */
+.lb-wrap .fb-head:has(.fb-turntable) { grid-template-columns: minmax(0, 1fr) minmax(260px, 50%) }
+.lb-wrap .fb-head:has(.fb-turntable) > .fb-plate { min-height: 300px }
 
 /* Series index and "read next" */
 .lb-wrap .fb-series-card.fb-series-card {
@@ -146,12 +152,21 @@ html.lb-sepia:has([data-amr-network]) {
 .fb-offline:has(canvas[data-drawn]) svg { display: none }
 
 @media (max-width: 740px) {
-  .lb-wrap .lb-card-v2 > .fb-plate { height: 96px }
+  .lb-wrap .lb-card-v2 > .fb-plate { height: clamp(150px, 46vw, 230px) }
+  /* From edge to edge. 16px is the page's own margin. */
+  .lb-wrap .fb-plate-article { height: clamp(260px, 78vw, 400px); margin-inline: -16px; border-inline: 0; border-radius: 0 }
   .lb-wrap .fb-head { grid-template-columns: minmax(0, 1fr); padding-top: 18px }
   .lb-wrap .fb-head > .fb-plate { grid-column: 1; grid-row: 1; min-height: 112px; margin-bottom: 20px }
+  .lb-wrap .fb-head:has(.fb-turntable) { grid-template-columns: minmax(0, 1fr); padding-top: 0 }
+  .lb-wrap .fb-head:has(.fb-turntable) > .fb-plate { min-height: clamp(250px, 72vw, 380px); margin-inline: -16px; border-inline: 0; border-radius: 0 }
   .lb-wrap .fb-series-card.fb-series-card { grid-template-columns: 92px minmax(0, 1fr) auto; gap: 4px 14px; padding-right: 14px }
   .lb-wrap .lb-read-next-card { grid-template-columns: minmax(0, 1fr) }
-  .lb-read-next-card > .fb-plate { height: 96px }
+  .lb-read-next-card > .fb-plate { height: clamp(140px, 42vw, 210px) }
+  /* Reading controls, large enough for a thumb. */
+  .lb-wrap .lb-breadcrumbs { margin-block: 6px 4px }
+  .lb-breadcrumbs a { padding-block: 9px }
+  .lb-wrap .lb-tag-cloud-chip { padding-block: 9px }
+  .lb-wrap :is(.lb-tts-btn, .lb-bookmark-btn) { min-height: 44px; padding-inline: 18px; font: 550 14px/1.2 Inter, system-ui, sans-serif; letter-spacing: 0 }
 }
 /* An article's plate travels from its card to the top of the article, and back. */
 ::view-transition-group(.fb-plate-travel) {

@@ -34,6 +34,25 @@ export const EMBLEMS = {
     k.tube(0, (t) => on(0.84 + t * 0.92), (t) => 0.115 * Math.min(1, 6 * t + 0.6, 6 * (1 - t)) ** 0.5, { rows: 40, cols: 18 });
   },
 
+  /** Tech */
+  chip(k) {
+    k.pose({ size: 0.42, yaw: -0.5, pitch: 0.5 });
+    k.ground();
+    pillow(k, 0, [0, 0.06, 0], 0.72, 0.16, 0.72);
+    // The core, raised in the middle.
+    k.box(1, [0, 0.26, 0], [0.62, 0.1, 0.62]);
+    for (const [x, z] of [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]]) k.box(0, [x, 0.33, z], [0.2, 0.07, 0.2]);
+    for (let side = 0; side < 4; side++) for (let i = -3; i <= 3; i++) {
+      const a = (side * Math.PI) / 2, out = (x: number, y: number): V3 => {
+        const along = i * 0.185;
+        return [x * Math.cos(a) - along * Math.sin(a), y, x * Math.sin(a) + along * Math.cos(a)];
+      };
+      k.rod(1, out(0.68, 0.06), out(0.95, 0.06), 0.038);
+      k.rod(1, out(0.95, 0.08), out(0.95, -0.2), 0.038);
+      k.rod(1, out(0.93, -0.18), out(1.12, -0.18), 0.038);
+    }
+  },
+
   /** Library */
   shelf(k) {
     k.pose({ size: 0.43, yaw: 0.5, pitch: 0.24 });

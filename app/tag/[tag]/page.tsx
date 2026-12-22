@@ -7,6 +7,7 @@ import { getArticlesByTag, getTagCount } from "@/lib/queries/articles";
 import { CATEGORY_PAGE_SIZE } from "@/lib/constants";
 import { decodeRouteParam, MAX_TAG_PARAM } from "@/lib/route-param";
 import Engraving from "@/components/Engraving";
+import { Exhibit } from "@/components/Exhibit";
 import ArticleCardV2 from "@/components/ArticleCardV2";
 import FeedAnimations from "@/components/FeedAnimations";
 import FeedLoadMore from "@/components/FeedLoadMore";
@@ -78,7 +79,7 @@ export default async function TagPage({ params }: Params) {
       </nav>
 
       <header className="lb-feed-header fb-head lb-reveal">
-        <Engraving seed={tag} />
+        <Exhibit seed={tag} />
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
           #{tag}
         </h1>

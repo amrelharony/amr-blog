@@ -15,6 +15,8 @@ export interface Camera {
   eye: V3;
   /** World to clip space, column by column as WebGL wants it. */
   matrix: Float32Array;
+  /** Half the picture's height divided by how much of the world it shows, one unit away. */
+  zoom: number;
   /** Where a point lands: -1 to 1 across and up, and its distance from the camera. */
   project(p: V3): { x: number; y: number; depth: number };
   /** The direction in which the camera sees a point of the picture. */
@@ -71,6 +73,7 @@ export function frame(eye: V3, at: V3, aspect: number, subject: V3[], margin: Ma
   return {
     eye,
     matrix,
+    zoom,
     project(p) {
       const v = minus(p, eye);
       const depth = dot(v, forward);

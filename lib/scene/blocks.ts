@@ -2,12 +2,12 @@
 // engraved ground, and their mirror image in it.
 import { sunlight, type Camera, type V3 } from "./camera";
 import { program, type Program } from "./gl";
+import { Shades } from "./shades";
 import { BLOCK_FRAGMENT, BLOCK_VERTEX, DEPTH_FRAGMENT, FLOOR_FRAGMENT, FLOOR_VERTEX } from "./block-shaders";
 import type { View } from "./stage";
 
 /** Numbers per block: foot x, y, z, size x, y, z, ink, brightness, windows in ink 0, all windows. */
 const STRIDE = 10;
-const SHADES = 1024;
 
 export interface Block {
   /** The middle of the block's foot. */
@@ -56,8 +56,7 @@ export class Blocks {
   private store: WebGLBuffer;
   private array: WebGLVertexArrayObject;
   private empty: WebGLVertexArrayObject;
-  private shades: WebGLTexture;
-  private dark: WebGLFramebuffer;
+  private shades: Shades;
 
   static create(gl: WebGL2RenderingContext, room: number): Blocks | null {
     const block = program(gl, BLOCK_VERTEX, BLOCK_FRAGMENT);
@@ -94,18 +93,7 @@ export class Blocks {
     attribute(3, 3, STRIDE, 3, 1);
     attribute(4, 4, STRIDE, 6, 1);
     gl.bindVertexArray(null);
-
-    this.shades = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this.shades);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADES, SHADES);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-    for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.LINEAR);
-    for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
-    this.dark = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.dark);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shades, 0);
-    gl.drawBuffers([gl.NONE]);
+    this.shades = new Shades(gl);
   }
 
   /** Draws the scene onto the film, which must be cleared and bound. */
@@ -126,17 +114,11 @@ export class Blocks {
     const all = () => gl.drawArraysInstanced(gl.TRIANGLES, 0, 30, count);
 
     // What the sun sees.
-    gl.disable(gl.BLEND);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.depthMask(true);
+    this.shades.begin();
     gl.bindVertexArray(this.array);
     gl.useProgram(this.depth.handle);
     gl.uniformMatrix4fv(this.depth.at.view, false, cast);
     gl.uniform1f(this.depth.at.flip, 1);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.dark);
-    gl.viewport(0, 0, SHADES, SHADES);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
     all();
     view.film.begin();
 
@@ -147,9 +129,7 @@ export class Blocks {
       gl.uniform3fv(at.inks, view.inks);
       gl.uniform1f(at.light, view.light ? 1 : 0);
       gl.uniform1f(at.gap, 3.4 * view.scale);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.shades);
-      gl.uniform1i(at.shades, 0);
+      this.shades.use(at.shades);
       return at;
     };
     const at = start(this.block);
@@ -190,8 +170,7 @@ export class Blocks {
     for (const p of [this.block, this.depth, this.floor]) gl.deleteProgram(p.handle);
     for (const b of [this.corners, this.store]) gl.deleteBuffer(b);
     for (const a of [this.array, this.empty]) gl.deleteVertexArray(a);
-    gl.deleteTexture(this.shades);
-    gl.deleteFramebuffer(this.dark);
+    this.shades.destroy();
   }
 }
 

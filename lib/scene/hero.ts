@@ -10,6 +10,7 @@ import { Pace } from "./pace";
 import {
   GROUND_FRAGMENT, GROUND_VERTEX, RING_FRAGMENT, RING_VERTEX, RIPPLE_FRAGMENT, SEA_FRAGMENT, SEA_VERTEX,
 } from "./shaders";
+import { onTilt } from "./tilt";
 
 const RING = { along: 440, around: 36 };
 const SEA = { across: 220, deep: 190 };
@@ -321,6 +322,7 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     dive = Math.min(1, Math.max(0, window.scrollY / Math.max(1, canvas.clientHeight)));
   };
 
+  let offTilt = () => {};
   const watcher = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting && !still;
     if (visible && !frame) {
@@ -343,6 +345,10 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
   } else {
     onScroll();
     window.addEventListener("pointermove", onPointer, { passive: true });
+    offTilt = onTilt((x, y) => {
+      aim.x = x;
+      aim.y = y;
+    });
     window.addEventListener("scroll", onScroll, { passive: true });
   }
   sizer.observe(canvas);
@@ -357,6 +363,7 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
       watcher.disconnect();
       sizer.disconnect();
       window.removeEventListener("pointermove", onPointer);
+      offTilt();
       window.removeEventListener("scroll", onScroll);
       discard();
       release(gl, ...pool);

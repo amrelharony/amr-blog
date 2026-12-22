@@ -1,5 +1,5 @@
 "use client";
-import { ViewTransition, useLayoutEffect, useRef } from "react";
+import { ViewTransition, useLayoutEffect, useRef, type ReactNode } from "react";
 import { engrave, motifFor, type Motif } from "@/lib/engraving";
 import { drawEngraving } from "@/lib/engraving-flat";
 import { relief } from "@/lib/scene/relief";
@@ -32,7 +32,7 @@ function drawFlat(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, seed
  * (lib/engraving.ts), lit in relief by lib/scene/relief.ts. The plate lifts towards
  * the reader while the link around it is hovered or focused.
  */
-export default function Engraving({ seed, category, motif, focus, travels, follows, className = "" }: {
+export default function Engraving({ seed, category, motif, focus, travels, follows, className = "", children }: {
   seed: string;
   category?: string | null;
   /** Overrides the category's own figure. */
@@ -46,6 +46,8 @@ export default function Engraving({ seed, category, motif, focus, travels, follo
   /** Turns with the page's scroll and with the pointer wherever it is, for the one large plate on a page. */
   follows?: boolean;
   className?: string;
+  /** A scene that takes over from the plate once it has drawn. */
+  children?: ReactNode;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const figure = motif ?? motifFor(category, seed);
@@ -89,6 +91,7 @@ export default function Engraving({ seed, category, motif, focus, travels, follo
   const plate = (
     <span className={`fb-plate ${className}`} aria-hidden="true">
       <canvas ref={ref} />
+      {children}
     </span>
   );
   if (!travels) return plate;

@@ -4,6 +4,7 @@ import { Film } from "./film";
 import { inksOf, onLightPaper, retire } from "./gl";
 import { Pace } from "./pace";
 import type { Camera, V3 } from "./camera";
+import { onTilt } from "./tilt";
 
 /** What an act needs to know to draw one frame. */
 export interface View {
@@ -19,7 +20,7 @@ export interface View {
   /** Seconds since the scene first showed, and since the last frame. */
   time: number;
   elapsed: number;
-  /** The pointer over the window, eased: -1 to 1, rightwards and upwards. */
+  /** The pointer over the window, or the lean of a phone, eased: -1 to 1, rightwards and upwards. */
   aim: { x: number; y: number };
   /** The reader asked for less motion, or the device can't keep up: skip to where things end. */
   still: boolean;
@@ -32,6 +33,8 @@ export interface Act {
   hover?(at: { x: number; y: number } | null): void;
   /** Dragged by so many CSS pixels. */
   drag?(dx: number, dy: number): void;
+  /** Let go of after a drag. */
+  release?(): void;
   /** Clicked or tapped. */
   press?(at: { x: number; y: number }, touch: boolean): void;
   destroy(): void;
@@ -181,10 +184,12 @@ export function stage(canvas: HTMLCanvasElement, still: boolean, open: (gl: WebG
   const onUp = (e: PointerEvent) => {
     // A press that wandered was a drag, not a click.
     if (held && held.far < 8) act.press?.(place(e), e.pointerType === "touch");
+    if (held) act.release?.();
     held = null;
     wake();
   };
   const onLeave = (e: PointerEvent) => {
+    if (held) act.release?.();
     held = null;
     if (e.pointerType !== "touch") act.hover?.(null);
     wake();
@@ -192,6 +197,11 @@ export function stage(canvas: HTMLCanvasElement, still: boolean, open: (gl: WebG
 
   refresh();
   if (!still) window.addEventListener("pointermove", onWindow, { passive: true });
+  const offTilt = still ? () => {} : onTilt((x, y) => {
+    aim.x = x;
+    aim.y = -y;
+    if (!view.still) wake();
+  });
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointerup", onUp);
@@ -208,6 +218,7 @@ export function stage(canvas: HTMLCanvasElement, still: boolean, open: (gl: WebG
       watcher.disconnect();
       sizer.disconnect();
       window.removeEventListener("pointermove", onWindow);
+      offTilt();
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointerup", onUp);
