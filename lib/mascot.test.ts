@@ -37,8 +37,22 @@ function mount(granted = true, reduced = false) {
   const actor = runInNewContext("window.AmrSprite.mount", { window: win })(element(), { assets: "/amr/", site: "test" });
   const tilt = (gamma: number) => win.dispatchEvent(Object.assign(new Event("deviceorientation"), { beta: 45, alpha: 0, gamma }));
   const listeners = () => ["devicemotion","deviceorientation"].map(type => getEventListeners(win,type).length);
-  return { actor, figure, tilt, listeners, connection };
+  return { actor, figure, tilt, listeners, connection, replyPose: runInNewContext("window.AmrSprite.replyPose", { window: win }) };
 }
+
+test("chat matches the question and reserves playful greetings for direct messages", () => {
+  const { actor, replyPose } = mount();
+  try {
+    assert.equal(replyPose("  شكرا!  "), "thanks");
+    assert.equal(replyPose("It's my birthday!"), "birthday");
+    assert.equal(replyPose("Can I get a book for a birthday?"), "sign");
+    assert.equal(replyPose("I'm worried about my budget"), "listen");
+    assert.equal(replyPose("Compare these books"), "compare");
+    assert.equal(replyPose("كيف أبحث عن كتاب؟"), "sign");
+    assert.equal(replyPose("How do I prepare for mentoring?"), "memo");
+    assert.equal(replyPose("What is Fintech Bilinguals?"), null);
+  } finally { actor.destroy(); }
+});
 
 test("tilt waits for consent, survives bandwidth changes and detaches when hidden or disabled", async () => {
   const { actor, figure, tilt, listeners, connection } = mount();

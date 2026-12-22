@@ -169,6 +169,9 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
 .amr-options button { width: 100%; justify-content: flex-start; padding: 0 10px; font-size: 14px }
 .amr-options span { margin-left: auto; color: var(--amr-muted); font-weight: 600 }
 .amr-options p { font-size: 13px; padding: 3px 10px 8px; color: var(--amr-muted) }
+@media (prefers-reduced-motion: reduce), (prefers-reduced-data: reduce) {
+  .amr-options .amr-gestures { display: none }
+}
 .amr-options button[aria-pressed=true] span { color: var(--amr-key) }
 .amr-host { grid-area: figure; position: relative; width: 42px; height: 62px }
 .amr-start .amr-top {
