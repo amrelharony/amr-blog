@@ -70,6 +70,8 @@ The app must grant scopes **`w_member_social`** (post via `/rest/posts`) and
 
 ## Verify
 
+- Dry run first: Actions → **Run workflow** with **dry_run** ticked lists what would be posted and
+  checks the token, without posting or changing any row.
 - `gh workflow run "Publish Scheduled Posts to LinkedIn"` (or Actions → **Run workflow**).
 - In the run logs, look for `LinkedIn post created` and that image-upload logs show
   `owner: urn:li:person:<new sub>`.

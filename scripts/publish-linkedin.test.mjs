@@ -12,6 +12,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 let db;
 let posts;
 let onPost; // LinkedIn's reply to POST /rest/posts
+let onUserinfo; // LinkedIn's reply to the dry run's token check
 let onPatch; // optional override for a Supabase write; return undefined to let it through
 
 const article = (id, fields = {}) => ({
@@ -77,6 +78,7 @@ async function fakeFetch(input, init = {}) {
     posts.push(body.content?.article?.title ?? body.commentary);
     return onPost();
   }
+  if (url.href === "https://api.linkedin.com/v2/userinfo") return onUserinfo();
   throw new Error(`unexpected request: ${url.href}`);
 }
 
@@ -91,6 +93,7 @@ beforeEach(() => {
   db = { longform_articles: [], microblog: [] };
   posts = [];
   onPost = () => new Response(null, { status: 201, headers: { "x-restli-id": "urn:li:share:1" } });
+  onUserinfo = () => json({ sub: "test" });
   onPatch = undefined;
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   vi.stubGlobal("fetch", fakeFetch);
@@ -101,6 +104,7 @@ beforeEach(() => {
   vi.stubEnv("LINKEDIN_ACCESS_TOKEN", "test");
   vi.stubEnv("LINKEDIN_PERSON_URN", "urn:li:person:test");
   vi.stubEnv("LINKEDIN_REFRESH_TOKEN", "");
+  vi.stubEnv("LINKEDIN_DRY_RUN", "");
   vi.stubEnv("LINKEDIN_MAX_AGE_HOURS", "");
   vi.stubEnv("LINKEDIN_MAX_PER_RUN", "");
 });
@@ -228,6 +232,29 @@ describe("never posting twice", () => {
     onPatch = undefined;
     await run();
     expect(posts).toHaveLength(1);
+  });
+});
+
+describe("dry run", () => {
+  beforeEach(() => {
+    vi.stubEnv("LINKEDIN_DRY_RUN", "true");
+    db.longform_articles = [article("a")];
+    onPatch = () => { throw new Error("a dry run must not write"); };
+  });
+
+  it("names the article without posting or claiming it", async () => {
+    await run();
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('Would post article "Title a"'));
+    expect(posts).toEqual([]);
+    expect(db.longform_articles[0].linkedin_posted).toBe(false);
+  });
+
+  it("fails when the token is expired or belongs to someone else", async () => {
+    onUserinfo = () => new Response("", { status: 401 });
+    await expect(run()).rejects.toThrow("token check failed: 401");
+    onUserinfo = () => json({ sub: "other" });
+    await expect(run()).rejects.toThrow("different account");
+    expect(posts).toEqual([]);
   });
 });
 

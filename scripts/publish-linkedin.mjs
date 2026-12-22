@@ -30,6 +30,9 @@ const MAX_AGE_HOURS = Math.min(Number(process.env.LINKEDIN_MAX_AGE_HOURS) || 48,
 const MAX_PER_RUN = Number(process.env.LINKEDIN_MAX_PER_RUN) || 5;
 let runBudget = MAX_PER_RUN;
 
+// Report what would be posted, and whether the token works, without writing anything.
+const DRY_RUN = process.env.LINKEDIN_DRY_RUN === 'true';
+
 // Per-item failures are caught so one bad row can't abort the rest of the run — but
 // they must still fail the process, or the hourly workflow reports success while
 // nothing was posted (e.g. an expired access token 401s every single item).
@@ -425,6 +428,24 @@ async function publishArticles() {
   }
 }
 
+// Only GET requests: two Supabase reads and LinkedIn's "who am I".
+async function dryRun() {
+  console.log('DRY RUN: nothing will be posted or changed.');
+  for (const row of takeBatch(await sbQuery('microblog', dueFilter('id,created_at,scheduled_at')), 'thought')) {
+    console.log(`  Would post thought ${row.id} (${row.scheduled_at || row.created_at})`);
+  }
+  for (const row of takeBatch(await sbQuery('longform_articles', dueFilter('id,title,created_at,scheduled_at')), 'article')) {
+    console.log(`  Would post article "${row.title}" (${row.id}, ${row.scheduled_at || row.created_at})`);
+  }
+  const res = await fetch('https://api.linkedin.com/v2/userinfo', {
+    headers: { 'Authorization': `Bearer ${LI_TOKEN_VAR.value}` }
+  });
+  if (!res.ok) throw new Error(`LinkedIn token check failed: ${res.status}`);
+  const matches = LI_PERSON === `urn:li:person:${(await res.json()).sub}`;
+  if (!matches) throw new Error('LinkedIn token works, but belongs to a different account than LINKEDIN_PERSON_URN');
+  console.log('LinkedIn token works and matches LINKEDIN_PERSON_URN.');
+}
+
 export async function main() {
   if (!SB_URL || !SB_KEY || !LI_TOKEN_VAR.value || !LI_PERSON) {
     throw new Error('Missing required environment variables');
@@ -432,6 +453,8 @@ export async function main() {
 
   const ts = new Date().toISOString();
   console.log(`[${ts}] LinkedIn publish run starting...`);
+
+  if (DRY_RUN) return dryRun();
 
   await refreshTokenIfNeeded();
   await publishThoughts();
