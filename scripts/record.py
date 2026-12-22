@@ -29,16 +29,16 @@ MACHINES, SHARE = 8, 60
 MINUTES = float(os.environ.get("MINUTES", 300))
 
 
-def get(path):
-    for attempt in range(3):
+def get(path, waits=(5, 15)):
+    for wait in (*waits, None):
         try:
             request = urllib.request.Request(SITE + path, headers={"User-Agent": "record-articles"})
             with urllib.request.urlopen(request, timeout=60) as response:
                 return json.load(response)
         except (OSError, ValueError):
-            if attempt == 2:
+            if wait is None:
                 raise
-            time.sleep(5 * (attempt + 1))
+            time.sleep(wait)
 
 
 def gh(*arguments, check=True):
@@ -73,7 +73,8 @@ def due():
 
 
 def plan():
-    releases = {article["release"] for article in get("/api/voice")}
+    # A merge starts this while the site is still being put online.
+    releases = {article["release"] for article in get("/api/voice", waits=(30, 60, 120, 240))}
     there = set(gh("api", "--paginate", "repos/{owner}/{repo}/releases?per_page=100", "--jq", ".[].tag_name").split())
     for release in sorted(releases - there):
         gh("release", "create", release, "--latest=false", "--title", f"Recordings {release.removeprefix('voice-')}",
