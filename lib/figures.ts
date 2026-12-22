@@ -3,21 +3,21 @@
 // its viewpoint drawn from the article's seed. Pure math, no DOM.
 import type { Ink, Stroke, Surface } from "./engraving";
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 type Path = (t: number) => V3;
 
 const TAU = Math.PI * 2;
 const other = (ink: Ink): Ink => (ink ? 0 : 1);
-const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+export const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: V3): V3 => add([0, 0, 0], a, 1 / (Math.hypot(...a) || 1));
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-const turnX = ([x, y, z]: V3, a: number): V3 => [x, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
+export const turnX = ([x, y, z]: V3, a: number): V3 => [x, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
 const turnY = ([x, y, z]: V3, a: number): V3 => [x * Math.cos(a) + z * Math.sin(a), y, z * Math.cos(a) - x * Math.sin(a)];
-const turnZ = ([x, y, z]: V3, a: number): V3 => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z];
+export const turnZ = ([x, y, z]: V3, a: number): V3 => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z];
 
 /** Straight lines between points, or curves with rounded corners when `round` is given. */
 function through(points: V3[], round = 0): Path {
@@ -222,7 +222,7 @@ export class Kit {
 }
 
 /** Radius by height for the turned figures, as [height, radius] pairs. */
-function turned(pairs: [number, number][]): (t: number) => [number, number] {
+export function turned(pairs: [number, number][]): (t: number) => [number, number] {
   const path = through(pairs.map(([y, r]) => [r, y, 0]), 0.45);
   return (t) => {
     const [r, y] = path(t);

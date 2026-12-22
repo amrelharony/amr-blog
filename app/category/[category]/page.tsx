@@ -136,7 +136,7 @@ export default async function CategoryPage({ params }: Params) {
       <main id="lbGrid" role="feed" aria-label="Article list">
         {articles.length === 0 ? (
           <div className="lb-empty" role="status">
-            <div className="lb-empty-icon">🗂️</div>
+            <Engraving className="fb-medallion" seed="carton" motif="carton" focus={0.5} />
             No articles in this category yet.
           </div>
         ) : (

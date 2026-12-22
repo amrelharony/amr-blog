@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { prefersReducedMotion } from "@/lib/reveal";
 import type { Scene } from "@/lib/scene/hero";
+import { onTheme } from "@/lib/scene/theme";
 import Engraving from "./Engraving";
 
 /**
@@ -31,8 +32,7 @@ export default function HeroScene({ stand, className }: { stand: string; classNa
       fallBack();
     };
     canvas.addEventListener("webglcontextlost", onLost);
-    const theme = new MutationObserver(() => scene?.refresh());
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    const offTheme = onTheme(() => scene?.refresh());
 
     import("@/lib/scene/hero")
       .then(({ createScene }) => {
@@ -45,7 +45,7 @@ export default function HeroScene({ stand, className }: { stand: string; classNa
       });
     return () => {
       cancelled = true;
-      theme.disconnect();
+      offTheme();
       canvas.removeEventListener("webglcontextlost", onLost);
       scene?.destroy();
     };

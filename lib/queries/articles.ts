@@ -113,36 +113,36 @@ export async function getAllPublishedForSitemap(): Promise<
   return out;
 }
 
-/** Every published article's archive fields (slug/title/date), paged past the cap. */
+/** Every published article's archive fields (slug/title/date/category), paged past the cap. */
 export async function getAllPublishedForArchive(): Promise<
-  Pick<ArticleCard, "slug" | "title" | "created_at">[]
+  Pick<ArticleCard, "slug" | "title" | "created_at" | "category">[]
 > {
   const sb = createPublicClient();
-  const out: Pick<ArticleCard, "slug" | "title" | "created_at">[] = [];
+  const out: Pick<ArticleCard, "slug" | "title" | "created_at" | "category">[] = [];
   for (let from = 0; from < 200000; from += PG_PAGE) {
     const { data, error } = await sb
       .from("longform_articles")
-      .select("slug,title,created_at")
+      .select("slug,title,created_at,category")
       .eq("published", true)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .range(from, from + PG_PAGE - 1);
     if (error) throw error;
-    const rows = (data ?? []) as Pick<ArticleCard, "slug" | "title" | "created_at">[];
+    const rows = (data ?? []) as Pick<ArticleCard, "slug" | "title" | "created_at" | "category">[];
     out.push(...rows);
     if (rows.length < PG_PAGE) break;
   }
   return out;
 }
 
-/** Every published article's tags array (for the /tags index), paged past the cap. */
+/** Every published article's tags and category (for the /tags index), paged past the cap. */
 export async function getAllPublishedTagRows(): Promise<TopicRow[]> {
   const sb = createPublicClient();
   const out: TopicRow[] = [];
   for (let from = 0; from < 200000; from += PG_PAGE) {
     const { data, error } = await sb
       .from("longform_articles")
-      .select("slug,tags")
+      .select("slug,tags,category")
       .eq("published", true)
       .order("id", { ascending: true })
       .range(from, from + PG_PAGE - 1);

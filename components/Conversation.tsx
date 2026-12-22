@@ -1,3 +1,10 @@
+"use client";
+import { useRef } from "react";
+import { useScene } from "./useScene";
+import styles from "./scenes.module.css";
+
+const start = async (canvas: HTMLCanvasElement, still: boolean) => (await import("@/lib/scene/soundscape")).createSoundscape(canvas, still);
+
 // The podcast's mark: one line of talk with two voices. The host reads above the
 // line in teal and the guest below it in copper, each taking turns to lead.
 const BARS = 72;
@@ -14,11 +21,20 @@ function bars(voice: 0 | 1): string {
   return d;
 }
 
-export default function Conversation({ className }: { className?: string }) {
+/**
+ * Two voices in 3D (lib/scene/soundscape.ts). The flat drawing holds its place until the
+ * scene has drawn, and stays where the browser can't run it. Both need dark paper.
+ */
+export default function Conversation({ className = "" }: { className?: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const { failed } = useScene(canvas, start);
   return (
-    <svg className={className} viewBox={`0 0 ${BARS * 8} 100`} preserveAspectRatio="xMidYMid slice" fill="none" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-      <path d={bars(0)} stroke="#80d7c6" />
-      <path d={bars(1)} stroke="#e7b576" />
-    </svg>
+    <div className={`${styles.talk} ${className}`} aria-hidden="true">
+      {!failed && <canvas ref={canvas} className="fb-scene" />}
+      <svg viewBox={`0 0 ${BARS * 8} 100`} preserveAspectRatio="xMidYMid slice" fill="none" strokeWidth="2.6" strokeLinecap="round">
+        <path d={bars(0)} stroke="#80d7c6" />
+        <path d={bars(1)} stroke="#e7b576" />
+      </svg>
+    </div>
   );
 }

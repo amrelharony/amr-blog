@@ -10,12 +10,13 @@
 // Two inks are always interwoven, one for each language the site speaks:
 // ink 0 is technology (teal) and ink 1 is business (copper).
 
+import { EMBLEMS, type EmblemName } from "./emblems";
 import { figureIndex, hash } from "./figure-order";
 import { FIGURES, Kit, type FigureName } from "./figures";
 
 type LineFigure = "rosette" | "orbits" | "ribbon" | "lattice";
-/** What a plate shows: one of the four flat line figures, or a solid from lib/figures.ts. */
-export type Motif = LineFigure | FigureName;
+/** What a plate shows: one of the four flat line figures, a solid from lib/figures.ts, or an emblem from lib/emblems.ts. */
+export type Motif = LineFigure | FigureName | EmblemName;
 export type Ink = 0 | 1;
 
 /**
@@ -62,6 +63,7 @@ export interface EngravingOptions {
 }
 
 const TAU = Math.PI * 2;
+/** The figures that articles choose from. */
 export const MOTIFS = ["rosette", "orbits", "ribbon", "lattice", ...(Object.keys(FIGURES) as FigureName[])] as const;
 const CATEGORY_MOTIF: Record<string, Motif> = {
   fintech: "rosette",
@@ -122,10 +124,11 @@ export function engrave(seed: string, options: EngravingOptions): Plate {
   // article go on to use the same numbers.
   const drift = pick(0.36, 0.64);
   const cx = aspect * (options.focus ?? drift);
-  if (motif in FIGURES) {
+  const recipe = { ...FIGURES, ...EMBLEMS }[motif as FigureName | EmblemName];
+  if (recipe) {
     // Solids stay near the middle, where they can fill the plate.
     const kit = new Kit(random, aspect, options.focus === undefined ? aspect * (0.5 + (drift - 0.5) * 0.5) : cx, detail);
-    FIGURES[motif as FigureName](kit);
+    recipe(kit);
     return kit;
   }
   const out: Stroke[] = [];

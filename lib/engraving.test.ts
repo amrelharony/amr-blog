@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORIES } from "./categories";
+import { EMBLEMS, type EmblemName } from "./emblems";
 import { engrave, motifFor, MOTIFS } from "./engraving";
 import { engravingSvg } from "./engraving-flat";
 import { FIGURE_COUNT, figureIndex } from "./figure-order";
 
+const ALL = [...MOTIFS, ...(Object.keys(EMBLEMS) as EmblemName[])];
 const look = { width: 400, height: 200, inks: ["#00aa00", "#aa0000"], ground: "#10282e", light: false, lineWidth: 1 } as const;
 
 describe("engravings", () => {
   it("draws the same plate for the same seed, and a different one for another", () => {
-    for (const motif of MOTIFS) {
+    for (const motif of ALL) {
       const plate = (seed: string) => engravingSvg(engrave(seed, { motif, aspect: 2, detail: 0.15 }), look);
       expect(plate("open-banking"), motif).toBe(plate("open-banking"));
       expect(plate("open-banking"), motif).not.toBe(plate("legacy-systems"));
@@ -16,7 +18,7 @@ describe("engravings", () => {
   });
 
   it("uses both inks, and only points a plate can show, at every plate shape", () => {
-    for (const motif of MOTIFS) for (const aspect of [0.8, 1, 3.6]) {
+    for (const motif of ALL) for (const aspect of [0.8, 1, 3.6]) {
       const { strokes, surfaces } = engrave("open-banking", { motif, aspect, density: 0.55 });
       const inks = surfaces.length ? surfaces.map((s) => s.ink) : strokes.map((s) => s.ink);
       expect(new Set(inks), motif).toEqual(new Set([0, 1]));
@@ -37,6 +39,10 @@ describe("which figure a page shows", () => {
   it("gives each category its own figure, whatever the page", () => {
     expect(new Set(CATEGORIES.map((c) => motifFor(c.label, "x"))).size).toBe(CATEGORIES.length);
     expect(motifFor("Leadership", "x")).toBe(motifFor("leadership", "y"));
+  });
+
+  it("keeps the emblems of the site's own pages away from articles", () => {
+    for (const name of Object.keys(EMBLEMS)) expect(MOTIFS).not.toContain(name);
   });
 
   it("has as many figures as the spacing table counts on", () => {

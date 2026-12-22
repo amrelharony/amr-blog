@@ -2,6 +2,7 @@ import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import Engraving from "@/components/Engraving";
 import SearchPageClient from "@/components/SearchPageClient";
 
 export const metadata: Metadata = {
@@ -28,9 +29,9 @@ export default function SearchPage() {
       {/* Skip-link landing point (app/layout.tsx renders the link itself). */}
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
-      <header className="lb-feed-header lb-reveal">
+      <header className="lb-feed-header fb-head lb-reveal">
+        <Engraving seed="search" motif="lens" />
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
-          <i className="fa-solid fa-magnifying-glass" aria-hidden="true" style={{ marginRight: 14, opacity: 0.85 }} />
           Search
         </h1>
         <div className="lb-feed-line" aria-hidden="true" />

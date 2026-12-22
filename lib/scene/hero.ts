@@ -4,10 +4,11 @@
 // real wave simulation on the GPU, so the pointer and the strands themselves leave
 // ripples, and it carries a planar reflection of the ring. See lib/scene/shaders.ts
 // for how light becomes line width.
-import { COVER, program, release, rgb, target, type Program, type Target } from "./gl";
+import { Film } from "./film";
+import { COVER, inksOf, onLightPaper, program, release, retire, target, type Program, type Target } from "./gl";
+import { Pace } from "./pace";
 import {
-  FINISH_FRAGMENT, GLOW_FRAGMENT, GROUND_FRAGMENT, GROUND_VERTEX, RING_FRAGMENT, RING_VERTEX,
-  RIPPLE_FRAGMENT, SEA_FRAGMENT, SEA_VERTEX,
+  GROUND_FRAGMENT, GROUND_VERTEX, RING_FRAGMENT, RING_VERTEX, RIPPLE_FRAGMENT, SEA_FRAGMENT, SEA_VERTEX,
 } from "./shaders";
 
 const RING = { along: 440, around: 36 };
@@ -73,13 +74,13 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     sea: program(gl, SEA_VERTEX, SEA_FRAGMENT),
     ground: program(gl, GROUND_VERTEX, GROUND_FRAGMENT),
     ripple: program(gl, COVER, RIPPLE_FRAGMENT),
-    glow: program(gl, COVER, GLOW_FRAGMENT),
-    finish: program(gl, COVER, FINISH_FRAGMENT),
   };
-  if (Object.values(built).some((p) => !p)) {
+  const maybe = Film.create(gl);
+  if (!maybe || Object.values(built).some((p) => !p)) {
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     return null;
   }
+  const film = maybe;
   const programs = built as Record<keyof typeof built, Program>;
   const ring = mesh(gl, RING.along, RING.around);
   const sea = mesh(gl, SEA.across, SEA.deep);
@@ -89,18 +90,12 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     target(gl, floats ? POOL_CELLS : 1, floats ? POOL_CELLS : 1, floats),
     target(gl, floats ? POOL_CELLS : 1, floats ? POOL_CELLS : 1, floats),
   ];
-  let sharp: { frame: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer } | null = null;
   let mirror: Target | null = null;
   let mirrorDepth: WebGLRenderbuffer | null = null;
-  let flat: Target | null = null;
-  let glow: Target[] = [];
 
-  let quality = 1;
-  // Average milliseconds per frame, the same before the last drop in quality, and whether
-  // the browser rather than the device sets the speed.
-  let pace = 16, before = 0, paced = false;
+  const pace = new Pace();
   let scale = 1;
-  let inks = new Float32Array(6);
+  let inks: Float32Array = new Float32Array(6);
   let light = 0;
   let lens = [1, 1, 0, 0];
   let focal = 1;
@@ -111,20 +106,14 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
   let frame = 0;
   let last = 0;
   let pending = 0;
-  let slow = 0;
   let dive = 0;
   const aim = { x: 0, y: 0 };
   const eased = { x: 0, y: 0, dive: 0 };
   const touch = { x: 0, z: 0, strength: 0 };
 
   function discard() {
-    if (sharp) {
-      gl.deleteFramebuffer(sharp.frame);
-      gl.deleteRenderbuffer(sharp.color);
-      gl.deleteRenderbuffer(sharp.depth);
-    }
     gl.deleteRenderbuffer(mirrorDepth);
-    release(gl, mirror, flat, ...glow);
+    release(gl, mirror);
   }
 
   function resize() {
@@ -132,7 +121,7 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     const stand = anchor.getBoundingClientRect();
     if (!box.width || !box.height || !stand.height) return;
     // Very large windows are drawn a little softer rather than slower.
-    const wanted = Math.min(window.devicePixelRatio || 1, 2) * quality;
+    const wanted = Math.min(window.devicePixelRatio || 1, 2) * pace.quality;
     scale = Math.min(wanted, Math.sqrt(4_200_000 / (box.width * box.height)));
     const width = Math.max(2, Math.round(box.width * scale));
     const height = Math.max(2, Math.round(box.height * scale));
@@ -146,37 +135,20 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
       ((stand.left + stand.width / 2 - box.left) / box.width) * 2 - 1, 1 - (horizon / box.height) * 2,
     ];
 
-    if (canvas.width === width && canvas.height === height && sharp) return;
+    if (!film.resize(width, height)) return;
     canvas.width = width;
     canvas.height = height;
     discard();
-    const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number);
-    const buffer = (format: number, w: number, h: number, count: number) => {
-      const made = gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, made);
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, count, format, w, h);
-      return made;
-    };
-    sharp = {
-      frame: gl.createFramebuffer(),
-      color: buffer(gl.RGBA8, width, height, samples),
-      depth: buffer(gl.DEPTH_COMPONENT24, width, height, samples),
-    };
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sharp.frame);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, sharp.color);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, sharp.depth);
-    const half = (n: number, by: number) => Math.max(1, Math.round(n / by));
-    mirror = target(gl, half(width, 2.5), half(height, 2.5));
-    mirrorDepth = buffer(gl.DEPTH_COMPONENT24, mirror.width, mirror.height, 0);
+    mirror = target(gl, Math.max(1, Math.round(width / 2.5)), Math.max(1, Math.round(height / 2.5)));
+    mirrorDepth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, mirrorDepth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, mirror.width, mirror.height);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, mirrorDepth);
-    flat = target(gl, width, height);
-    glow = [4, 4, 10, 10].map((by) => target(gl, half(width, by), half(height, by)));
   }
 
   function readInks() {
-    const css = getComputedStyle(canvas);
-    inks = new Float32Array([...rgb(css.getPropertyValue("--ink-tech")), ...rgb(css.getPropertyValue("--ink-business"))]);
-    light = document.documentElement.classList.contains("light-mode") || document.documentElement.classList.contains("lb-sepia") ? 1 : 0;
+    inks = inksOf(canvas);
+    light = onLightPaper() ? 1 : 0;
   }
 
   const pose = () => [-0.1 + eased.y * 0.1, 0.5 + eased.x * 0.34 + Math.sin(time * 0.11) * 0.12] as const;
@@ -264,7 +236,7 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
   }
 
   function draw() {
-    if (!sharp || !mirror || !flat || gl.isContextLost()) return;
+    if (!mirror || gl.isContextLost()) return;
     const near = eased.dive * eased.dive * (3 - 2 * eased.dive);
     const view = [eased.x * 0.22, 0.62 + near * 0.34 - eased.y * 0.05, EYE - near * 3.1];
     const lamp = [-1.7 + eased.x * 3.2, 3.1 - eased.y * 1.3, 3.0];
@@ -275,9 +247,7 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     drawRing(view, lamp, true);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sharp.frame);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    film.begin();
     drawRing(view, lamp, false);
 
     bind(programs.sea, view);
@@ -292,55 +262,18 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     gl.bindVertexArray(empty);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sharp.frame);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, flat.frame);
-    gl.blitFramebuffer(0, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-
-    // Bright lines glow on dark paper. On light paper, ink doesn't.
-    gl.disable(gl.DEPTH_TEST);
-    if (!light) {
-      const p = programs.glow;
-      gl.useProgram(p.handle);
-      let from = flat;
-      glow.forEach((to, i) => {
-        sample(p, "image", 0, from.texture);
-        gl.uniform2f(p.at.cell, 1.5 / to.width, 1.5 / to.height);
-        gl.uniform1f(p.at.threshold, i === 0 ? 0.62 : -1);
-        into(to);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        from = to;
-      });
-    }
-    const p = programs.finish;
-    gl.useProgram(p.handle);
-    sample(p, "image", 0, flat.texture);
-    sample(p, "near", 1, glow[1].texture);
-    sample(p, "wide", 2, glow[3].texture);
-    gl.uniform1f(p.at.glow, light ? 0 : 1);
-    into(null);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    film.end(light === 1);
     canvas.dataset.drawn = "";
   }
 
-  /** Trades resolution for speed, and settles for a still picture where that isn't enough. */
+  /** Settles for a still picture where a lower resolution isn't enough. */
   function keepUp(passed: number) {
-    if (passed < 400) pace += (passed - pace) * 0.05;
-    slow = passed > 24 && passed < 400 ? slow + 1 : Math.max(0, slow - 0.5);
-    if (slow <= 45) return;
-    if (reveal === 1 && pace > (paced || quality <= 0.5 ? 50 : 90)) {
-      quality = 1;
+    const verdict = pace.check(passed, reveal === 1);
+    if (verdict === "fine") return;
+    if (verdict === "rest") {
       visible = false;
       watcher.disconnect();
-    } else if (!paced && before && pace > before * 0.88) {
-      // Fewer pixels didn't help: the browser itself is holding frames back, as phones
-      // do to save power. Sharp and steady is better than blurred and steady.
-      paced = true;
-      quality += 0.17;
-    } else if (!paced && quality > 0.5) {
-      before = pace;
-      quality -= 0.17;
-    } else return;
-    slow = 0;
+    }
     resize();
     if (!visible) draw();
   }
@@ -433,6 +366,8 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
       }
       gl.deleteVertexArray(empty);
       Object.values(programs).forEach((p) => gl.deleteProgram(p.handle));
+      film.destroy();
+      retire(canvas, gl);
     },
   };
 }

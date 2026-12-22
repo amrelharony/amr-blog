@@ -62,7 +62,7 @@ export default async function SeriesIndexPage() {
         ))}
         {series.length === 0 && (
           <div className="lb-empty" role="status">
-            <div className="lb-empty-icon">📚</div>
+            <Engraving className="fb-medallion" seed="shelf" motif="shelf" focus={0.5} />
             No series yet.
           </div>
         )}

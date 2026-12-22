@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Engraving from "@/components/Engraving";
 import LibraryClient from "@/components/LibraryClient";
 
 export const metadata: Metadata = {
@@ -27,9 +28,9 @@ export default function LibraryPage() {
       {/* Skip-link landing point (app/layout.tsx renders the link itself). */}
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
-      <header className="lb-feed-header lb-reveal">
+      <header className="lb-feed-header fb-head lb-reveal">
+        <Engraving seed="library" motif="shelf" />
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
-          <i className="fa-solid fa-book-bookmark" aria-hidden="true" style={{ marginRight: 14, opacity: 0.85 }} />
           Your library
         </h1>
         <p className="lb-feed-sub">SAVES · HIGHLIGHTS · HISTORY — ON THIS DEVICE</p>

@@ -135,7 +135,15 @@ html.lb-sepia:has([data-amr-network]) {
   box-shadow: none;
 }
 
+/* Thoughts and the newsletter */
+.fb-plate-notes { height: 150px; margin-bottom: 20px; border-radius: 15px; border: 1px solid var(--border) }
+.lb-newsletter > .fb-plate-letter { height: 150px; margin: -26px -22px 22px; border-bottom: 1px solid var(--border); border-radius: 14px 14px 0 0 }
+
 .fb-medallion { width: 148px; height: 148px; border-radius: 50%; margin: 0 auto 24px; border: 1px solid var(--border) }
+
+.fb-offline { position: relative; width: 148px; margin: 0 auto }
+.fb-offline svg { position: absolute; top: 0; left: 0; width: 148px; height: 148px }
+.fb-offline:has(canvas[data-drawn]) svg { display: none }
 
 @media (max-width: 740px) {
   .lb-wrap .lb-card-v2 > .fb-plate { height: 96px }

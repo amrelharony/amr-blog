@@ -7,6 +7,7 @@ import { FEED_PAGE_SIZE } from "@/lib/constants";
 import { CATEGORIES } from "@/lib/categories";
 import type { ArticleCard } from "@/lib/types";
 import HeroScene from "@/components/HeroScene";
+import Engraving from "@/components/Engraving";
 import Conversation from "@/components/Conversation";
 import ArticleCardV2 from "@/components/ArticleCardV2";
 import FeedLoadMore from "@/components/FeedLoadMore";
@@ -131,7 +132,7 @@ export default async function FeedPage() {
         <main id="lbGrid" role="feed" aria-label="Article list">
           {articles.length === 0 ? (
             <div className="lb-empty" role="status">
-              <div className="lb-empty-icon">✍️</div>
+              <Engraving className="fb-medallion" seed="carton" motif="carton" focus={0.5} />
               No articles published yet.
               <br />
               Check back soon.

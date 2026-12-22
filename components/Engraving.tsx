@@ -3,22 +3,7 @@ import { ViewTransition, useLayoutEffect, useRef } from "react";
 import { engrave, motifFor, type Motif } from "@/lib/engraving";
 import { drawEngraving } from "@/lib/engraving-flat";
 import { relief } from "@/lib/scene/relief";
-
-// Plates redraw when the site theme or the reader's sepia setting changes. Both
-// are classes on <html>, so one observer serves every plate on the page.
-const redraws = new Set<() => void>();
-let themeObserver: MutationObserver | undefined;
-function onThemeClass(redraw: () => void) {
-  redraws.add(redraw);
-  themeObserver ??= new MutationObserver(() => redraws.forEach((fn) => fn()));
-  if (redraws.size === 1) {
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-  }
-  return () => {
-    redraws.delete(redraw);
-    if (redraws.size === 0) themeObserver?.disconnect();
-  };
-}
+import { onTheme } from "@/lib/scene/theme";
 
 /** Small plates get fewer lines, or the hairlines would close up into a tint. */
 const densityFor = (height: number) => Math.min(1, Math.max(0.55, height / 190));
@@ -47,7 +32,7 @@ function drawFlat(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, seed
  * (lib/engraving.ts), lit in relief by lib/scene/relief.ts. The plate lifts towards
  * the reader while the link around it is hovered or focused.
  */
-export default function Engraving({ seed, category, motif, focus, travels, className = "" }: {
+export default function Engraving({ seed, category, motif, focus, travels, follows, className = "" }: {
   seed: string;
   category?: string | null;
   /** Overrides the category's own figure. */
@@ -58,6 +43,8 @@ export default function Engraving({ seed, category, motif, focus, travels, class
    * too. A page may hold only one travelling plate per seed.
    */
   travels?: boolean;
+  /** Turns with the page's scroll and with the pointer wherever it is, for the one large plate on a page. */
+  follows?: boolean;
   className?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -72,7 +59,7 @@ export default function Engraving({ seed, category, motif, focus, travels, class
       const draw = () => drawFlat(canvas, ctx, seed, figure, focus);
       const sizer = new ResizeObserver(draw);
       sizer.observe(canvas);
-      const offTheme = onThemeClass(draw);
+      const offTheme = onTheme(draw);
       return () => {
         sizer.disconnect();
         offTheme();
@@ -80,8 +67,8 @@ export default function Engraving({ seed, category, motif, focus, travels, class
     }
 
     const plate = renderer.mount(canvas, ctx, (aspect, height) =>
-      engrave(seed, { motif: figure, aspect, density: densityFor(height), focus }));
-    const offTheme = onThemeClass(plate.redraw);
+      engrave(seed, { motif: figure, aspect, density: densityFor(height), focus }), follows);
+    const offTheme = onTheme(plate.redraw);
     const host = canvas.closest("a") ?? canvas;
     const up = () => plate.lift(true);
     const down = () => plate.lift(false);
@@ -97,7 +84,7 @@ export default function Engraving({ seed, category, motif, focus, travels, class
       host.removeEventListener("focus", up);
       host.removeEventListener("blur", down);
     };
-  }, [seed, figure, focus]);
+  }, [seed, figure, focus, follows]);
 
   const plate = (
     <span className={`fb-plate ${className}`} aria-hidden="true">

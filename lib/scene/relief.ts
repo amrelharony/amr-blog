@@ -8,7 +8,7 @@
 // scrolling moves it.
 import type { Plate as Engraved, Surface } from "@/lib/engraving";
 import { prefersReducedMotion } from "@/lib/reveal";
-import { program, rgb, type Program } from "./gl";
+import { inksOf, onLightPaper, program, type Program } from "./gl";
 import { LINE_FRAGMENT, LINE_VERTEX, SOLID_FRAGMENT, SOLID_VERTEX } from "./plate-shaders";
 
 interface Batch { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number }
@@ -76,6 +76,8 @@ interface Plate {
   width: number;
   height: number;
   visible: boolean;
+  /** Turns with the scroll and the pointer, wherever that is. */
+  follows: boolean;
   lifted: boolean;
   tilt: { x: number; y: number };
   dirty: boolean;
@@ -154,10 +156,10 @@ class Relief {
     window.addEventListener("scroll", () => this.stir(), { passive: true });
   }
 
-  mount(canvas: HTMLCanvasElement, out: CanvasRenderingContext2D, engrave: Plate["engrave"]): ReliefPlate {
+  mount(canvas: HTMLCanvasElement, out: CanvasRenderingContext2D, engrave: Plate["engrave"], follows = false): ReliefPlate {
     const plate: Plate = {
       canvas, out, engrave, lines: null, solid: null, shadow: true, width: 0, height: 0,
-      visible: false, lifted: false, tilt: { x: 0, y: 0 }, dirty: true,
+      visible: false, follows, lifted: false, tilt: { x: 0, y: 0 }, dirty: true,
     };
     this.plates.add(plate);
     this.byCanvas.set(canvas, plate);
@@ -304,7 +306,11 @@ class Relief {
     const swing = plate.solid && aspect < 1.6 ? 1.7 : 1;
     const aim = plate.lifted && this.moving
       ? { x: (y - 0.5) * 0.42 * swing, y: (x / aspect - 0.5) * 0.5 * swing }
-      : { x: Math.max(-0.16, Math.min(0.16, ((box.top + box.height / 2) / window.innerHeight - 0.5) * 0.32)), y: 0 };
+      : plate.follows && this.moving ? {
+        // It turns away as the reader scrolls past, and towards the pointer.
+        x: Math.max(-0.3, Math.min(0.3, ((box.top + box.height / 2) / window.innerHeight - 0.4) * 0.7)),
+        y: this.pointer ? (this.pointer.x / window.innerWidth - 0.5) * 0.44 : Math.max(-0.22, Math.min(0.22, (box.top / window.innerHeight - 0.2) * 0.6)),
+      } : { x: Math.max(-0.16, Math.min(0.16, ((box.top + box.height / 2) / window.innerHeight - 0.5) * 0.32)), y: 0 };
     if (this.moving && canvas.dataset.drawn !== undefined) {
       tilt.x += (aim.x - tilt.x) * 0.14;
       tilt.y += (aim.y - tilt.y) * 0.14;
@@ -313,10 +319,8 @@ class Relief {
       tilt.y = aim.y;
     }
 
-    const css = getComputedStyle(canvas);
-    const inks = [...rgb(css.getPropertyValue("--ink-tech")), ...rgb(css.getPropertyValue("--ink-business"))];
-    const root = document.documentElement.classList;
-    const light = root.contains("light-mode") || root.contains("lb-sepia") ? 1 : 0;
+    const inks = inksOf(canvas);
+    const light = onLightPaper() ? 1 : 0;
     const { lines, solid } = plate;
     const start = ({ handle, at }: Program, batch: Batch) => {
       gl.useProgram(handle);

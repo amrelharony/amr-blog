@@ -25,7 +25,7 @@ export default function NotFound() {
 
       <main>
         <div className="lb-empty" role="status">
-          <Engraving className="fb-medallion" seed="not-found" motif="rosette" focus={0.5} />
+          <Engraving className="fb-medallion" seed="not-found" motif="snapped" focus={0.5} />
           404 — this page drifted off the feed.
           <br />
           It may have been unpublished, renamed, or never existed.

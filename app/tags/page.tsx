@@ -2,8 +2,10 @@ import { collectionMetadata } from "@/lib/community";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAllPublishedTagRows } from "@/lib/queries/articles";
-import { topicDirectory } from "@/lib/archive";
+import { topicDirectory, topicMap } from "@/lib/archive";
 import { TopicLinks } from "@/components/DiscoveryLinks";
+import Engraving from "@/components/Engraving";
+import TopicGlobe from "@/components/TopicGlobe";
 
 export const revalidate = 3600;
 
@@ -35,7 +37,6 @@ export default async function TagsPage() {
 
       <header className="lb-feed-header lb-reveal">
         <h1 className="lb-feed-title" style={{ fontSize: "clamp(28px, 5vw, 48px)" }}>
-          <i className="fa-solid fa-tags" aria-hidden="true" style={{ marginRight: 14, opacity: 0.85 }} />
           Topics
         </h1>
         <p className="lb-feed-sub">
@@ -44,10 +45,12 @@ export default async function TagsPage() {
         <div className="lb-feed-line" aria-hidden="true" />
       </header>
 
+      <TopicGlobe map={topicMap(rows)} />
+
       <main className="lb-topics" aria-label="All topics">
         {total ? <TopicLinks shared={shared} direct={direct} /> : (
           <div className="lb-empty" role="status">
-            <div className="lb-empty-icon">🏷️</div>
+            <Engraving className="fb-medallion" seed="carton" motif="carton" focus={0.5} />
             No topics yet.
           </div>
         )}

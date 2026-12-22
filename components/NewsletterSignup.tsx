@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import Engraving from "./Engraving";
 
 // Newsletter double-opt-in signup: subscribe_newsletter RPC → POST /api/newsletter/confirm
 // (sends the confirmation email via Resend). Corporate-email + job-title enforced server-side.
@@ -59,7 +60,7 @@ export default function NewsletterSignup() {
 
   return (
     <div className="lb-newsletter lb-reveal">
-      <div className="lb-newsletter-icon">📬</div>
+      <Engraving className="fb-plate-letter" seed="newsletter" motif="letter" focus={0.5} />
       <div className="lb-newsletter-title">Biweekly Digest</div>
       <div className="lb-newsletter-sub">
         New articles on Agile, FinTech &amp; Digital Transformation — straight to your inbox. Corporate email required.

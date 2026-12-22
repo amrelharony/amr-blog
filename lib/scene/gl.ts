@@ -1,4 +1,4 @@
-// The few WebGL2 helpers the homepage scene and the relief plates share.
+// The few helpers that all the WebGL2 scenes and the relief plates share.
 
 export type Uniforms = Record<string, WebGLUniformLocation | null>;
 export interface Program { handle: WebGLProgram; at: Uniforms }
@@ -72,4 +72,26 @@ void main() {
 export function rgb(css: string): [number, number, number] {
   const n = parseInt(css.trim().slice(1), 16);
   return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+/** The site's two inks at this element, as six numbers. */
+export function inksOf(element: Element): Float32Array {
+  const css = getComputedStyle(element);
+  return new Float32Array([...rgb(css.getPropertyValue("--ink-tech")), ...rgb(css.getPropertyValue("--ink-business"))]);
+}
+
+/** Whether the page is on light or sepia paper now. */
+export function onLightPaper(): boolean {
+  const root = document.documentElement.classList;
+  return root.contains("light-mode") || root.contains("lb-sepia");
+}
+
+/**
+ * Hands a context back once its canvas has left the page. Browsers allow only a few, and
+ * would otherwise take away the oldest one, which the plates still use.
+ */
+export function retire(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+  setTimeout(() => {
+    if (!canvas.isConnected) gl.getExtension("WEBGL_lose_context")?.loseContext();
+  });
 }

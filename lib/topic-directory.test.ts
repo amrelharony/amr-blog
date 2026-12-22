@@ -37,7 +37,7 @@ describe("Topic directory", () => {
   it("renders crawlable article and collection links before hydration with no extra reads", async () => {
     db.range.mockResolvedValueOnce({ data: rows });
     const html = renderToStaticMarkup(await TagsPage());
-    expect(db.select).toHaveBeenCalledWith("slug,tags");
+    expect(db.select).toHaveBeenCalledWith("slug,tags,category");
     expect(db.eq).toHaveBeenCalledWith("published", true);
     expect(db.range).toHaveBeenCalledTimes(1);
     expect(html).toContain('href="/tag/AI%20%26%20risk"');

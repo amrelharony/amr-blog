@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { reviewArticle, reviewCopy, reviewDate, reviewScenario, type ReviewLanguage } from "@/lib/review-capacity";
+import CaseBlocks from "@/components/CaseBlocks";
 import styles from "./review.module.css";
 
 const guide = "https://amrelharony.com/agentic-banking";
@@ -19,6 +20,9 @@ function Workload({ ar }: { ar: boolean }) {
   return (
     <figure className={styles.workload}>
       <figcaption id="workload-title">{ar ? "وقت مراجعة 60 حالة" : "Review time for 60 cases"}</figcaption>
+      <CaseBlocks cases={60} first={3} more={8} exceptions={days.map(day => day.exceptions)} rtl={ar}
+        days={days.map(day => ar ? `${day.exceptions} حالة استثنائية` : `${day.exceptions} exceptions`)}
+        minutes={ar ? ["3 دقائق", "11 دقيقة"] : ["3 minutes", "11 minutes"]} />
       {days.map(day => (
         <div key={day.percent} className={styles.bar}>
           <div>
