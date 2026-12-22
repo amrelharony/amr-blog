@@ -201,6 +201,33 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   scrollbar-color: var(--amr-line) transparent;
 }
 .amr-prompts { display: grid; gap: 10px; margin-top: 8px }
+.amr-offer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 8px;
+  background: var(--amr-wash);
+  border: 1px solid var(--amr-line);
+  border-radius: 16px;
+  padding: 12px;
+  margin-block: 0 12px;
+  text-align: center;
+  font-size: 14px;
+}
+.amr-offer > div { grid-column: 1 / -1 }
+.amr-offer small { display: block; font-size: 13px; color: var(--amr-muted) }
+.amr-chat .amr-offer button { border: 1px solid var(--amr-line); gap: 5px; font-weight: 600 }
+.amr-chat .amr-offer .amr-allow { color: var(--amr-ink); background: var(--amr-key) }
+@container amr (max-height: 510px) and (min-width: 480px) {
+  .amr-offer { grid-template-columns: 1fr 110px 90px; padding: 6px }
+  .amr-offer > div { grid-column: auto }
+}
+@container amr (max-height: 650px) and (max-width: 479px) {
+  .amr-scroll:has(.amr-offer) { padding-block: 8px }
+  .amr-offer { padding: 7px; gap: 4px; margin-bottom: 8px }
+  .amr-start:has(.amr-offer) .amr-host { width: 55px; height: 86px }
+  .amr-start:has(.amr-offer) .amr-host::before { display: none }
+}
 .amr-prompts button {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

@@ -181,6 +181,9 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [settings, setSettings] = useState(false);
   const [tilt, setTilt] = useState(false);
+  const [tiltAvailable, setTiltAvailable] = useState(false);
+  const [offerTilt, setOfferTilt] = useState(false);
+  const [requestingTilt, setRequestingTilt] = useState(false);
   const [motionNote, setMotionNote] = useState("");
   const [status, setStatus] = useState("");
   const panel = useRef<HTMLDialogElement>(null);
@@ -205,7 +208,6 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
   useEffect(() => {
     const sw = window as SpeechWindow;
     setVoiceSupported(!!(sw.SpeechRecognition || sw.webkitSpeechRecognition));
-    try { setTilt(localStorage.getItem("amr-tilt-v1") === "on"); } catch {}
     return () => {
       request.current?.abort();
       related.current?.abort();
@@ -214,6 +216,23 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
       try { rec?.stop(); } catch {}
     };
   }, []);
+
+  useEffect(() => {
+    if (!ready || !open || hidden) { setOfferTilt(false); return; }
+    function refresh() {
+      const state = actor.current?.motionStatus();
+      setTilt(!!state?.enabled);
+      setTiltAvailable(!!state?.available);
+      if (!state?.available || state.enabled) setOfferTilt(false);
+    }
+    refresh();
+    if (actor.current?.motionStatus().offer && !inputEl.current?.value && !request.current) {
+      setOfferTilt(true);
+      actor.current.markOffered();
+    }
+    window.addEventListener("amr:tilt", refresh);
+    return () => window.removeEventListener("amr:tilt", refresh);
+  }, [actor, ready, open, hidden]);
 
   // Only restore exchanges that belong to the current Supabase session, and
   // always display what we send as history. Never inject stored markup.
@@ -249,7 +268,7 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
     const fit = () => {
       dialog.style.setProperty("--amr-top", (visual?.offsetTop ?? 0) + "px");
       dialog.style.setProperty("--amr-height", (visual?.height ?? window.innerHeight) + "px");
-      if (pinned.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+      if (pinned.current && scroller.current && !dialog.classList.contains("amr-start")) scroller.current.scrollTop = scroller.current.scrollHeight;
     };
     fit();
     visual?.addEventListener("resize", fit);
@@ -285,7 +304,7 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
     }
     const mood: Reaction | null = listening ? "listen" : answering ? "talk" : streaming ? "think" : typing ? "write" : null;
     if (mood) inline.current?.react(mood);
-  }, [open, listening, streaming, answering, typing]);
+  }, [open, listening, streaming, answering, typing, ready]);
 
   useLayoutEffect(() => {
     const el = inputEl.current;
@@ -295,8 +314,8 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
   }, [open, input]);
 
   useLayoutEffect(() => {
-    if (scroller.current && pinned.current) scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [msgs, open, streaming, suggestions, input]);
+    if (scroller.current && pinned.current) scroller.current.scrollTop = welcome ? 0 : scroller.current.scrollHeight;
+  }, [msgs, open, streaming, suggestions, input, offerTilt, welcome]);
 
   function stopVoice() {
     const rec = recognition.current;
@@ -371,6 +390,7 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
   async function send(raw: string, retry = false) {
     const q = raw.trim().slice(0, 500);
     if (!q || request.current) return;
+    setOfferTilt(false);
     stopVoice();
     setInput("");
     setStatus("");
@@ -431,7 +451,10 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
       const html = await renderMarkdown(full);
       if (ac.signal.aborted) return;
       patch({ text: full, html });
-      inline.current?.react("approve");
+      // Completing a reply is not a reason to congratulate someone. Reserve
+      // the palms-together gesture for an explicit expression of gratitude.
+      if (/^(?:thanks?|thank you|شكرا|شكرًا)(?:[.!، ,؟]*| so much[.! ]*)$/iu.test(q) && !inputEl.current?.value)
+        inline.current?.react("thanks");
       history.current.push({ role: "user", content: q }, { role: "assistant", content: full });
       history.current = history.current.slice(-20);
       if (id && (!owner.current || owner.current === id)) {
@@ -455,25 +478,50 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
   }
 
   async function toggleTilt() {
+    if (requestingTilt) return;
+    const fromOffer = !settings;
+    setOfferTilt(false);
     setMotionNote("");
     if (tilt) {
       actor.current?.disableMotion();
       setTilt(false);
       return;
     }
+    setRequestingTilt(true);
     const on = await actor.current?.enableMotion();
+    setRequestingTilt(false);
     setTilt(!!on);
-    setMotionNote(on ? "Close chat and tilt your phone gently to see Amr lean." : "Tilt unavailable. Check motion access and reduced motion settings.");
+    if (!panel.current?.open) return;
+    const note = on ? "Tilt enabled. Lean your phone gently to try it." : "Tilt is off. Check motion access, then try Chat options.";
+    if (fromOffer) {
+      setStatus(note);
+      if (document.activeElement !== inputEl.current) more.current?.focus({ preventScroll: true });
+    } else setMotionNote(note);
+    if (on && !request.current && !inputEl.current?.value) inline.current?.react("nod");
   }
 
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
+      if (!request.current) inline.current?.react("nod");
       setStatus("Reply copied");
     } catch { setStatus("Select the reply text to copy it."); }
   }
 
   if (!open) return null;
+  const tiltOffer = offerTilt && (
+    <section className="amr-offer" aria-labelledby="amr-tilt-question">
+      <div><strong id="amr-tilt-question">Let Amr lean with your phone?</strong>
+        <small>Motion stays on this device.</small></div>
+      <button className="amr-allow" onClick={toggleTilt}><Icon name="phone" />Allow tilt</button>
+      <button onClick={() => {
+        actor.current?.disableMotion();
+        setOfferTilt(false);
+        setStatus("You can enable tilt in Chat options.");
+        more.current?.focus({ preventScroll: true });
+      }}>Not now</button>
+    </section>
+  );
 
   return (
     <dialog ref={panel} className={"amr-chat" + (welcome ? " amr-start" : "")} id="amr-chat"
@@ -501,9 +549,9 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
             {settings && (
               <section className="amr-options" id="amr-options" aria-label="Chat options">
                 <button onClick={reset}><Icon name="plus" />New chat</button>
-                <button onClick={toggleTilt} aria-pressed={tilt} disabled={!ready}>
+                {!hidden && (tiltAvailable || tilt) && <button onClick={toggleTilt} aria-pressed={tilt} disabled={!ready || requestingTilt}>
                   <Icon name="phone" />Phone tilt<span>{tilt ? "On" : "Off"}</span>
-                </button>
+                </button>}
                 {motionNote && <p role="status">{motionNote}</p>}
                 <button onClick={toggleHidden} aria-pressed={!hidden}>
                   <Icon name="user" />Show Amr on page<span>{hidden ? "Off" : "On"}</span>
@@ -525,6 +573,7 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
           onScroll={({ currentTarget: el }) => {
             pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
           }}>
+          {welcome && tiltOffer}
           {welcome ? (
             <section className="amr-prompts" aria-label="Suggested questions">
               {prompts.map(([icon, text]) => (
@@ -569,6 +618,7 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
               {suggestions.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}
             </section>
           )}
+          {!welcome && tiltOffer}
         </div>
 
         <footer className="amr-footer">

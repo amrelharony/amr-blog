@@ -4,12 +4,14 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import MascotChat from "./MascotChat";
 
-export type Reaction = "wave" | "listen" | "think" | "talk" | "approve" | "caution" | "rest" | "write";
+export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" | "caution" | "rest" | "write";
 export interface AmrController {
   setOpen(open: boolean): void;
   react(reaction: Reaction): void;
   enableMotion(): Promise<boolean>;
   disableMotion(): void;
+  motionStatus(): { enabled: boolean; available: boolean; offer: boolean };
+  markOffered(): void;
   destroy(): void;
 }
 declare global {
