@@ -84,13 +84,14 @@
     shake: ['life/physical','012103',[125,170,300,200,140,430],1],
     spin: ['amr-motion-attention','45676501210',[95,100,130,175,105,95,105,130,175,115,190],6],
     'look-around': ['amr-motion-attention','01214564',[75,105,200,100,85,100,210,150],2],
-    'gyro-turn-left': ['amr-motion-attention','0123210',[65,120,170,335,130,90,130],3],
-    'gyro-turn-right': ['amr-motion-attention','4567654',[65,120,170,335,130,90,130],7],
-    'gyro-sweep-left': ['life/physical','301103',[90,175,210,255,165,170],1],
-    'gyro-sweep-right': ['life/physical','301103',[90,175,210,255,165,170],1],
-    'gyro-pitch-forward': ['amr-motion-eyes-down','013210',[85,130,245,370,145,170],2],
-    'gyro-pitch-back': ['amr-motion-eyes-up','0123210',[65,110,140,400,150,95,140],3],
-    'gyro-twist': ['amr-motion-startle','01234567',[65,145,190,235,175,195,130,170],3],
+    // Hold the same illustrated face through all seven articulated motions.
+    'gyro-turn-left': ['life/physical','3',[1040],3],
+    'gyro-turn-right': ['life/physical','3',[1040],3],
+    'gyro-sweep-left': ['life/physical','3',[1065],3],
+    'gyro-sweep-right': ['life/physical','3',[1065],3],
+    'gyro-pitch-forward': ['life/physical','3',[1145],3],
+    'gyro-pitch-back': ['life/physical','3',[1100],3],
+    'gyro-twist': ['life/physical','3',[1305],3],
     coffee: ['amr-motion-coffee','01234567',[140,175,210,390,280,200,140,240],3],
     lapels: ['life/suit','0123',[230,345,290,740],2],
     hair: ['life/suit','4567',[245,205,480,510],6],
@@ -346,10 +347,19 @@
     return layer;
   }
 
-  // DeviceMotion reports degrees per second, not angles. Track one coherent
-  // arc at a time. The short-lived vector also drives fine gaze and balance.
+  // Keep the full three-axis pose independent of the occasional long gesture.
+  // Integrate short turns between orientation updates. The screen's gravity
+  // reference preserves a held pose without accumulating sensor drift.
   function createGyro() {
     const vector = { x: 0, y: 0, z: 0 };
+    const angles = { x: 0, y: 0, z: 0 };
+    const pose = { x: 0, y: 0, z: 0 };
+    const bound = v => Math.min(1,Math.max(-1,v));
+    function center() {
+      angles.x = angles.y = angles.z = 0;
+      vector.x = vector.y = vector.z = 0;
+      pose.x = pose.y = pose.z = 0;
+    }
     let previous = -Infinity, live = -Infinity, screenAngle = 0;
     let axis = '', arc = 0, peak = 0, started = 0, count = 0;
     let quietSince = 0, blockedUntil = 0, settling = false;
@@ -358,24 +368,33 @@
       arc = peak = count = 0;
     }
     function reset() {
-      vector.x = vector.y = vector.z = 0;
+      center();
       previous = live = -Infinity;
       quietSince = blockedUntil = 0;
       settling = false;
       endArc();
     }
     function smooth(value, speed, mix) {
-      const target = Math.sign(speed) * Math.min(1, Math.max(0, Math.abs(speed) - 7) / 88);
+      const target = Math.sign(speed) * Math.min(1, Math.max(0, Math.abs(speed) - 3) / 82);
       return value + (target - value) * mix;
     }
-    function sample(rate, now, angle = 0) {
+    function follow(key, speed, dt, reference) {
+      const hasAnchor=Number.isFinite(reference);
+      const error=hasAnchor ? reference-angles[key] : -angles[key];
+      const tau=hasAnchor ? 146 : 1650;
+      const step=Math.sign(speed)*Math.max(0,Math.abs(speed)-2)*dt/1000;
+      angles[key]=Math.min(42,Math.max(-42,angles[key]+step+error*(1-Math.exp(-dt/tau))));
+      const displacement=Math.sign(angles[key])*Math.max(0,Math.abs(angles[key])-1.6);
+      pose[key]=bound(displacement/29 + .23*vector[key]);
+    }
+    function sample(rate, now, angle = 0, anchor) {
       if (!rate || !Number.isFinite(now) ||
           ![rate.alpha, rate.beta, rate.gamma].some(Number.isFinite)) return null;
       const gap = now - previous;
       if (gap < 1) return null;
       if (screenAngle !== angle || gap > 170) {
         endArc();
-        vector.x = vector.y = vector.z = 0;
+        center();
         if (screenAngle !== angle && Number.isFinite(previous)) blockedUntil = now + 600;
         screenAngle = angle;
       }
@@ -389,11 +408,14 @@
       const z = Number.isFinite(rate.alpha) ? -rate.alpha : 0;
       const magnitude = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
       if (magnitude > 720) { endArc(); return null; }
-      if (magnitude >= 7) live = now;
+      if (magnitude >= 5) live = now;
       const mix = 1 - Math.exp(-dt / 72);
       vector.x = smooth(vector.x, x, mix);
       vector.y = smooth(vector.y, y, mix);
       vector.z = smooth(vector.z, z, mix);
+      follow('x',x,dt,anchor?.x);
+      follow('y',y,dt,anchor?.y);
+      follow('z',z,dt,anchor?.z);
 
       // Suppress the trip back to centre. A sustained spin gets one response.
       if (magnitude < 15) {
@@ -413,18 +435,19 @@
       arc += speed * dt / 1000;
       peak = Math.max(peak, magnitude);
       count++;
-      const quick = axis === 'z' && peak >= 145;
-      if (count < 4 || now - started < 50 || peak < 34 || Math.abs(arc) < (quick ? 24 : 17)) return null;
+      const quick = axis === 'z' && peak >= 195;
+      if (count < 4 || now - started < 50 || peak < 85 || Math.abs(arc) < (quick ? 55 : 43)) return null;
       const right = arc > 0;
       const gesture = quick ? 'twist' : axis === 'z' ? (right ? 'turn-right' : 'turn-left') :
         axis === 'x' ? (right ? 'sweep-right' : 'sweep-left') :
         (right ? 'pitch-forward' : 'pitch-back');
       endArc();
-      blockedUntil = now + 2600;
+      blockedUntil = now + 3800;
       settling = true;
       return gesture;
     }
-    return { sample, vector, reset, active: now => now - live < 530 };
+    return { sample, vector, pose, reset, active: now => now - live < 530 ||
+      (now - previous < 180 && Math.max(Math.abs(pose.x),Math.abs(pose.y),Math.abs(pose.z))>.035) };
   }
 
   function followDevice(figure, gesture, playful = false, canRespond = () => false) {
@@ -435,6 +458,7 @@
     const peaks = new Map()
     const gyro = createGyro()
     const anticipation = { yaw: 0, pitch: 0, roll: 0, at: 0 }
+    let anchor, calibrateUntil = 0, receivedRate = false
     let motionBlockedUntil = 0
     function cue(pose) {
       const now = performance.now()
@@ -491,10 +515,15 @@
       const angle = screenAngle()
       const side = x * Math.cos(angle) + y * Math.sin(angle)
       const up = y * Math.cos(angle) - x * Math.sin(angle)
-      if (baseline?.angle !== angle) {
-        if (baseline) {gyro.reset(); motionBlockedUntil = performance.now()+720}
-        if (baseline && playful) cue('look-around')
-        baseline = { angle, side }
+      const pitch = Math.atan2(up,z) / rad
+      const now = performance.now()
+      if (baseline?.angle !== angle || now < calibrateUntil) {
+        if (baseline && baseline.angle !== angle) {
+          gyro.reset()
+          motionBlockedUntil = calibrateUntil = now+720
+          if (playful) cue('look-around')
+        }
+        baseline = { angle, side, pitch }
         heading = null
         upright = undefined
         flat = false
@@ -518,6 +547,14 @@
           offset += (across - offset) * Math.min(1, (.72 - Math.abs(z)) / .42)
         }
       }
+      if (playful) {
+        // On an upright phone the side reading is wheel roll, and while
+        // screen-up it is lateral tilt. The gyro supplies the missing axis.
+        const lateral = Math.asin(Math.max(-1, Math.min(1, offset))) / rad
+        const uprightWeight = Math.min(1, Math.max(0,(Math.abs(up)-.35)/.50))
+        const relativePitch = ((pitch - baseline.pitch + 540) % 360)-180
+        anchor = {x:lateral*(1-.55*uprightWeight), y:relativePitch, z:lateral*uprightWeight}
+      }
       // A 3° lean moves the head only four pixels on a phone. Keep a quiet
       // center, then move the head about 9–15 pixels on a deliberate turn.
       const lean = Math.sign(offset) * Math.min(10, Math.max(0, Math.abs(offset) - .05) * 52)
@@ -533,6 +570,9 @@
       else if (z > .94) flat = true
       if (flat && up > .68) {
         flat = false
+        calibrateUntil = motionBlockedUntil = now+580
+        gyro.reset()
+        figure.amrGyro=null
         cue('pickup')
       }
     }
@@ -569,20 +609,27 @@
       // Rotation speed is independent of the gravity-based lean. A quiet
       // glance anticipates a larger gesture. Never compete with a pickup,
       // shake, face-down phone, orientation change or active interaction.
-      if (playful && event.rotationRate) {
+      if (playful && event.rotationRate && (Number.isFinite(event.rotationRate.alpha) ||
+          Number.isFinite(event.rotationRate.beta) || Number.isFinite(event.rotationRate.gamma))) {
+        if (!receivedRate) {
+          receivedRate=true
+          figure.style.setProperty('--amr-limit','1deg')
+        }
         if (now < motionBlockedUntil || !canRespond() || invertedSince!=null || faceDownSince!=null) {
           figure.amrGyro = null
           gyro.reset()
         } else {
-          const next = gyro.sample(event.rotationRate,now,screenAngle()/rad)
-          const {x,y,z} = gyro.vector
+          const next = gyro.sample(event.rotationRate,now,screenAngle()/rad,anchor)
+          const {x,y,z} = gyro.pose
           if (gyro.active(now)) {
+            const begin = figure.amrGyro!==anticipation
             anticipation.yaw=z
             anticipation.pitch=y
             anticipation.roll=x
             anticipation.at=now
             figure.amrGyro=anticipation
-          }
+            if (begin) gesture('balance-start')
+          } else figure.amrGyro=null
           if (next && !(flat && next.startsWith('pitch')) && now-lastGesture>=2300 &&
               !Array.from(peaks.values()).some(p=>now-p.time<240)) {
             gesture('gyro-'+next)
@@ -613,6 +660,7 @@
       figure.amrGyro = null
       gyro.reset()
       figure.style.removeProperty('--amr-lean')
+      figure.style.removeProperty('--amr-limit')
       if (figure.dataset) delete figure.dataset.lean
     }
   }
@@ -657,6 +705,9 @@
         .some(el=>el.getClientRects().length && getComputedStyle(el).visibility==='visible') &&
       (document.activeElement===allowedField || !document.activeElement?.matches('input,textarea,select,[contenteditable=true]'));
     const available = () => !pose || pose==='rest' || pose==='gaze' || pose==='blink';
+    const balancing = () => !inline && !!stopSensors && !quiet();
+    const tracking = () => figure.amrGyro && performance.now()-figure.amrGyro.at<450;
+    let sceneSequence=-1;
     // The greeting may still be downloading when the visitor looks around.
     // Let a fresh glance replace that greeting, never an intentional gesture.
     let greetingSequence = -1;
@@ -683,7 +734,7 @@
     }
     function upgrade() {
       if (rig || rigPending || quiet() || !live()) return;
-      rigPending = import(new URL('rig.js?v=gyro-1',folder).href).then(engine => {
+      rigPending = import(new URL('rig.js?v=gyro-2',folder).href).then(engine => {
         if (disposed) return;
         rig = engine;
         if (live() && frame) render(frame);
@@ -716,8 +767,12 @@
       const cell = cells.get(key);
       sprite.dataset.frame = key;
       sprite.dataset.pose = figure.dataset.pose = name;
-      figure.amrGyroMirror=name==='gyro-sweep-right';
-      sprite.style.transform=figure.amrGyroMirror?'translateX(-50%) scaleX(-1)':'translateX(-50%)';
+      // The articulated feet already carry the weight shift. Keep the full
+      // simple lean on phones with orientation data alone or a static fallback.
+      const planted = rig && balancing() && (file==='life/physical' && slot===3 ||
+        name==='blink' || name==='wink');
+      figure.style.transform=planted ? 'rotate(clamp(calc(-1 * var(--amr-limit,10deg)),var(--amr-lean,0deg),var(--amr-limit,10deg)))' :
+        'rotate(var(--amr-lean,0deg))';
       let surface;
       if (rig) {
         const {AmrProportions,AmrSkeleton} = rig;
@@ -757,8 +812,11 @@
     }
     async function play(name,slotOverride) {
       if (!live()) return;
-      if (name==='wink' && (quiet() || frame?.file!=='amr-gaze' || frame.slot!==4)) return;
-      const [file,order,timing,still] = name==='gaze' ? clips.rest : clips[name];
+      if (name==='wink' && (quiet() || !(frame?.file==='amr-gaze' && frame.slot===4 ||
+          frame?.file==='life/physical' && frame.slot===3))) return;
+      const balance = name==='rest' && balancing();
+      let [file,order,timing,still] = balance ? ['life/physical','3',[],3] :
+        name==='gaze' ? clips.rest : clips[name];
       const id = ++sequence;
       clearDetail();
       pose = name;
@@ -799,7 +857,11 @@
           render(frame);
         },45);
       }
-      const image = await load(file);
+      let image = await load(file);
+      if (!image && balance && id===sequence) {
+        [file,order,timing,still] = clips.rest;
+        image = await load(file);
+      }
       if (id===sequence && name.startsWith('gyro-')) clearTimeout(beatTimer);
       if (contact) clearTimeout(contact.glance);
       if (!live()) return;
@@ -1000,7 +1062,7 @@
       },620);
     }
     function welcome() {
-      if (quiet() || !live() || !available() || pose==='gaze') return;
+      if (quiet() || !live() || !available() || pose==='gaze' || tracking()) return;
       if (inline) {
         if (!saved('sessionStorage','amr-chat-hello')) {
           remember('sessionStorage','amr-chat-hello','1');
@@ -1025,30 +1087,39 @@
     function weather() {
       // The portfolio already supplies public local conditions. No extra requests.
       const data=site==='portfolio' && window._weatherData;
-      if (!data || !Number.isFinite(data.code) || !calm()) return;
+      if (!data || !Number.isFinite(data.code) || !calm() || tracking()) return;
       const k='amr-sky-v1';
       if (saved('sessionStorage',k)) return;
       const scene = data.code>=51?'rain':data.temp<12?'cold':data.wind>=30?'wind':
         data.code<=1 && data.isDay && data.temp>=28?'sun':null;
       if (scene && available() && performance.now()>=nextAmbient) {
+        const before = sequence;
         remember('sessionStorage',k,'1');cue(scene);
+        if (sequence!==before) sceneSequence=sequence;
       }
     }
     function syncMotion() {
+      const wasOn = !!stopSensors;
       if (decision==='on' && live() && motionAvailable()) {
         stopSensors ||= followDevice(figure,name=>{
           if (inline || !calm()) return;
-          if (name.startsWith('gyro-')) {
+          if (name==='balance-start') {
+            if (sequence===sceneSequence || sequence===greetingSequence) react('rest');
+          } else if (name.startsWith('gyro-')) {
             if (!canLook()) return;
             clearTimeout(greetTimer); greeted=true;
             react(name);
           } else if (available() || name==='pickup' || name==='pickup-book' || pose?.startsWith('gyro-')) react(name);
         },!inline,()=>!hold && performance.now()-lastScroll>500 &&
           !document.activeElement?.matches('input,textarea,select,[contenteditable=true]'));
+        if (!wasOn && !inline) {
+          if (!gazeImage) load('amr-gaze').then(image=>{ if (image && !disposed) gazeImage=image; });
+          if (pose && available()) react('rest');
+        }
       } else {
         stopSensors?.();
         stopSensors=undefined;
-        if (live() && pose?.startsWith('gyro-')) react('rest');
+        if (live() && (pose?.startsWith('gyro-') || wasOn && !inline && pose && available())) react('rest');
       }
     }
     async function enableMotion() {
@@ -1064,7 +1135,7 @@
         const allow=grants.every(v=>v==='granted');
         decide(allow?'on':'off');
         if (allow && !quiet()) {
-          for (const file of new Set(Object.keys(clips).filter(k=>k.startsWith('gyro-')).map(k=>clips[k][0]))) load(file);
+          load('life/physical');
         }
         return allow;
       } catch {
