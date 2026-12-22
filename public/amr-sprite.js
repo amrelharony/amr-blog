@@ -514,6 +514,23 @@
         if (live() && frame) render(frame);
       }).catch(() => { rigPending = undefined; }); // the sheet is independently usable
     }
+    // Reuse the decoded image while the motion engine is loading or disabled.
+    // A CSS background can start another transfer on a cold or uncached page.
+    let stillCanvas;
+    function drawStill(image,slot,cols,rows) {
+      const width=image.naturalWidth/cols, height=image.naturalHeight/rows;
+      if (!width || !height) return false;
+      stillCanvas ||= document.createElement('canvas');
+      stillCanvas.width=192; stillCanvas.height=256;
+      const context=stillCanvas.getContext('2d');
+      if (!context) return false;
+      context.drawImage(image,slot%cols*width,Math.floor(slot/cols)*height,width,height,0,0,192,256);
+      if (stillCanvas.parentElement!==sprite) {
+        stillCanvas.style.cssText='display:block;width:100%;height:100%;pointer-events:none';
+        sprite.append(stillCanvas);
+      }
+      return true;
+    }
     function render(state) {
       const {file,slot,name,image,beat,timing}=state;
       const cols = file==='amr-gaze' ? 3 : 4;
@@ -538,7 +555,9 @@
           surface = null;
         }
       }
-      sprite.style.background = surface ? '' : 'url("'+image.src+'") '+position+' / '+cols*100+'% '+rows*100+'% no-repeat';
+      if (surface && stillCanvas) {stillCanvas.remove();stillCanvas=undefined;}
+      sprite.style.background = surface || drawStill(image,slot,cols,rows) ? '' :
+        'url("'+image.src+'") '+position+' / '+cols*100+'% '+rows*100+'% no-repeat';
     }
     function idle() {
       clearTimeout(sleepTimer);
