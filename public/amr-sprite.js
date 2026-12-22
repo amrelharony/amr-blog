@@ -5,6 +5,9 @@
   'use strict';
   if (window.AmrSprite) return;
   const mounted = new WeakMap();
+  // The launcher and chat have separate playback clocks, but use identical
+  // art. Share decoded sheets, including a download already in progress.
+  const libraries = new Map();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const quiet = () => reduced.matches || navigator.connection?.saveData;
   const motionKey = 'amr-tilt-v1';
@@ -268,7 +271,10 @@
     host.append(figure);
     const abort = new AbortController();
     const opts = {signal: abort.signal, passive:true};
-    const cache = new Map();
+    if (!libraries.has(folder.href)) libraries.set(folder.href,{cache:new Map(),users:0});
+    const library=libraries.get(folder.href);
+    library.users++;
+    const {cache}=library;
     const cells = new Map();
     let rig, rigPending, frame, pose, beatTimer, sleepTimer, scrollTimer, selectionTimer, gazeTimer;
     let pendingReaction, gazeImage;
@@ -288,8 +294,15 @@
       if (!cache.has(file)) {
         const image = new Image();
         const pending = new Promise(resolve => {
-          image.onload = () => resolve(image);
-          image.onerror = () => { cache.delete(file); resolve(null); };
+          image.onload = () => {
+            image.onload=image.onerror=null;
+            resolve(image);
+          };
+          image.onerror = () => {
+            image.onload=image.onerror=null;
+            cache.delete(file);
+            resolve(null);
+          };
         });
         image.src = url(file);
         cache.set(file,pending);
@@ -347,6 +360,13 @@
       clearTimeout(beatTimer);
       clearTimeout(sleepTimer);
       const contact = hold?.active && hold.name===name ? hold : null;
+      // While a new chat gesture downloads, already loaded eyes acknowledge
+      // typing or thinking. A newer action owns the next frame immediately.
+      if (inline && !quiet() && gazeImage && !cache.has(file) && !available()) {
+        const slot=name==='write'?7:name==='think'?0:4;
+        frame={file:'amr-gaze',slot,name:'gaze',image:gazeImage,beat:0,timing:[]};
+        render(frame);
+      }
       // A slow first download should still acknowledge the finger immediately.
       // Use a glance from the resting atlas until the hand gesture is ready.
       if (contact && gazeImage) {
@@ -358,7 +378,19 @@
       }
       const image = await load(file);
       if (contact) clearTimeout(contact.glance);
-      if (!live() || id!==sequence) return;
+      if (!live()) return;
+      if (id!==sequence) {
+        // A greeting or fast first message may overtake the initial loading
+        // frame. Show the neutral pose while its replacement is in flight.
+        if (!frame && image && file==='amr-gaze') {
+          gazeImage=image;
+          sprite.textContent='';
+          frame={file,slot:pose==='write'?7:4,name:'rest',image,beat:0,timing:[]};
+          render(frame);
+          upgrade();
+        }
+        return;
+      }
       if (!image) {
         if (name!=='rest') return play('rest');
         // An offline first load must still leave a keyboard/touch chat control.
@@ -615,7 +647,8 @@
       disposed=true;
       abort.abort(); observer?.disconnect();reset();
       rig?.AmrProportions.clear(sprite);
-      figure.remove();cache.clear();cells.clear();mounted.delete(host);
+      if (--library.users===0) libraries.delete(folder.href);
+      figure.remove();cells.clear();mounted.delete(host);
       if (open) {
         host.style.visibility='';host.style.pointerEvents='';host.removeAttribute('aria-hidden');
       }
