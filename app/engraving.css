@@ -167,6 +167,52 @@ html.lb-sepia:has([data-amr-network]) {
   box-shadow: none;
 }
 
+/* Under an article: reactions, the author and the discussion, on the same paper. */
+.lb-wrap :is(.lb-author-card, .lb-comment-form, .lb-article-footer) { border: 1px solid var(--border); border-radius: 15px; background: var(--bg2); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none }
+.lb-wrap .lb-author-avatar { position: relative; width: 92px; height: 92px; border: 1px solid var(--border); overflow: hidden; background: none; box-shadow: none; font: 400 30px/1 var(--fb-serif); letter-spacing: -.02em; color: var(--text) }
+.lb-author-avatar > .fb-plate { position: absolute; inset: 0; border-radius: 50% }
+.lb-author-avatar > b { position: relative; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: var(--bg2); font-weight: 400 }
+.lb-wrap .lb-author-name { font: 400 23px/1.2 var(--fb-serif); letter-spacing: -.02em }
+.lb-wrap .lb-author-name a { text-decoration: none }
+.lb-wrap .lb-author-name a:hover { text-decoration: underline }
+.lb-wrap .lb-author-bio { font: 400 14px/1.55 Inter, system-ui, sans-serif; margin-bottom: 12px }
+.lb-wrap .lb-author-link { padding: 7px 14px; font: 500 13px/1.4 Inter, system-ui, sans-serif; color: var(--accent); border-color: var(--border); background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none }
+.lb-wrap .lb-author-link:hover { border-color: var(--accent); background: var(--bg); box-shadow: none }
+
+.lb-wrap .lb-share-icon { width: 40px; height: 40px; color: var(--sub); border-color: var(--border); background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none }
+.lb-wrap .lb-share-icon:hover { color: var(--accent); border-color: var(--accent); background: var(--bg); box-shadow: none }
+.lb-wrap :is(.lb-tts-btn, .lb-bookmark-btn) { min-height: 40px; padding-inline: 16px; font: 500 14px/1.2 Inter, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--text); border-color: var(--border); background: var(--bg) }
+
+.lb-wrap .lb-rx-btn { min-height: 38px; font: 500 14px/1 Inter, system-ui, sans-serif; color: var(--sub); border-color: var(--border); background: var(--bg2) }
+.lb-wrap .lb-rx-btn .rcount { font-size: 13px; opacity: 1 }
+.lb-wrap .lb-rx-btn:is(:hover, .active) { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 10%, var(--bg2)) }
+.lb-wrap .lb-rx-add { width: 38px; height: 38px; border-color: var(--sub); color: var(--sub) }
+.lb-wrap .lb-rx-add:hover { border-color: var(--accent); color: var(--accent) }
+.lb-wrap .lb-rx-picker { border-color: var(--border); background: var(--bg2) }
+.lb-wrap .lb-rx-picker button:hover { background: color-mix(in srgb, var(--accent) 14%, transparent) }
+
+.lb-wrap :is(.lb-comments-section, .lb-reactions) { border-top-color: var(--border) }
+.lb-wrap .lb-comments-title { align-items: baseline; font: 400 27px/1.15 var(--fb-serif); letter-spacing: -.025em; text-transform: none; color: var(--text) }
+.lb-wrap .lb-comments-title .count { font: 400 14px/1.4 Inter, system-ui, sans-serif; letter-spacing: 0 }
+.lb-wrap :is(.lb-comment-name, .lb-comment-textarea, .lb-comment-reply-input) { min-height: 44px; padding: 10px 14px; font: 400 16px/1.5 Inter, system-ui, sans-serif; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 9px; box-shadow: none }
+.lb-wrap :is(.lb-comment-name, .lb-comment-textarea, .lb-comment-reply-input):focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
+.lb-wrap :is(.lb-comment-name, .lb-comment-textarea, .lb-comment-reply-input)::placeholder { color: var(--sub); opacity: 1 }
+.lb-wrap .lb-comment-form-row > .lb-comment-name { align-self: flex-start }
+.lb-wrap .lb-comment-textarea { min-height: 104px }
+.lb-wrap .lb-comment-notify { margin: 0 0 12px }
+.lb-wrap .lb-comment-submit { min-height: 46px; padding: 0 22px; font: 600 15px/1.4 Inter, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--fb-action-ink); background: var(--accent); border-radius: 9px; box-shadow: none }
+.lb-wrap .lb-comment-submit:disabled { opacity: 1; color: var(--sub); background: var(--bg); box-shadow: inset 0 0 0 1px var(--border) }
+.lb-wrap .lb-comment { border-bottom-color: var(--border) }
+.lb-wrap .lb-comment-author { font: 600 15px/1.4 Inter, system-ui, sans-serif; color: var(--text) }
+.lb-wrap .lb-comment-author.admin { color: var(--accent) }
+.lb-wrap .lb-comment-author.admin::after { font: 600 11px/1.5 Inter, system-ui, sans-serif; letter-spacing: .03em; color: var(--fb-action-ink); background: var(--accent) }
+.lb-wrap .lb-comment-time { font: 400 13px/1.4 Inter, system-ui, sans-serif }
+.lb-wrap .lb-comment-body { font-size: 16px; color: var(--text) }
+.lb-wrap .lb-comment-action-btn { min-height: 32px; font: 500 13px/1.4 Inter, system-ui, sans-serif }
+.lb-wrap .lb-comment-replies { border-left-color: var(--border) }
+.lb-wrap .lb-comments-empty { padding: 12px 0; font: 400 15px/1.5 Inter, system-ui, sans-serif; opacity: 1 }
+.lb-comments-empty > .fb-medallion { display: block; margin-bottom: 14px }
+
 /* The foot of every page */
 .fb-tide { position: relative; height: clamp(210px, 24vw, 340px); overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 26%); mask-image: linear-gradient(transparent, #000 26%) }
 .fb-tide > .fb-scene { position: absolute; inset: 0; width: 100%; height: 100% }

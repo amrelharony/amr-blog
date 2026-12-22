@@ -25,6 +25,7 @@ import Annotations from "@/components/Annotations";
 import PdfViewer from "@/components/PdfViewer";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import ReadNext from "@/components/ReadNext";
+import Engraving from "@/components/Engraving";
 import Vignettes from "@/components/Vignettes";
 import { recommendation } from "@/lib/recommendations";
 import ShareActions from "@/components/ShareActions";
@@ -318,7 +319,8 @@ export default async function ArticlePage({ params }: Params) {
 
           <div className="lb-author-card lb-reveal">
             <div className="lb-author-avatar lb-author-monogram" aria-hidden="true">
-              AE
+              <Engraving seed="fintech-bilinguals" motif="rosette" focus={0.5} />
+              <b>AE</b>
             </div>
             <div className="lb-author-info">
               <div className="lb-author-name">

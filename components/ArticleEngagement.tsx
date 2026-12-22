@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { ensureAnonSession } from "@/lib/supabase/anon";
+import Engraving from "./Engraving";
 
 // Reactions + threaded comments + bookmark, ported from Js/blog-social.js.
 const ARTICLE_RX = [
@@ -333,7 +334,10 @@ export default function ArticleEngagement({
               ))}
             </div>
           ) : (
-            <div className="lb-comments-empty">No comments yet. Be the first to share your thoughts.</div>
+            <div className="lb-comments-empty">
+              <Engraving className="fb-medallion" seed="talk" motif="talk" focus={0.5} />
+              No comments yet. Be the first to share your thoughts.
+            </div>
           )}
         </div>
       </div>
