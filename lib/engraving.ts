@@ -1,15 +1,18 @@
 // Banknote-style line engravings, generated from a seed (an article slug, a
 // category, a series name). The same seed always gives the same plate, so the
 // feed card, the article header and the share image of one article match without
-// storing any artwork. Pure math, no DOM: components/Engraving.tsx draws it to a
-// canvas and lib/og.tsx serializes it to SVG for the share images.
+// storing any artwork. Pure math, no DOM: lib/scene/relief.ts lights it as raised
+// ink on the page and lib/og.tsx serializes it, seen flat, to SVG for the share images.
 //
 // Two inks are always interwoven, one for each language the site speaks:
 // ink 0 is technology (teal) and ink 1 is business (copper).
 
 export type Motif = "rosette" | "orbits" | "ribbon" | "lattice";
 
-/** A polyline as [x0, y0, x1, y1, …]. The plate is 1 unit high and `aspect` wide. */
+/**
+ * A polyline as [x0, y0, z0, x1, y1, z1, …]. The plate is 1 unit high and `aspect`
+ * wide, and z is the height of the ink above the paper in the same unit.
+ */
 export interface Stroke {
   ink: 0 | 1;
   alpha: number;
@@ -20,8 +23,6 @@ export interface EngravingOptions {
   motif: Motif;
   /** Plate width divided by its height. */
   aspect: number;
-  /** Radians. Advancing it turns the pattern, for hover motion. */
-  phase?: number;
   /** 0–1. Fewer, more widely spaced lines for small plates. */
   density?: number;
   /** Horizontal centre of the figure, 0–1. Seeded when omitted. Also centres a rosette vertically. */
@@ -54,20 +55,17 @@ export function motifFor(category: string | null | undefined, seed: string): Mot
   return CATEGORY_MOTIF[(category || "").toLowerCase()] ?? MOTIFS[Math.floor(seeded("motif:" + seed)() * MOTIFS.length)];
 }
 
-function trace(steps: number, at: (t: number) => [number, number]): Float32Array {
-  const points = new Float32Array((steps + 1) * 2);
-  for (let i = 0; i <= steps; i++) {
-    const [x, y] = at(i / steps);
-    points[i * 2] = x;
-    points[i * 2 + 1] = y;
-  }
+function trace(steps: number, at: (t: number) => [number, number, number]): Float32Array {
+  const points = new Float32Array((steps + 1) * 3);
+  for (let i = 0; i <= steps; i++) points.set(at(i / steps), i * 3);
   return points;
 }
 
 /** One braided ring: `lines` copies of a wave around a circle, each shifted a little. */
 function ring(
   out: Stroke[], ink: 0 | 1, alpha: number, lines: number,
-  cx: number, cy: number, radius: number, depth: number, lobes: number, turn: number, beat = 0,
+  cx: number, cy: number, radius: number, depth: number, lobes: number, turn: number, beat: number,
+  height: (r: number) => number,
 ) {
   const steps = Math.min(720, Math.max(180, lobes * 14));
   for (let j = 0; j < lines; j++) {
@@ -75,14 +73,16 @@ function ring(
     out.push({ ink, alpha, points: trace(steps, (t) => {
       const a = t * TAU;
       const swell = beat ? 0.72 + 0.28 * Math.cos(a * beat + turn) : 1;
-      const r = radius + depth * swell * Math.cos(lobes * a + shift + turn);
-      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+      const wave = lobes * a + shift + turn;
+      const r = radius + depth * swell * Math.cos(wave);
+      // A quarter turn behind the wave, so each line passes over one neighbour and under the next.
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a), height(r) + 0.012 * Math.sin(wave)];
     }) });
   }
 }
 
 export function engrave(seed: string, options: EngravingOptions): Stroke[] {
-  const { motif, aspect, phase = 0, density = 1 } = options;
+  const { motif, aspect, density = 1 } = options;
   const random = seeded(seed);
   const pick = (min: number, max: number) => min + random() * (max - min);
   const whole = (min: number, max: number) => Math.floor(pick(min, max + 1));
@@ -102,13 +102,15 @@ export function engrave(seed: string, options: EngravingOptions): Stroke[] {
     const reach = Math.hypot(Math.max(cx, aspect - cx), 0.6);
     let radius = pick(0.12, 0.19);
     let ink: 0 | 1 = random() < 0.5 ? 0 : 1;
-    ring(out, ink === 0 ? 1 : 0, 0.85, count(6), cx, cy, radius * 0.46, radius * 0.4, whole(3, 6), start - phase);
+    // Struck like a coin: highest in the middle, level with the paper at the rim.
+    const dome = (r: number) => 0.17 * Math.exp(-r * r * 5);
+    ring(out, ink === 0 ? 1 : 0, 0.85, count(6), cx, cy, radius * 0.46, radius * 0.4, whole(3, 6), start, 0, dome);
     for (let k = 0; radius < reach && k < 8; k++) {
       const depth = radius * pick(0.2, 0.36);
       const scalloped = random() < 0.5;
       ring(
         out, ink, Math.max(0.16, 0.9 - k * 0.15), count(k < 2 ? 9 : 11), cx, cy, radius + depth, depth,
-        lobes * (k < 2 ? 2 : 3) + k, (k % 2 ? -1 : 1) * phase + start, scalloped ? lobes : 0,
+        lobes * (k < 2 ? 2 : 3) + k, start, scalloped ? lobes : 0, dome,
       );
       radius += depth * pick(1.75, 2.15);
       ink = ink === 0 ? 1 : 0;
@@ -121,6 +123,8 @@ export function engrave(seed: string, options: EngravingOptions): Stroke[] {
     const cy = pick(0.46, 0.54);
     const tilt = pick(-0.5, 0.5);
     const lobes = whole(5, 9);
+    // Each figure rises from its own centre, and they meet as equals in between.
+    const hill = (r: number) => 0.2 * Math.exp(-r * r * 7);
     ([0, 1] as const).forEach((ink) => {
       const side = ink === 0 ? -1 : 1;
       const x = cx + side * gap * Math.cos(tilt);
@@ -128,7 +132,7 @@ export function engrave(seed: string, options: EngravingOptions): Stroke[] {
       const start = pick(0, TAU);
       for (let k = 0; k < Math.round(4 * wide); k++) {
         const radius = 0.09 + k * 0.155;
-        ring(out, ink, Math.max(0.2, 0.92 - k * 0.2), count(6 + Math.min(k, 4)), x, y, radius, 0.055 + k * 0.012, lobes * (k + 1) + 2, side * phase + start + k);
+        ring(out, ink, Math.max(0.2, 0.92 - k * 0.2), count(6 + Math.min(k, 4)), x, y, radius, 0.055 + k * 0.012, lobes * (k + 1) + 2, start + k, 0, hill);
       }
     });
   } else if (motif === "ribbon") {
@@ -141,13 +145,14 @@ export function engrave(seed: string, options: EngravingOptions): Stroke[] {
       const lines = count(34);
       for (let j = 0; j < lines; j++) {
         const u = (j / (lines - 1)) * 2 - 1;
-        out.push({ ink, alpha: 0.42 + 0.5 * (1 - Math.abs(u)), points: trace(150, (t) => {
-          const x = t * 1.04 - 0.02;
+        out.push({ ink, alpha: 0.42 + 0.5 * (1 - Math.abs(u)), points: trace(170, (t) => {
+          // Run past both edges, so tilting the plate never shows an end.
+          const x = t * 1.2 - 0.1;
           const a = x * bends * aspect * 1.9 + start + ink * Math.PI;
-          const spread = 0.05 + 0.2 * (0.5 + 0.5 * Math.cos(x * knots * TAU + ink * 1.7 + phase));
-          const y = 0.5 + rise * (x - 0.5) * 2 + 0.24 * Math.sin(a + phase * 0.5)
-            + u * spread * Math.cos(a * 0.6 + u * 1.3 + phase * 0.35);
-          return [x * aspect, y];
+          const spread = 0.05 + 0.2 * (0.5 + 0.5 * Math.cos(x * knots * TAU + ink * 1.7));
+          const twist = a * 0.6 + u * 1.3;
+          const y = 0.5 + rise * (x - 0.5) * 2 + 0.24 * Math.sin(a) + u * spread * Math.cos(twist);
+          return [x * aspect, y, 0.09 + 0.05 * Math.cos(a) + u * spread * Math.sin(twist)];
         }) });
       }
     });
@@ -165,10 +170,12 @@ export function engrave(seed: string, options: EngravingOptions): Stroke[] {
         const scale = 1.02 - u * 0.2;
         out.push({ ink, alpha: 0.78 - 0.4 * u, points: trace(420, (t) => {
           const s = t * TAU;
-          const delta = start + ink * 0.8 + u * spread + phase * 0.4;
+          const delta = start + ink * 0.8 + u * spread;
           return [
             aspect / 2 + width * scale * Math.sin((ink ? b : a) * s + delta),
             0.5 + 0.56 * scale * Math.sin((ink ? a : b) * s),
+            // Over and under, like thread in a cloth.
+            0.07 + 0.06 * Math.sin((a + b) * s + ink * Math.PI),
           ];
         }) });
       }
@@ -185,7 +192,7 @@ export function engravingSvg(
   const paths = new Map<string, string>();
   for (const { ink, alpha, points } of strokes) {
     let d = "";
-    for (let i = 0; i < points.length; i += 2) {
+    for (let i = 0; i < points.length; i += 3) {
       d += `${i ? "L" : "M"}${(points[i] * height).toFixed(1)} ${(points[i + 1] * height).toFixed(1)}`;
     }
     const key = `stroke="${inks[ink]}" stroke-opacity="${alpha.toFixed(2)}"`;

@@ -15,7 +15,7 @@ describe("engravings", () => {
 
   it("uses both inks and only finite points at every plate shape", () => {
     for (const motif of motifs) for (const aspect of [0.8, 1, 3.6]) {
-      const strokes = engrave("open-banking", { motif, aspect, density: 0.55, phase: 40 });
+      const strokes = engrave("open-banking", { motif, aspect, density: 0.55 });
       expect(new Set(strokes.map((s) => s.ink))).toEqual(new Set([0, 1]));
       expect(strokes.every((s) => s.alpha > 0 && s.alpha <= 1 && s.points.every(Number.isFinite))).toBe(true);
     }

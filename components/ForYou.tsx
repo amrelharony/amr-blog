@@ -62,7 +62,7 @@ export default function ForYou() {
       </div>
       <div className="lb-card-grid">
         {items.map((a, idx) => (
-          <ArticleCardV2 key={a.id} a={a} idx={idx} />
+          <ArticleCardV2 key={a.id} a={a} idx={idx} travels={false} />
         ))}
       </div>
     </section>

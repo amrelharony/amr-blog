@@ -11,17 +11,34 @@
   flex-direction: column;
   justify-content: center;
   align-items: flex-start;
-  min-height: clamp(400px, 40vw, 520px);
-  padding-block: 32px;
+  min-height: clamp(460px, 47vw, 640px);
+  padding-block: 24px 84px;
   max-width: 620px;
 }
+/* The 3D scene spans the window, behind the title. It sits outside the page column
+   so that it can, and starts under the author bar. */
+.scene {
+  position: absolute;
+  z-index: 0;
+  top: 68px;
+  left: 0;
+  right: 0;
+  height: calc(clamp(460px, 47vw, 640px) + 118px);
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000 80%, transparent), linear-gradient(90deg, #0002, #0004 24%, #000 54%);
+  mask-image: linear-gradient(#000 80%, transparent), linear-gradient(90deg, #0002, #0004 24%, #000 54%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+/* Where the ring stands: its bottom edge is the waterline. */
 .ring {
   position: absolute;
   z-index: -1;
   top: 0;
   right: 0;
-  width: min(50%, 580px);
-  height: clamp(400px, 40vw, 520px);
+  width: min(48%, 560px);
+  height: calc(100% - 132px - clamp(110px, 11vw, 150px));
 }
 .byline {
   display: flex;
@@ -176,15 +193,14 @@
 }
 @media (max-width: 740px) {
   .browse, .columns { grid-template-columns: minmax(0, 1fr) }
-  .lead { min-height: 0; padding-block: 26px 20px }
+  .lead { min-height: 0; padding-block: 74px 20px }
   .lead h1 { margin: 12px 0 14px; font-size: clamp(48px, 14.6vw, 84px) }
-  .ring {
-    top: -14px;
-    right: -14px;
-    width: min(47vw, 300px);
-    height: min(47vw, 300px);
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 46%);
-    mask-image: linear-gradient(90deg, transparent, #000 46%);
+  .ring { position: relative; order: -1; width: 100%; height: 236px; margin-top: 6px }
+  .scene {
+    top: 57px;
+    height: 440px;
+    -webkit-mask-image: linear-gradient(#000 56%, transparent 86%);
+    mask-image: linear-gradient(#000 56%, transparent 86%);
   }
   .links { margin-top: 14px }
   .links a { min-height: 44px; gap: 4px }

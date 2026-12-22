@@ -162,7 +162,7 @@ export default async function ArticlePage({ params }: Params) {
           data-article-id={a.id}
         >
           <header className="lb-article-header">
-            <Engraving className="fb-plate-article" seed={a.slug} category={a.category} />
+            <Engraving className="fb-plate-article" seed={a.slug} category={a.category} travels />
             <div className="lb-article-date lb-reveal">
               <time dateTime={isoDate(a.created_at)}>
                 {fmtDate(a.created_at)}

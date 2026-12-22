@@ -1,6 +1,6 @@
-/* Banknote engravings: components/Engraving.tsx and components/BraidedRing.tsx.
+/* Banknote engravings: components/Engraving.tsx and components/HeroScene.tsx.
    Two inks, one for each language of Fintech Bilinguals. Both must stay hex:
-   the ring hands them to a shader. */
+   shaders read them. */
 html:has([data-amr-network]) {
   --ink-tech: #80d7c6;
   --ink-business: #e7b576;
@@ -22,7 +22,7 @@ html.lb-sepia:has([data-amr-network]) {
   overflow: hidden;
   background: var(--plate);
 }
-.fb-plate canvas, .fb-ring > canvas {
+.fb-plate canvas, .fb-scene {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -30,8 +30,8 @@ html.lb-sepia:has([data-amr-network]) {
   opacity: 0;
   transition: opacity .6s ease-out;
 }
-.fb-plate canvas[data-drawn], .fb-ring > canvas[data-drawn] { opacity: 1 }
-.fb-ring > .fb-plate { position: absolute; inset: 6% 0 6% auto; aspect-ratio: 1; border-radius: 50% }
+.fb-plate canvas[data-drawn], .fb-scene[data-drawn] { opacity: 1 }
+.fb-stand-flat { position: absolute; inset: 0; margin: auto; width: auto; height: 100%; aspect-ratio: 1; border-radius: 50% }
 
 /* Article cards: the plate sits above the text. */
 .lb-wrap .lb-card-v2 > .fb-plate { height: 132px; flex: none; border-bottom: 1px solid var(--border) }
@@ -145,9 +145,25 @@ html.lb-sepia:has([data-amr-network]) {
   .lb-wrap .lb-read-next-card { grid-template-columns: minmax(0, 1fr) }
   .lb-read-next-card > .fb-plate { height: 96px }
 }
+/* An article's plate travels from its card to the top of the article, and back. */
+::view-transition-group(.fb-plate-travel) {
+  animation-duration: .52s;
+  animation-timing-function: cubic-bezier(.3, .9, .25, 1);
+  z-index: 10;
+}
+::view-transition-image-pair(.fb-plate-travel) { overflow: hidden; border-radius: 15px }
+::view-transition-old(.fb-plate-travel), ::view-transition-new(.fb-plate-travel) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* A plate whose other half is off screen has nowhere to go, so it leaves with its page. */
+::view-transition-old(.fb-plate-travel):only-child { display: none }
+
 @media (prefers-reduced-motion: reduce) {
-  .fb-plate canvas, .fb-ring > canvas { transition: none }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important }
+  .fb-plate canvas, .fb-scene { transition: none }
 }
 @media print {
-  .fb-plate, .fb-ring { display: none !important }
+  .fb-plate, .fb-scene { display: none !important }
 }

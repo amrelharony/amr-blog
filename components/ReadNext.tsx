@@ -37,7 +37,7 @@ export default function ReadNext({ first, related }: {
       <div ref={target} className="lb-read-next lb-reveal">
         <div className="lb-read-next-label">READ NEXT</div>
         <Link className="lb-read-next-card" prefetch={false} href={`/p/${first.slug}`}>
-          <Engraving seed={first.slug} category={first.category} />
+          <Engraving seed={first.slug} category={first.category} travels />
           <div className="lb-read-next-body">
             <div className="lb-read-next-title">{first.title}</div>
             {first.excerpt && <p className="lb-read-next-excerpt">{first.excerpt}</p>}

@@ -6,7 +6,7 @@ import { getFeedArticles } from "@/lib/queries/articles";
 import { FEED_PAGE_SIZE } from "@/lib/constants";
 import { CATEGORIES } from "@/lib/categories";
 import type { ArticleCard } from "@/lib/types";
-import BraidedRing from "@/components/BraidedRing";
+import HeroScene from "@/components/HeroScene";
 import Conversation from "@/components/Conversation";
 import ArticleCardV2 from "@/components/ArticleCardV2";
 import FeedLoadMore from "@/components/FeedLoadMore";
@@ -61,6 +61,8 @@ export default async function FeedPage() {
   const tags = topTags(articles);
 
   return (
+    <>
+    <HeroScene stand="ring-stand" className={styles.scene} />
     <div className={"lb-wrap " + styles.home}>
       <script
         type="application/ld+json"
@@ -78,7 +80,7 @@ export default async function FeedPage() {
             <a href={community.books}>Explore Amr’s books <span aria-hidden="true">↗</span></a>
           </div>
         </div>
-        <BraidedRing className={styles.ring} />
+        <div id="ring-stand" className={styles.ring} aria-hidden="true" />
         <section className={styles.podcast} id="podcast" aria-labelledby="podcast-title">
           <svg className={styles.mic} width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
             <circle cx="32" cy="32" r="31" fill="#102f35" stroke="#e7b576" strokeWidth="1.4" />
@@ -180,5 +182,6 @@ export default async function FeedPage() {
       </div>
       <FeedSearch />
     </div>
+    </>
   );
 }
