@@ -16,7 +16,7 @@ import {
 } from "@/lib/reader-data";
 
 // The reader's device-local library: saved lists (lib/collections.ts),
-// highlights (components/Annotations.tsx store), and reading history
+// highlights (components/reader/useHighlights.ts store), and reading history
 // (components/ReadingTracker.tsx store) — plus JSON export/import for data
 // ownership. Import merges (never replaces); clears are per-section.
 // Everything renders after mount: the stores are localStorage-only.
@@ -213,7 +213,9 @@ export default function LibraryClient() {
                   <ul>
                     {list.map((a) => (
                       <li key={a.id} className={`lb-library-ann hl-${a.color}`}>
-                        <span className="lb-library-ann-text">“{a.text.slice(0, 160)}”</span>
+                        {h?.slug
+                          ? <Link className="lb-library-ann-text" prefetch={false} href={`/p/${h.slug}#hl-${encodeURIComponent(a.id)}`}>“{a.text.slice(0, 160)}”</Link>
+                          : <span className="lb-library-ann-text">“{a.text.slice(0, 160)}”</span>}
                         {a.note && <span className="lb-library-ann-note">{a.note}</span>}
                       </li>
                     ))}

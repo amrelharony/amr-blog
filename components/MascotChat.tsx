@@ -163,6 +163,8 @@ const article: Prompt[] = [
 
 interface Props {
   open: boolean;
+  /** A question put in the box when the chat opens. */
+  draft: string;
   close(): void;
   pathname: string;
   actor: RefObject<AmrController | null>;
@@ -171,7 +173,7 @@ interface Props {
   toggleHidden(): void;
 }
 
-export default function MascotChat({ open, close, pathname, actor, ready, hidden, toggleHidden }: Props) {
+export default function MascotChat({ open, draft, close, pathname, actor, ready, hidden, toggleHidden }: Props) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
@@ -233,6 +235,10 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
     window.addEventListener("amr:tilt", refresh);
     return () => window.removeEventListener("amr:tilt", refresh);
   }, [actor, ready, open, hidden]);
+
+  useEffect(() => {
+    if (open && draft) setInput(draft.slice(0, 500));
+  }, [open, draft]);
 
   // Only restore exchanges that belong to the current Supabase session, and
   // always display what we send as history. Never inject stored markup.

@@ -8,20 +8,22 @@ import {
   getReadNextAndRelated,
   getSeriesSiblings,
 } from "@/lib/queries/articles";
+import { getRecording } from "@/lib/queries/recording";
 import { renderArticleHtml } from "@/lib/markdown/parse";
-import { illustrate } from "@/lib/illustrate";
+import { sentences } from "@/lib/reader/narration";
+import { outline } from "@/lib/reader/outline";
+import { explain } from "@/lib/reader/terms";
+import { figures, illustrate } from "@/lib/illustrate";
 import { fmtDate, readingTime, isoDate } from "@/lib/format";
 import { shareMessage, shareUrls } from "@/lib/share";
 import { articleCrumbs, breadcrumbJsonLd } from "@/lib/breadcrumbs";
 import { Exhibit } from "@/components/Exhibit";
 import ArticleAnimations from "@/components/ArticleAnimations";
-import ArticleReader from "@/components/ArticleReader";
+import ArticleExtras from "@/components/ArticleExtras";
+import Reader, { ReaderRail, StartButtons } from "@/components/reader/Reader";
 import ArticleEngagement from "@/components/ArticleEngagement";
-import TtsButton from "@/components/TtsButton";
-import ArticleToolbar from "@/components/ArticleToolbar";
 import ReadingTracker from "@/components/ReadingTracker";
 import CollectionsManager from "@/components/CollectionsManager";
-import Annotations from "@/components/Annotations";
 import PdfViewer from "@/components/PdfViewer";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import ReadNext from "@/components/ReadNext";
@@ -30,6 +32,7 @@ import Vignettes from "@/components/Vignettes";
 import { recommendation } from "@/lib/recommendations";
 import ShareActions from "@/components/ShareActions";
 import ArticleTrending from "@/components/ArticleTrending";
+import "@/app/reader.css";
 
 // An hour, not 5 min. In the week to 2026-11-08, /p/ pages were 94% of the
 // site's ISR writes (276k units), much of it crawler bursts: one crawler made 78k
@@ -91,21 +94,25 @@ export default async function ArticlePage({ params }: Params) {
   const a = await getArticleBySlug(slug);
   if (!a) notFound();
 
-  const html = illustrate(renderArticleHtml(a.content), a.slug);
+  const { html: text, items } = outline(renderArticleHtml(a.content));
+  const html = illustrate(explain(text), a.slug);
+  const points = a.tldr ? sentences(a.tldr).map(({ start, end }) => a.tldr!.slice(start, end)) : [];
   const url = `${siteUrl}/p/${a.slug}`;
   const shareText = shareMessage(a.title, a.excerpt);
   const share = shareUrls(a.title, a.excerpt, url);
   const words = (a.content || "").split(/\s+/).filter(Boolean).length;
 
-  const [{ readNext, related }, siblings] = await Promise.all([
+  const [{ readNext, related }, siblings, recording] = await Promise.all([
     getReadNextAndRelated({ id: a.id, tags: a.tags || [] }),
     a.series_name ? getSeriesSiblings(a.series_name) : Promise.resolve([]),
+    getRecording(a.slug, text),
   ]);
   const seriesIdx = siblings.findIndex((s) => s.id === a.id);
   const showSeries = siblings.length >= 2 && seriesIdx !== -1;
   const seriesPrev = showSeries && seriesIdx > 0 ? siblings[seriesIdx - 1] : null;
   const seriesNext = showSeries && seriesIdx < siblings.length - 1 ? siblings[seriesIdx + 1] : null;
   const showRelated = related.length >= 2;
+  const upcoming = seriesNext ?? readNext;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -133,7 +140,7 @@ export default async function ArticlePage({ params }: Params) {
   const breadcrumbLd = breadcrumbJsonLd(crumbs);
 
   return (
-    <div className="lb-wrap">
+    <div className="lb-wrap rd-page">
       <script
         type="application/ld+json"
         // Escape `<` so a title/excerpt containing "</script>" can't break out of the tag.
@@ -159,39 +166,41 @@ export default async function ArticlePage({ params }: Params) {
       {/* Skip-link landing point (app/layout.tsx renders the link itself). */}
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
-      <div id="lbArticle" aria-live="polite">
+      <Reader key={a.slug} articleId={a.id} slug={a.slug} title={a.title} url={url} items={items} minutes={Math.max(1, Math.ceil(words / 200))}
+        figures={figures(html, a.slug)} points={points} next={upcoming && { slug: upcoming.slug, title: upcoming.title }} recording={recording}>
+      <div id="lbArticle">
         <article
           className="lb-article"
           data-article-id={a.id}
         >
           <header className="lb-article-header">
             <Exhibit className="fb-plate-article" seed={a.slug} travels />
-            <div className="lb-article-date lb-reveal">
-              <time dateTime={isoDate(a.created_at)}>
-                {fmtDate(a.created_at)}
-              </time>
-            </div>
             <h1 className="lb-article-h1 lb-reveal">
               {a.title}
             </h1>
             {a.excerpt && (
-              <p className="lb-article-excerpt lb-reveal">
+              <p className={`lb-article-excerpt lb-reveal${a.tldr ? " rd-has-summary" : ""}`}>
                 {a.excerpt}
               </p>
             )}
             <div className="lb-article-meta lb-reveal">
               <span>By <a href={author.url} rel="author">{author.name}</a></span>
+              <time dateTime={isoDate(a.created_at)}>{fmtDate(a.created_at)}</time>
               <span>{readingTime(a.content)}</span>
               <span aria-label={`${a.views || 0} views`}>👁 {a.views || 0} views</span>
             </div>
+            <StartButtons />
           </header>
 
+          <div className="rd-body">
+          <ReaderRail />
+          <div className="rd-column">
           {a.tldr && (
             <aside className="lb-tldr lb-reveal" aria-label="Key takeaways">
               <div className="lb-tldr-label">
                 <i className="fa-solid fa-bolt" aria-hidden="true" /> Key takeaways
               </div>
-              <p className="lb-tldr-body">{a.tldr}</p>
+              <ul className="lb-tldr-body">{points.map((point) => <li key={point}>{point}</li>)}</ul>
             </aside>
           )}
 
@@ -225,7 +234,7 @@ export default async function ArticlePage({ params }: Params) {
             className="lb-content has-dropcap"
             dangerouslySetInnerHTML={{ __html: html }}
           />
-          <Vignettes key={a.slug} slug={a.slug} />
+          <Vignettes slug={a.slug} />
 
           {a.pdf_url && <PdfViewer url={a.pdf_url} name={a.pdf_name} />}
 
@@ -250,17 +259,6 @@ export default async function ArticlePage({ params }: Params) {
             </div>
           )}
 
-          {readNext && (
-            <ReadNext
-              key={a.slug}
-              first={recommendation(readNext, true)}
-              related={showRelated ? related.map(r => recommendation(r)) : []}
-            />
-          )}
-
-          <ArticleTrending key={a.slug} />
-
-          {/* Reactions, comments, bookmark, TTS, copy-link — wired in later tasks */}
           <footer className="lb-article-footer lb-reveal">
             <div className="lb-share-panel">
               <a
@@ -312,10 +310,21 @@ export default async function ArticlePage({ params }: Params) {
                 <i className="fa-solid fa-envelope" aria-hidden="true" />
               </a>
               <ShareActions url={url} title={a.title} text={shareText} />
-              <TtsButton slug={a.slug} />
               <CollectionsManager articleId={a.id} slug={a.slug} title={a.title} coverImage={a.cover_image || ""} />
             </div>
           </footer>
+          </div>
+          </div>
+
+          <div className="rd-after">
+          {readNext && (
+            <ReadNext
+              first={recommendation(readNext, true)}
+              related={showRelated ? related.map(r => recommendation(r)) : []}
+            />
+          )}
+
+          <ArticleTrending />
 
           <div className="lb-author-card lb-reveal">
             <div className="lb-author-avatar lb-author-monogram" aria-hidden="true">
@@ -361,13 +370,13 @@ export default async function ArticlePage({ params }: Params) {
             </div>
           </div>
           <ArticleEngagement articleId={a.id} slug={a.slug} initialReactions={a.reactions || {}} />
+          </div>
         </article>
       </div>
+      </Reader>
       <ArticleAnimations slug={a.slug} />
-      <ArticleReader slug={a.slug} />
-      <ArticleToolbar minutes={Math.max(1, Math.ceil(words / 200))} />
+      <ArticleExtras slug={a.slug} />
       <ReadingTracker articleId={a.id} slug={a.slug} title={a.title} coverImage={a.cover_image || ""} tags={a.tags || []} />
-      <Annotations articleId={a.id} />
     </div>
   );
 }

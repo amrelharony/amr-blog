@@ -22,12 +22,17 @@ const PAUSE = 3.4;
 const STAND_IN: Partial<Record<Motif, Motif>> = { rosette: "bloom", orbits: "gyro", ribbon: "mobius", lattice: "weave" };
 
 /** Returns null where the browser can't run it, and for figures that are only lines on paper. */
-export function createExhibit(canvas: HTMLCanvasElement, still: boolean, seed: string, motif?: Motif): Stage | null {
+export function createExhibit(canvas: HTMLCanvasElement, still: boolean, seed: string, motif?: Motif): Turntable | null {
   const figure = sculpt(seed, motif);
   return figure && turntable(canvas, still, figure, 8 + (seed.length % 5) * 2);
 }
 
-export interface Ring extends Stage {
+export interface Turntable extends Stage {
+  /** A small push, for turning in time with something. */
+  nudge(): void;
+}
+
+export interface Ring extends Turntable {
   /** Brings a figure to the front and leaves it there until told otherwise. */
   hold(index: number | null): void;
 }
@@ -218,6 +223,9 @@ function turntable(canvas: HTMLCanvasElement, still: boolean, figure: Sculpture,
   });
   return scene && {
     ...scene,
+    nudge() {
+      if (!still && !held) speed = Math.min(1.1, speed + 0.22);
+    },
     hold(index) {
       kept = index !== null;
       stood = 0;

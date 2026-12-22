@@ -23,7 +23,8 @@ declare global {
       mount(host: HTMLElement, options: { assets: string; site: "blog"; inline?: boolean }): AmrController;
     };
     _toggleMascotChat?: () => void;
-    _openMascotChat?: () => void;
+    /** Opens the chat, with a question to look over and send if one is given. */
+    _openMascotChat?: (draft?: string) => void;
   }
 }
 
@@ -39,6 +40,7 @@ function Assistant({ pathname }: { pathname: string }) {
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [draft, setDraft] = useState("");
   const launcher = useRef<HTMLButtonElement>(null);
   const actor = useRef<AmrController | null>(null);
   const wasOpen = useRef(false);
@@ -47,7 +49,10 @@ function Assistant({ pathname }: { pathname: string }) {
     try { setHidden(localStorage.getItem(hiddenKey) === "1"); } catch {}
     const toggle = () => setOpen((current) => !current);
     window._toggleMascotChat = toggle;
-    window._openMascotChat = () => setOpen(true);
+    window._openMascotChat = (text) => {
+      setDraft(typeof text === "string" ? text : "");
+      setOpen(true);
+    };
     window.addEventListener("mascot:toggle-chat", toggle);
     return () => {
       window.removeEventListener("mascot:toggle-chat", toggle);
@@ -102,7 +107,11 @@ function Assistant({ pathname }: { pathname: string }) {
       </button>
       <MascotChat
         open={open}
-        close={() => setOpen(false)}
+        draft={draft}
+        close={() => {
+          setOpen(false);
+          setDraft("");
+        }}
         pathname={pathname}
         actor={actor}
         ready={ready}

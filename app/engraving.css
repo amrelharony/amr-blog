@@ -181,7 +181,7 @@ html.lb-sepia:has([data-amr-network]) {
 
 .lb-wrap .lb-share-icon { width: 40px; height: 40px; color: var(--sub); border-color: var(--border); background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none }
 .lb-wrap .lb-share-icon:hover { color: var(--accent); border-color: var(--accent); background: var(--bg); box-shadow: none }
-.lb-wrap :is(.lb-tts-btn, .lb-bookmark-btn) { min-height: 40px; padding-inline: 16px; font: 500 14px/1.2 Inter, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--text); border-color: var(--border); background: var(--bg) }
+.lb-wrap .lb-bookmark-btn { min-height: 40px; padding-inline: 16px; font: 500 14px/1.2 Inter, system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: var(--text); border-color: var(--border); background: var(--bg) }
 
 .lb-wrap .lb-rx-btn { min-height: 38px; font: 500 14px/1 Inter, system-ui, sans-serif; color: var(--sub); border-color: var(--border); background: var(--bg2) }
 .lb-wrap .lb-rx-btn .rcount { font-size: 13px; opacity: 1 }
@@ -253,7 +253,7 @@ html.lb-sepia:has([data-amr-network]) {
   .lb-wrap .lb-breadcrumbs { margin-block: 6px 4px }
   .lb-breadcrumbs a { padding-block: 9px }
   .lb-wrap .lb-tag-cloud-chip { padding-block: 9px }
-  .lb-wrap :is(.lb-tts-btn, .lb-bookmark-btn) { min-height: 44px; padding-inline: 18px; font: 550 14px/1.2 Inter, system-ui, sans-serif; letter-spacing: 0 }
+  .lb-wrap .lb-bookmark-btn { min-height: 44px; padding-inline: 18px; font: 550 14px/1.2 Inter, system-ui, sans-serif; letter-spacing: 0 }
 }
 /* An article's plate travels from its card to the top of the article, and back. */
 ::view-transition-group(.fb-plate-travel) {

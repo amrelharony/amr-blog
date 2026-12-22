@@ -1,5 +1,5 @@
 // Pure heading-id assignment for the article table of contents. Extracted from
-// ArticleReader so the slug + collision logic is unit-testable. No DOM: the
+// lib/reader/outline.ts so the slug + collision logic is unit-testable. No DOM: the
 // caller maps its h2/h3 nodes to inputs, then writes the returned ids back.
 import { slugify } from "@/lib/format";
 

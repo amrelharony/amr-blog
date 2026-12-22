@@ -1,0 +1,502 @@
+/* The article reader: components/reader. Colours come from app/editorial.css. */
+
+/* ── Page ─────────────────────────────────────────────── */
+.lb-wrap.rd-page { max-width: 1248px }
+.rd-page .lb-breadcrumbs { margin-top: 10px }
+.rd-page .lb-article { max-width: none }
+.lb-wrap.rd-page .lb-article-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
+  grid-template-rows: 1fr repeat(4, auto) 1fr;
+  column-gap: clamp(28px, 4vw, 56px);
+  align-items: start;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+.lb-article-header > :not(.fb-plate) { grid-column: 1 }
+.lb-article-header > .lb-article-h1 { grid-row: 2 }
+.lb-article-header > .lb-article-excerpt { grid-row: 3 }
+.lb-article-header > .lb-article-meta { grid-row: 4 }
+.rd-page .lb-article-header > .fb-plate { grid-column: 2; grid-row: 1 / -1; height: clamp(280px, 28vw, 380px); margin: 0 }
+.rd-page .lb-article-h1 { font-size: clamp(32px, 3.5vw, 50px); margin-bottom: 14px; text-wrap: balance }
+.rd-page .lb-article-excerpt { font-size: clamp(17px, 1.5vw, 20px); margin-bottom: 14px }
+.rd-page .lb-article-meta { flex-wrap: wrap; gap: 4px 18px }
+.rd-page .lb-article-meta a { color: inherit }
+.lb-article-header > .rd-start { grid-row: 5; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px }
+.rd-start button, .rd-walk-choices button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 20px 0 17px;
+  border: 1px solid var(--border);
+  border-radius: 23px;
+  background: none;
+  color: var(--text);
+  font: 600 14px/1.2 Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+:is(.rd-start, .rd-walk-choices) button:not(.rd-primary):hover { border-color: var(--accent); color: var(--accent) }
+.rd-primary { background: var(--accent) !important; color: var(--fb-action-ink) !important; border-color: var(--accent) !important }
+.rd-primary:hover { filter: brightness(1.08) }
+
+/* Contents, text, and a margin that the drawings hang into. */
+.rd-body {
+  display: grid;
+  grid-template-columns: 212px minmax(0, var(--rd-measure)) minmax(0, 1fr);
+  column-gap: clamp(32px, 4.4vw, 60px);
+  margin-top: clamp(26px, 3vw, 40px);
+  --rd-measure: var(--rd-width, 36em);
+  font-size: var(--rd-size, 19px);
+}
+.rd-column { grid-column: 2; min-width: 0 }
+.rd-after { max-width: 800px; margin: 44px auto 0 }
+.rd-page .rd-column > .lb-tldr { margin: 0 0 30px; padding: 16px 22px 18px }
+.rd-page .lb-tldr-body { list-style: none; margin: 6px 0 0; padding: 0 }
+.rd-page .lb-tldr-body li { position: relative; padding-left: 20px }
+.rd-page .lb-tldr-body li + li { margin-top: 7px }
+.rd-page .lb-tldr-body li::before { content: ""; position: absolute; top: .62em; left: 2px; width: 7px; height: 7px; transform: rotate(45deg); background: var(--fb-copper) }
+
+.rd-term { cursor: help; text-decoration: underline dotted var(--accent) 2px; text-underline-offset: .22em; -webkit-tap-highlight-color: transparent }
+.rd-term:hover { text-decoration-style: solid }
+.rd-page .lb-article-footer { margin-top: 26px; padding: 16px 18px }
+
+.lb-wrap .rd-column > .lb-content {
+  font-family: var(--rd-font, "Source Serif 4", Georgia, serif);
+  font-size: var(--rd-size, 19px);
+  line-height: var(--rd-spacing, 1.72);
+  hanging-punctuation: first;
+  text-wrap: pretty;
+}
+.rd-column > .lb-content p { margin-bottom: 1.25em }
+.rd-column > .lb-content :is(h2, h3, h4) { scroll-margin-top: 28px; text-transform: none; outline: none; text-wrap: balance }
+.rd-column > .lb-content h2 { margin: 1.5em 0 .6em; padding-top: 0; border-top: 0; font-size: 1.62em }
+.rd-column > .lb-content h2::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin-bottom: 1.1em;
+  background: linear-gradient(90deg, var(--fb-copper) 44px, var(--border) 44px);
+  transform-origin: 0 0;
+}
+.rd-column > .lb-content :is(hr + h2, .fb-vignette:first-child + h2, h2:first-child)::before { display: none }
+.rd-column > .lb-content h3 { font-size: 1.28em }
+.rd-column > .lb-content hr { height: 1px; opacity: 1; background: var(--border) }
+.rd-column > .lb-content.has-dropcap > p:first-of-type::first-letter {
+  font: 400 3.4em/.8 var(--fb-serif);
+  color: var(--fb-copper);
+  margin: .05em .1em 0 0;
+}
+.rd-column > .lb-content blockquote { padding: .2em 0 .2em 1.3em; border: 0; border-left: 3px solid var(--fb-copper); border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none }
+.rd-column > .lb-content blockquote::before { display: none }
+/* A rule is ruled as it comes into view, off the main thread. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .rd-column > .lb-content h2::before {
+      animation: rd-rule linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 32%;
+    }
+  }
+}
+@keyframes rd-rule { from { transform: scaleX(0) } }
+[data-rd-figures=off] .rd-column > .lb-content .fb-vignette { display: none }
+
+/* Dimming: colour only, so that nothing moves. */
+[data-rd-focus] .rd-column > .lb-content > * { transition: opacity .3s }
+[data-rd-focus] .rd-column > .lb-content > :not([data-now]) { opacity: .34 }
+[data-rd-focus] .rd-column > .lb-content:not(:has(> [data-now])) > * { opacity: 1 }
+
+/* ── Contents ─────────────────────────────────────────── */
+.rd-rail {
+  position: sticky;
+  top: 28px;
+  align-self: start;
+  max-height: calc(100vh - 56px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-bottom: 8px;
+}
+/* Over the page and its header. */
+.rd-rail:has(.rd-panel) { z-index: 1001 }
+.rd-rail::-webkit-scrollbar { display: none }
+.rd-rail > p { margin: 0 0 10px; font: 600 13px/1.4 Inter, system-ui, sans-serif; color: var(--text) }
+.rd-thread { position: relative; --reach: 0px }
+.rd-thread::before, .rd-thread > i {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 3px;
+  width: 1px;
+  height: 100%;
+  background: var(--border);
+}
+.rd-thread > i { width: 2px; margin-left: -.5px; height: var(--reach); background: var(--accent) }
+/* The knot at the end of the thread is where the reader is. */
+.rd-thread > i::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: var(--fb-copper);
+}
+.rd-contents { list-style: none; margin: 0; padding: 0 }
+.rd-contents a {
+  display: block;
+  padding: 7px 0 7px 20px;
+  font: 500 13px/1.4 Inter, system-ui, sans-serif;
+  color: var(--sub);
+  text-decoration: none;
+}
+.rd-contents [data-depth="3"] a { padding-left: 34px }
+.rd-contents a:hover { color: var(--accent) }
+.rd-contents a[aria-current] { color: var(--text); font-weight: 650 }
+.rd-panel .rd-contents a { display: flex; align-items: center; min-height: 44px; padding: 6px 10px; font-size: 15px; border-radius: 9px }
+.rd-panel .rd-contents [data-depth="3"] a { padding-left: 26px }
+.rd-panel .rd-contents a[aria-current] { background: var(--glow); color: var(--accent) }
+
+/* ── Progress and the bar of tools ────────────────────── */
+.rd-progress { position: fixed; inset: 0 0 auto; z-index: 1002; height: 3px; pointer-events: none }
+.rd-progress i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: 0 0 }
+
+.rd-dock {
+  position: fixed;
+  z-index: 991;
+  left: 12px;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  max-width: 560px;
+  margin-inline: auto;
+  color: var(--text);
+  font: 500 14px/1.4 Inter, system-ui, sans-serif;
+  transition: transform .28s cubic-bezier(.3, .8, .3, 1), visibility .28s;
+}
+:is(.rd-dock, .rd-rail) button, .rd-dock a, .rd-floating button, .rd-quote button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent }
+:is(.rd-dock, .rd-floating, .rd-quote, .rd-page, .rd-walk) :is(button, a, select, textarea, mark, [role=button]):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.rd-tools[data-place=bar], .rd-player, .rd-panel, .rd-resume, .rd-failed, .rd-floating, .rd-quote-sheet {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg2);
+  box-shadow: 0 6px 22px rgb(7 29 31 / 16%);
+}
+.rd-tools, .rd-player { position: relative; display: flex; align-items: center; padding: 5px }
+.rd-tools { color: var(--text); font: 500 14px/1.4 Inter, system-ui, sans-serif }
+.rd-tools > button, .rd-player > button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 44px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+}
+.rd-tools > button:is(:hover, [aria-expanded=true]), .rd-player > button:not(.rd-primary):hover { background: var(--glow); color: var(--accent) }
+.rd-tools > .rd-where { display: flex; align-items: center; justify-content: flex-start; flex: 1; gap: 10px; min-width: 0; padding: 0 8px; text-align: left }
+.rd-where:disabled { cursor: default; color: inherit; background: none }
+.rd-where svg { flex: none; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
+.rd-where circle { stroke: var(--border); transform: rotate(-90deg); transform-origin: center }
+.rd-where circle + circle { stroke: var(--accent); stroke-dasharray: 1; stroke-dashoffset: 1; stroke-linecap: butt }
+.rd-where path { stroke: currentColor; stroke-width: 1.5 }
+.rd-where > span, .rd-now > span { min-width: 0 }
+:is(.rd-where, .rd-now) :is(b, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+:is(.rd-where, .rd-now) b { font-weight: 600; font-size: 14px }
+:is(.rd-where, .rd-now) small { font-size: 12px; color: var(--sub); font-variant-numeric: tabular-nums }
+.rd-aa span { font: 500 20px/1 var(--fb-serif) }
+.rd-tools sup { position: absolute; top: 5px; right: 4px; font: 650 10px/15px Inter, system-ui, sans-serif; min-width: 15px; border-radius: 8px; text-align: center; background: var(--accent); color: var(--fb-action-ink) }
+
+/* Beside the text the tools are part of the page. */
+.rd-tools[data-place=rail] { position: sticky; top: 0; z-index: 2; margin: 0 0 14px; padding: 0 0 8px; border-bottom: 1px solid var(--border); background: var(--bg) }
+.rd-tools[data-place=rail] .rd-where { padding: 0; gap: 9px }
+.rd-tools[data-place=rail] .rd-where b { font-size: 13px }
+.rd-tools[data-place=rail] > button { min-width: 38px; height: 42px }
+.rd-tools[data-place=rail] .rd-panel { position: fixed; top: 16px; left: calc(var(--rail) + 232px); width: 316px }
+
+.rd-player { gap: 2px; overflow: hidden }
+.rd-heard { position: absolute; inset: auto 0 0; height: 3px; background: var(--accent); transform-origin: 0 0; transition: transform .3s }
+.rd-player > .rd-now { display: flex; align-items: center; justify-content: flex-start; flex: 1; gap: 11px; min-width: 0; padding: 0 8px 0 3px; text-align: left }
+.rd-now img { flex: none; border-radius: 50%; object-fit: cover }
+.rd-player > .rd-primary { width: 46px; border-radius: 50% }
+.rd-speed { font-variant-numeric: tabular-nums }
+.rd-player + .rd-tools { margin-top: 8px }
+.rd-failed { margin: 0 0 8px; padding: 12px 14px }
+.rd-resume { display: flex; align-items: center; margin-bottom: 8px }
+.rd-resume button { min-height: 52px; padding: 8px 14px; border: 0; background: none; text-align: left; font-weight: 600 }
+.rd-resume button:first-child { flex: 1; min-width: 0; border-radius: 14px 0 0 14px }
+.rd-resume button:first-child:hover { color: var(--accent) }
+.rd-resume small { display: block; font-weight: 500; font-size: 12px; color: var(--sub) }
+
+.rd-tools[data-place=bar] .rd-panel { position: absolute; inset: auto 0 calc(100% + 8px) }
+.rd-panel { padding: 6px 14px 14px; max-height: min(620px, calc(100dvh - 100px)); overflow-y: auto; overscroll-behavior: contain }
+.rd-panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px }
+.rd-panel-head h2 { margin: 0; font: 600 16px/1.4 Inter, system-ui, sans-serif }
+.rd-panel-head button { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; border: 0; border-radius: 12px; background: none }
+
+.rd-setting { display: block; margin-bottom: 12px }
+.rd-setting-name { display: block; margin-bottom: 5px; font-size: 13px; color: var(--sub) }
+.rd-choices { display: flex; gap: 6px }
+.rd-choices button { flex: 1; min-height: 44px; padding: 0 4px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); font-size: 14px }
+.rd-choices button:hover:enabled { border-color: var(--accent) }
+.rd-choices button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 650 }
+.rd-choices button:disabled { opacity: .4; cursor: default }
+/* Papers look like what they turn the page into. */
+.rd-choices [data-sample=Light] { background: #faf9f5; color: #102f35 }
+.rd-choices [data-sample=Sepia] { background: #f4e8cd; color: #4b3a24 }
+.rd-choices [data-sample=Dark] { background: #102329; color: #f7f4eb }
+.rd-size { align-items: center }
+.rd-size button { font-family: var(--fb-serif); flex: 0 0 72px }
+.rd-size small { font-size: 15px }
+.rd-size big { font-size: 25px }
+.rd-steps { flex: 1; display: flex; gap: 5px; justify-content: center }
+.rd-steps i { width: 7px; height: 7px; border-radius: 50%; background: var(--border) }
+.rd-steps [data-on] { background: var(--accent) }
+.rd-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left }
+.rd-switch span { position: relative; flex: none; width: 42px; height: 24px; border-radius: 12px; border: 1px solid var(--sub); transition: background .18s }
+.rd-switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--sub); transition: transform .18s }
+.rd-switch[aria-checked=true] span { background: var(--accent); border-color: var(--accent) }
+.rd-switch[aria-checked=true] span::after { background: var(--fb-action-ink); transform: translateX(18px) }
+.rd-speeds { margin-top: 8px }
+.rd-speeds .rd-choices { gap: 4px }
+.rd-voice { margin-top: 6px }
+.rd-voice select { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px }
+.rd-text-button { display: inline-flex; align-items: center; min-height: 44px; margin-right: 18px; padding: 0; border: 0; background: none; color: var(--accent) !important; font-weight: 600 !important; text-decoration: none }
+.rd-text-button:hover { text-decoration: underline }
+
+.rd-list { list-style: none; margin: 0 0 6px; padding: 0 }
+.rd-list li { display: flex; align-items: center; border-left: 3px solid var(--rd-tint); margin-bottom: 8px }
+.rd-list button { min-height: 44px; border: 0; background: none; border-radius: 8px }
+.rd-list button:first-child { flex: 1; min-width: 0; padding: 4px 10px; text-align: left; font: 400 15px/1.45 var(--fb-serif) }
+.rd-list button:last-child { flex: none; width: 44px; color: var(--sub) }
+.rd-list button:hover { background: var(--glow) }
+.rd-list small { display: block; margin-top: 3px; font: 400 13px/1.45 Inter, system-ui, sans-serif; color: var(--sub) }
+
+/* ── Highlights ───────────────────────────────────────── */
+[data-color] { --rd-tint: #e2a93f }
+[data-color=green] { --rd-tint: #3fae86 }
+[data-color=blue] { --rd-tint: #4a96d6 }
+[data-color=pink] { --rd-tint: #dc6f96 }
+.rd-mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--rd-tint) 34%, transparent);
+  border-radius: 2px;
+  padding: .08em 0;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: pointer;
+}
+.rd-mark:hover { background: color-mix(in srgb, var(--rd-tint) 50%, transparent) }
+::highlight(rd-sentence) { background-color: rgb(63 174 134 / 24%) }
+::highlight(rd-word) { background-color: #e7b576; color: #102329 }
+.rd-spoken { background: rgb(63 174 134 / 20%) }
+
+.rd-floating {
+  position: absolute;
+  z-index: 1003;
+  top: var(--top, 0);
+  left: var(--left, 0);
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+  color: var(--text);
+  font: 500 14px/1.4 Inter, system-ui, sans-serif;
+}
+.rd-actions { display: flex; align-items: center; flex-wrap: wrap }
+.rd-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 9px; background: none; font-size: 13px }
+.rd-actions button:hover { background: var(--glow); color: var(--accent) }
+.rd-colors { display: flex }
+.rd-actions .rd-color { padding: 0; width: 34px }
+.rd-color span { width: 20px; height: 20px; border-radius: 50%; background: var(--rd-tint) }
+.rd-color[aria-pressed=true] span { box-shadow: 0 0 0 2px var(--bg2), 0 0 0 4px var(--rd-tint) }
+.rd-note { width: min(480px, calc(100vw - 34px)) }
+.rd-note textarea { display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); font: 400 16px/1.5 Inter, system-ui, sans-serif; resize: vertical }
+.rd-note .rd-actions { padding-top: 4px }
+.rd-actions .rd-done { margin-left: auto; color: var(--accent); font-weight: 650 }
+.rd-said { position: fixed; z-index: 1004; left: 50%; bottom: 92px; transform: translateX(-50%); padding: 9px 16px; border-radius: 20px; background: var(--text); color: var(--bg); font: 500 14px/1.4 Inter, system-ui, sans-serif; opacity: 0; pointer-events: none; transition: opacity .2s }
+.rd-said[data-on] { opacity: 1 }
+
+.rd-quote { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 0; border-radius: 16px; background: none; color: var(--text); font: 500 14px/1.4 Inter, system-ui, sans-serif }
+.rd-quote::backdrop { background: rgb(5 16 19 / 62%) }
+.rd-quote-sheet { padding: 6px 16px 14px }
+.rd-quote canvas { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(100dvh - 330px); margin: 0 auto 12px; border: 1px solid var(--border); border-radius: 10px }
+.rd-quote-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px }
+.rd-quote-actions button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-weight: 600 }
+.rd-quote-actions button:first-child:nth-last-child(3) { grid-column: 1 / -1 }
+.rd-quote-sheet > p { min-height: 20px; margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--sub) }
+
+.rd-meaning { width: min(560px, calc(100vw - 48px)); padding: 0 12px 2px }
+.rd-meaning dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; margin: 2px 0 4px }
+.rd-meaning dt { margin-bottom: 4px; font-weight: 650; font-size: 13px; color: var(--ink-business, var(--fb-copper)) }
+.rd-meaning div + div > dt { color: var(--accent) }
+.rd-meaning dd { margin: 0; font: 400 15px/1.5 Inter, system-ui, sans-serif; text-wrap: pretty }
+
+/* ── The walk through ─────────────────────────────────── */
+.rd-walk {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 500 14px/1.4 Inter, system-ui, sans-serif;
+  overflow: hidden;
+}
+.rd-walk[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; animation: rd-open .32s cubic-bezier(.2, .8, .3, 1) }
+.rd-walk::backdrop { background: var(--bg) }
+.rd-walk button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent }
+@keyframes rd-open { from { opacity: 0; transform: scale(1.03) } }
+html:has(.rd-walk[open]) { overflow: hidden }
+/* One 3D figure at a time. */
+body:has(.rd-walk[open]) .rd-page .fb-plate-article canvas.fb-scene { display: none }
+
+.rd-round { display: grid; place-items: center; flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: none }
+@media (hover: hover) { .rd-round:not(.rd-primary, [aria-disabled]):hover { background: var(--glow); color: var(--accent) } }
+.rd-round[aria-disabled] { opacity: .3; cursor: default }
+.rd-walk-top { display: flex; align-items: center; gap: 12px; padding: 8px 14px 0 clamp(16px, 4vw, 48px) }
+.rd-walk-top ol { display: flex; flex: 1; gap: 5px; min-width: 0; margin: 0; padding: 0; list-style: none }
+.rd-walk-top li { flex: var(--share) 1 0; min-width: 0 }
+.rd-walk-top li button { display: block; width: 100%; height: 40px; padding: 0; border: 0; background: none }
+.rd-walk-top li span { display: block; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; transition: height .15s }
+.rd-walk-top li button:hover span { height: 8px }
+.rd-walk-top i { display: block; height: 100%; background: var(--accent); transform-origin: 0 0; transition: transform .3s }
+
+.rd-walk-stage { display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); gap: clamp(24px, 4vw, 64px); min-height: 0; padding: 0 clamp(20px, 5vw, 80px) 0 clamp(16px, 3vw, 48px) }
+@media (min-width: 861px) { .rd-walk-stage[data-kind=cover] { padding-bottom: 28px } }
+.rd-walk-figure { position: relative; min-height: 0 }
+.rd-walk-figure .fb-plate { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 22px; overflow: hidden; animation: rd-fade .5s both }
+@keyframes rd-fade { from { opacity: 0 } }
+.rd-presenter { position: absolute; left: 14px; bottom: 12px; width: clamp(84px, 9vw, 132px); aspect-ratio: 3 / 4.7; pointer-events: none }
+.rd-walk-text {
+  align-self: stretch;
+  min-height: 0;
+  max-width: 34em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  font-family: var(--rd-font, "Source Serif 4", Georgia, serif);
+  font-weight: 400;
+  line-height: 1.55;
+  animation: rd-in .38s cubic-bezier(.2, .8, .3, 1) both;
+}
+.rd-walk-text[data-back] { --from: -36px }
+@keyframes rd-in { from { opacity: 0; transform: translateX(var(--from, 36px)) } }
+/* In the middle when there is room, from the top when there is not. */
+.rd-walk-text::before, .rd-walk-text::after { content: ""; margin: auto }
+.rd-walk-text > * { flex: none; margin: 0 0 .8em }
+.rd-walk-text > :last-child { margin-bottom: 0 }
+.rd-walk-text :is(h2, h3) { font: 500 1.4em/1.18 var(--fb-serif); letter-spacing: -.02em; text-wrap: balance }
+.rd-walk-text h3 { font-size: 1.14em }
+.rd-walk-text :is(ul, ol) { padding-left: 1.2em }
+.rd-walk-text li + li { margin-top: .4em }
+.rd-walk-text a { color: var(--accent) }
+.rd-walk-text :is(strong, b) { color: var(--fb-copper) }
+.rd-walk-text blockquote { padding-left: 1em; border-left: 3px solid var(--fb-copper); font-style: italic }
+.rd-walk-text img { max-width: 100%; border-radius: 10px }
+.rd-walk-text pre { overflow-x: auto; font-size: .7em }
+.rd-walk-text p > p { margin: 0 }
+
+:is(.rd-walk-cover, .rd-walk-end) h2 { font-size: 2.3em; line-height: 1.08 }
+.rd-walk-cover ul { list-style: none; padding: 0; color: var(--sub) }
+.rd-walk-choices { position: sticky; bottom: -8px; display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 0; background: var(--bg) }
+.rd-walk-choices button { min-height: 52px; border-radius: 26px; font: 600 16px/1.2 Inter, system-ui, sans-serif; padding: 0 24px 0 20px }
+.rd-walk-over { color: var(--accent); font: 600 15px/1.4 Inter, system-ui, sans-serif }
+.rd-walk-next { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 16px; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; color: var(--text) !important; text-decoration: none; font: 500 18px/1.35 var(--fb-serif) }
+.rd-walk-next:hover { border-color: var(--accent) }
+.rd-walk-next .fb-plate { height: 104px; margin: 0; border: 0; border-radius: 0 }
+.rd-walk-next span { padding: 10px 14px 10px 0 }
+.rd-walk-next small { display: block; margin-bottom: 3px; font: 500 13px/1.4 Inter, system-ui, sans-serif; color: var(--sub) }
+
+.rd-walk-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 8px clamp(16px, 4vw, 48px) 14px }
+.rd-walk-foot p { min-width: 0; margin: 0; color: var(--sub); font-variant-numeric: tabular-nums }
+.rd-walk-foot p:last-child { text-align: right }
+.rd-walk-foot b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text); font-weight: 600 }
+.rd-walk-foot > div { display: flex; align-items: center; gap: 12px }
+.rd-walk-foot .rd-primary { width: 60px; height: 60px }
+
+/* ── Sizes ────────────────────────────────────────────── */
+@media (min-width: 1100px) {
+  .rd-column > .lb-content .fb-vignette { width: 290px; height: 272px; margin: 26px calc(-1 * clamp(130px, 15vw, 210px)) 12px 28px }
+  .rd-column > .lb-content .fb-vignette + h2 { margin-top: 1.5em }
+  .rd-dock > .rd-tools { display: none }
+  .rd-rail { --rail: max(24px, calc((100vw - 1248px) / 2 + 24px)) }
+}
+@media (max-width: 1099px) {
+  .rd-body { display: block; max-width: var(--rd-measure); margin-inline: auto }
+  .rd-rail { display: none }
+  /* It covers the text here, so it is there only when the reader scrolls back up. */
+  .rd-dock[data-away]:not(:focus-within):not(:has(.rd-player)) { transform: translateY(calc(100% + 24px)); visibility: hidden }
+  .rd-dock[data-away] > .rd-player + .rd-tools { display: none }
+  /* Amr stands above the bar, and leaves the text to the reader. */
+  .rd-page ~ .amr-launcher, body:has(.rd-page) .amr-launcher { bottom: calc(env(safe-area-inset-bottom) + 100px); transition: opacity .25s, visibility .25s }
+  body[data-reading] .amr-launcher { opacity: 0; visibility: hidden }
+}
+/* Nothing drifts across the words while someone reads them. */
+body[data-reading] > [data-holiday] { visibility: hidden }
+@media (max-width: 740px) {
+  .rd-body { font-size: var(--rd-size, 18px); max-width: none }
+  .lb-wrap .rd-column > .lb-content { font-size: var(--rd-size, 18px); line-height: var(--rd-spacing, 1.66) }
+  .rd-page .lb-breadcrumbs { margin-block: 0 }
+  .rd-page .lb-breadcrumbs li:last-child { display: none }
+  .lb-wrap.rd-page .lb-article-header { display: block; margin-top: 0 }
+  .rd-page .lb-article-header > .fb-plate { height: clamp(190px, 54vw, 340px); margin: 0 -16px 18px }
+  .rd-page .lb-article-h1 { font-size: clamp(28px, 7.8vw, 40px); margin-bottom: 10px }
+  /* The key takeaway right below says the same. */
+  .rd-page .rd-has-summary { display: none }
+  /* Amr stands to the right of them. */
+  .lb-article-header > .rd-start { flex-direction: column; margin-top: 14px; padding-right: 84px; gap: 8px }
+  .rd-body { margin-top: 18px }
+  .rd-page .rd-column > .lb-tldr { margin-bottom: 22px; padding: 13px 16px 15px }
+  .rd-wide-only, .rd-player > :is(.rd-speed, .rd-forward) { display: none }
+  .rd-panel { max-height: calc(100dvh - 90px) }
+  .rd-meaning dl { grid-template-columns: 1fr; gap: 12px }
+}
+@media (max-width: 860px) {
+  .rd-walk-stage { grid-template-columns: none; grid-template-rows: minmax(0, 34fr) minmax(0, 66fr); gap: 0; padding: 0 }
+  .rd-walk-stage[data-kind=cover] { grid-template-rows: minmax(0, 44fr) minmax(0, 56fr) }
+  .rd-walk-figure .fb-plate { border-radius: 0 }
+  .rd-walk-text { max-width: none; padding: 14px 20px 8px; line-height: 1.5 }
+  :is(.rd-walk-cover, .rd-walk-end) h2 { font-size: 1.7em }
+  .rd-presenter { left: auto; right: 14px; bottom: 6px; width: 70px }
+  .rd-walk-top { padding: 6px 8px 0 16px }
+  .rd-walk-foot { grid-template-columns: minmax(0, 1fr) auto; padding: 6px 16px 12px 20px }
+  .rd-walk-foot p:last-child { display: none }
+  .rd-walk-foot > div { gap: 4px }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  .rd-walk-stage, .rd-walk-stage[data-kind=cover] { grid-template: minmax(0, 1fr) / minmax(0, 36fr) minmax(0, 64fr) }
+  .rd-presenter { width: 60px }
+}
+/* For a thumb, and clear of the phone's own menu above the selection. */
+@media (pointer: coarse), (max-width: 740px) {
+  .rd-floating { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px) }
+  .rd-actions { justify-content: space-between }
+  .rd-actions button { min-height: 46px; padding: 0 8px }
+  .rd-actions .rd-color { width: 40px }
+  .rd-color span { width: 24px; height: 24px }
+  .rd-colors { flex: 1 1 100%; justify-content: space-around }
+  .rd-note { width: auto }
+  body:has(.rd-floating) :is(.rd-dock, .amr-launcher) { visibility: hidden }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-walk, .rd-walk-text, .rd-walk-figure .fb-plate { animation: none !important }
+  .rd-dock, .rd-said, .rd-time i, .rd-switch span, .rd-switch span::after, [data-rd-focus] .lb-content > * { transition: none !important }
+}
+@media print {
+  .rd-rail, .rd-dock, .rd-progress, .rd-floating, .rd-start, .rd-walk, .rd-after { display: none !important }
+  .rd-body, .lb-wrap.rd-page .lb-article-header { display: block; max-width: none }
+  .rd-column > .lb-content > * { opacity: 1 !important }
+}

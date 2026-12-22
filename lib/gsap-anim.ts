@@ -192,60 +192,12 @@ export function articleEntrance(articleEl: HTMLElement) {
   [date, h1, excerpt, meta].forEach((el) => el?.classList.add("gsap-revealed", "visible"));
 }
 
-// ─── Article content scroll reveals (headings, quotes, code, figures, footer, author) ───
-let cachedGlow: string | null = null;
-function glowFlash(el: Element) {
-  if (cachedGlow === null) cachedGlow = getComputedStyle(document.documentElement).getPropertyValue("--glow").trim();
-  if (!cachedGlow) return;
-  gsap.fromTo(el, { boxShadow: `0 0 16px 2px ${cachedGlow}` }, { boxShadow: "0 0 0px 0px rgba(0,0,0,0)", duration: 0.8, ease: "power2.out" });
-}
-
+// ─── Article content scroll reveals (footer, author) ───
+// The article's own text is left alone. It used to start out hidden and be revealed
+// on scroll, which kept headings and quotes from readers who jumped to them, searched
+// the page or printed it.
 export function articleScrollReveals(contentEl: HTMLElement) {
   const article = contentEl.closest(".lb-article");
-
-  contentEl.querySelectorAll("h2").forEach((el) => {
-    gsap.set(el, { opacity: 0, clipPath: "inset(0 100% 0 0)" });
-    ScrollTrigger.create({ trigger: el, start: "top 88%", once: true, onEnter: () => {
-      const t = gsap.timeline({ onComplete: () => { el.classList.add("gsap-revealed", "visible"); gsap.set(el, { clearProps: "clipPath" }); glowFlash(el); } });
-      t.to(el, { opacity: 1, clipPath: "inset(0 0% 0 0)", duration: 0.7, ease: "power3.out" }, 0);
-    } });
-  });
-  contentEl.querySelectorAll("h3").forEach((el) => {
-    gsap.set(el, { opacity: 0, rotationX: -40, transformOrigin: "50% 100%", filter: "blur(3px)", y: 12 });
-    ScrollTrigger.create({ trigger: el, start: "top 88%", once: true, onEnter: () => {
-      gsap.to(el, { opacity: 1, rotationX: 0, filter: "blur(0px)", y: 0, duration: 0.6, ease: "back.out(1.4)", onComplete: () => el.classList.add("gsap-revealed", "visible") });
-    } });
-  });
-  contentEl.querySelectorAll("blockquote").forEach((el) => {
-    gsap.set(el, { opacity: 0, x: -20, clipPath: "inset(0 100% 0 0)" });
-    ScrollTrigger.create({ trigger: el, start: "top 88%", once: true, onEnter: () => {
-      const t = gsap.timeline({ onComplete: () => { el.classList.add("gsap-revealed", "visible"); gsap.set(el, { clearProps: "clipPath" }); glowFlash(el); } });
-      t.to(el, { opacity: 1, x: 0, duration: 0.6, ease: "power3.out" }, 0);
-      t.to(el, { clipPath: "inset(0 0% 0 0)", duration: 0.7, ease: "power2.out" }, 0.05);
-    } });
-  });
-  contentEl.querySelectorAll("pre").forEach((el) => {
-    gsap.set(el, { opacity: 0, clipPath: "inset(0 0 100% 0)", filter: "blur(2px)" });
-    ScrollTrigger.create({ trigger: el, start: "top 88%", once: true, onEnter: () => {
-      const t = gsap.timeline({ onComplete: () => { el.classList.add("gsap-revealed", "visible"); gsap.set(el, { clearProps: "clipPath,filter" }); glowFlash(el); } });
-      t.to(el, { opacity: 1, duration: 0.3, ease: "power2.out" }, 0);
-      t.to(el, { clipPath: "inset(0 0 0% 0)", filter: "blur(0px)", duration: 0.8, ease: "power2.out" }, 0.05);
-    } });
-  });
-  contentEl.querySelectorAll("figure, .lb-gallery").forEach((el) => {
-    gsap.set(el, { opacity: 0, clipPath: "inset(5% 5% 5% 5%)", scale: 0.95, filter: "saturate(0) blur(3px)" });
-    ScrollTrigger.create({ trigger: el, start: "top 88%", once: true, onEnter: () => {
-      const t = gsap.timeline({ onComplete: () => { el.classList.add("gsap-revealed", "visible"); gsap.set(el, { clearProps: "clipPath,filter" }); } });
-      t.to(el, { opacity: 1, duration: 0.3, ease: "power2.out" }, 0);
-      t.to(el, { clipPath: "inset(0% 0% 0% 0%)", scale: 1, filter: "saturate(1) blur(0px)", duration: 0.9, ease: "power3.out" }, 0.05);
-    } });
-  });
-  contentEl.querySelectorAll("hr").forEach((el) => {
-    gsap.set(el, { scaleX: 0, transformOrigin: "center center", rotationZ: 1 });
-    ScrollTrigger.create({ trigger: el, start: "top 88%", once: true, onEnter: () => {
-      gsap.to(el, { scaleX: 1, rotationZ: 0, duration: 0.8, ease: "power3.inOut", onComplete: () => el.classList.add("gsap-revealed", "visible") });
-    } });
-  });
 
   const footer = article?.querySelector(".lb-article-footer") as HTMLElement | null;
   if (footer) {
