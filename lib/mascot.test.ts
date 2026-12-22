@@ -94,6 +94,26 @@ test("gyro distinguishes all axes, rejects noise, ignores the return and remaps 
   assert.equal(d.sample(null,1400),null);
 });
 
+test("diagonal balance keeps the planted toe fixed and the knees under the hips", () => {
+  const source = readFileSync(new URL("../public/amr/rig.js", import.meta.url), "utf8");
+  const engine = runInNewContext(source.replaceAll("export const", "const") + "\nAmrSkeleton", {
+    window: {}, document: {}, atob, matchMedia: () => ({matches:true})
+  });
+  const rig = engine.bind({file:"life/physical",index:3});
+  assert(rig.balance);
+  for (const x of [-1,0,1]) for (const y of [-1,0,1]) for (const turn of [-1,0,1]) {
+    const gyro={continuous:true,x,y,turn,lagX:0,lagY:0,brace:1,nod:0};
+    const bones=engine.sample(rig,1,1,x,y,null,null,0,0,0,null,null,{gyro});
+    for (let side=0;side<2;side++) {
+      const [a,b,dx,dy]=bones[11+8*side],toe=side ? 57 : 139;
+      assert(Math.abs(a*toe-b*246+dx-toe)<1e-5);
+      assert(Math.abs(b*toe+a*246+dy-246)<1e-5);
+      const [u,v,tx,ty]=bones[10+8*side], [kx,ky]=rig.p[9+side];
+      assert(Math.hypot(u*kx-v*ky+tx-kx,v*kx+u*ky+ty-ky)<3);
+    }
+  }
+});
+
 test("tilt waits for consent, survives bandwidth changes and detaches when hidden or disabled", async () => {
   const { actor, figure, tilt, listeners, connection } = mount();
   try {

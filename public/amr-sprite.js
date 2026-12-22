@@ -734,7 +734,7 @@
     }
     function upgrade() {
       if (rig || rigPending || quiet() || !live()) return;
-      rigPending = import(new URL('rig.js?v=gyro-2',folder).href).then(engine => {
+      rigPending = import(new URL('rig.js?v=gyro-3',folder).href).then(engine => {
         if (disposed) return;
         rig = engine;
         if (live() && frame) render(frame);

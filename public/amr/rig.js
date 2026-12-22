@@ -543,13 +543,15 @@ export const AmrSkeleton = (() => {
         const down=Math.max(0,pitch),up=Math.max(0,-pitch);
         const load=clamp(.95*across+.26*turn+.44*pitch-.1*lagX);
         const breath=breathing(t);
-        const bend=1.65*brace+3.8*down+.88*Math.abs(turn);
-        const pelvis=bone(identity,hips,.038*load,4.2*load,bend+.24*breath);
+        const bend=.48*brace+1.07*down+.35*Math.abs(turn);
+        const pelvis=bone(identity,hips,.017*load,2.9*load,bend+.24*breath-4.4);
         const chest=bone(identity,shoulders,.091*across+.055*turn,
             7.55*across+1.5*turn,bend+.86*down-2.1*up-.93*breath);
-        const spine=bone(identity,hips,.062*across,5.25*across,bend-.55*breath);
-        const head=bone(identity,[88,84],.066-.064*across+.104*turn+.036*x,
-            8.8*across+3.25*turn+1.55*x,bend+2.45*pitch+1.32*nod+.9*y-.81*breath);
+        const spine=bone(identity,hips,.062*across,5.25*across,bend-.55*breath-3.1);
+        // Level the original eye line at rest. Let the gaze lead and keep
+        // the jaw centred on the collar through a diagonal counter-turn.
+        const head=bone(identity,[88,84],.103-.112*across+.134*turn+.028*x,
+            1+8.3*across+2.65*turn+1.55*x,bend+2.12*pitch+.96*nod+.78*y-.81*breath);
         const parts=[pelvis,spine,chest,head,chest];
         for(let k=0;k<2;k++) {
             const side=k?-1:1;
@@ -566,11 +568,13 @@ export const AmrSkeleton = (() => {
             parts.push(chest,upper,fore,hand);
             const hip=p[7+k],knee=p[9+k],ankle=p[11+k];
             const unload=Math.max(0,-side*load);
-            const boot=bone(identity,[side>0?139:57,246],side*.115*unload);
+            const boot=bone(identity,[side>0?139:57,246],side*.052*unload);
             const rise=move(boot,ankle);
             const goal=move(pelvis,hip);
-            const bendX=side*(1.05*brace+4.3*down+1.65*unload)+1.65*across;
-            const joint=[knee[0]+bendX,knee[1]+.48*bend-1.45*unload];
+            // With a planted foot the knee tracks between hip and ankle.
+            // Pitch moves both knees together rather than bowing them out.
+            const bendX=.52*(goal[0]-hip[0])+.48*(rise[0]-ankle[0])+.48*down;
+            const joint=[knee[0]+bendX,knee[1]+.48*(bend-4.4)-.55*unload];
             function leg(a,b,c,d) {
                 const angle=Math.atan2(d[1]-c[1],d[0]-c[0])-Math.atan2(b[1]-a[1],b[0]-a[0]);
                 return bone(identity,midpoint(a,b),angle,(c[0]+d[0]-a[0]-b[0])*.5,(c[1]+d[1]-a[1]-b[1])*.5);
@@ -743,8 +747,8 @@ export const AmrSkeleton = (() => {
         for(const [i,eye] of eyes.entries()) {
             const strength=clamp((eye.confidence-.59)*4,0,1);
             const side=i?1:-1;
-            const targetX=(s.eyeX ?? x)*(live ? 1.12 : .95)+gaze;
-            const targetY=(s.eyeY ?? y)*(live ? .64 : .56)+(s.contact ? 0 : .08*Math.cos(t*1.6));
+            const targetX=(s.eyeX ?? x)*(live ? .86 : .95)+gaze;
+            const targetY=(s.eyeY ?? y)*(live ? .47 : .56)+(s.contact ? 0 : .08*Math.cos(t*1.6));
             const closed=s.closed && (!s.wink || i===0);
             if (!closed && !rig.fixedEyes && distance(left,right)>9) {
                 const center=i?right:left;
@@ -1261,6 +1265,26 @@ export const AmrSkeleton = (() => {
         fineMotion(s,parts,u);
         raster(s);
         s.surface.g.putImageData(s.output,0,0);
+        if (s.gyro?.continuous) {
+            // In the drawing his hand covers part of the jacket. Finish the
+            // exposed seam behind it as he lifts his wrist away from the hip.
+            const g=s.surface.g,scale=s.width/W;
+            const [a,b,dx,dy]=parts[0];
+            g.save();
+            g.globalCompositeOperation='destination-over';
+            g.scale(scale,scale);
+            g.transform(a,b,-b,a,dx,dy);
+            const cloth=g.createLinearGradient(59,152,74,155);
+            cloth.addColorStop(0,'#503919');
+            cloth.addColorStop(1,'#806528');
+            g.fillStyle=cloth;
+            g.strokeStyle='#362818';
+            g.lineWidth=1;
+            const hem=new Path2D('M67 144 Q60 150 62 162 Q67 166 78 162 L79 145 Z');
+            g.fill(hem);
+            g.stroke(hem);
+            g.restore();
+        }
         if (s.lids) {
             const [a,b,x,y]=parts[3];
             s.lids.style.transform='translate('+(x/W*100)+'%,'+(y/H*100)+'%) rotate('+Math.atan2(b,a)+'rad)';
