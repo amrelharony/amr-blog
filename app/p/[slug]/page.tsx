@@ -8,6 +8,7 @@ import {
   getReadNextAndRelated,
   getSeriesSiblings,
 } from "@/lib/queries/articles";
+import { getRecording } from "@/lib/queries/recording";
 import { renderArticleHtml } from "@/lib/markdown/parse";
 import { sentences } from "@/lib/reader/narration";
 import { outline } from "@/lib/reader/outline";
@@ -101,9 +102,10 @@ export default async function ArticlePage({ params }: Params) {
   const share = shareUrls(a.title, a.excerpt, url);
   const words = (a.content || "").split(/\s+/).filter(Boolean).length;
 
-  const [{ readNext, related }, siblings] = await Promise.all([
+  const [{ readNext, related }, siblings, recording] = await Promise.all([
     getReadNextAndRelated({ id: a.id, tags: a.tags || [] }),
     a.series_name ? getSeriesSiblings(a.series_name) : Promise.resolve([]),
+    getRecording(a.slug, text),
   ]);
   const seriesIdx = siblings.findIndex((s) => s.id === a.id);
   const showSeries = siblings.length >= 2 && seriesIdx !== -1;
@@ -165,7 +167,7 @@ export default async function ArticlePage({ params }: Params) {
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
       <Reader key={a.slug} articleId={a.id} slug={a.slug} title={a.title} url={url} items={items} minutes={Math.max(1, Math.ceil(words / 200))}
-        figures={figures(html, a.slug)} points={points} next={upcoming && { slug: upcoming.slug, title: upcoming.title }}>
+        figures={figures(html, a.slug)} points={points} next={upcoming && { slug: upcoming.slug, title: upcoming.title }} recording={recording}>
       <div id="lbArticle">
         <article
           className="lb-article"

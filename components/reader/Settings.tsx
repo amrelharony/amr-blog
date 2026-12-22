@@ -60,10 +60,11 @@ export default function Settings({ prefs, update, narration }: { prefs: Prefs; u
           <Choice label="Listening speed" options={RATES.map((rate) => [`${rate}×`, rate] as const)} value={prefs.rate ?? 1} onPick={(rate) => update({ rate })} />
         </div>
       )}
-      {narration.voices.length > 1 && (
+      {narration.voices.length + (narration.recordedBy ? 1 : 0) > 1 && (
         <label className="rd-setting rd-voice">
           <span className="rd-setting-name">Voice</span>
-          <select value={prefs.voice ?? narration.voices[0].voiceURI} onChange={(event) => update({ voice: event.target.value })}>
+          <select value={prefs.voice ?? (narration.recordedBy ? "" : narration.voices[0].voiceURI)} onChange={(event) => update({ voice: event.target.value || undefined })}>
+            {narration.recordedBy && <option value="">{narration.recordedBy}, a computer voice</option>}
             {narration.voices.map(({ voiceURI, name, lang }) => <option key={voiceURI} value={voiceURI}>{name} ({lang})</option>)}
           </select>
         </label>

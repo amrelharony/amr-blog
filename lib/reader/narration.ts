@@ -15,7 +15,8 @@ const SILENT = /[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifie
 /** Engines stop without a word after some fifteen seconds of one utterance, so none gets that long. */
 const LONGEST = 260;
 
-const blank = (text: string) => text.replace(SILENT, (found) => " ".repeat(found.length));
+/** A text with its signs and hashtags turned into as many spaces. */
+export const blank = (text: string) => text.replace(SILENT, (found) => " ".repeat(found.length));
 const says = (text: string) => /[\p{L}\p{N}]/u.test(text);
 
 function bounds(text: string): number[] {

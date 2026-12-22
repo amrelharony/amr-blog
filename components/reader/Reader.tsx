@@ -7,6 +7,7 @@ import type { TocItem } from "@/lib/toc";
 import { clip, passagesMarkdown } from "@/lib/reader/passages";
 import { RATES } from "@/lib/reader/prefs";
 import { blockAt, readShare, worthResuming } from "@/lib/reader/progress";
+import type { ArticleRecording } from "@/lib/queries/recording";
 import { READER_KEYS } from "@/lib/reader-data";
 import { articleText, blocksOf, bring, copyText, marksOf } from "./dom";
 import { Icon } from "./icons";
@@ -130,7 +131,7 @@ export function StartButtons() {
       {supported && (
         <button type="button" className="rd-primary" onClick={toggle}>
           <Icon name={status === "playing" ? "pause" : "play"} size={18} />
-          {status === "playing" ? "Pause" : status === "paused" ? "Go on listening" : `Listen, ${minutes} min`}
+          {status === "playing" ? "Pause" : status === "paused" ? "Go on listening" : `Listen, ${narration.length ? Math.max(1, Math.round(narration.length / 60)) : minutes} min`}
         </button>
       )}
       <button type="button" onClick={() => walk(true)}><Icon name="walk" size={18} />{parts > 1 ? `Walk through, ${parts} parts` : "Walk through"}</button>
@@ -145,7 +146,7 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
  * bar of tools, listening, highlights and settings. The text itself is `children` and
  * never renders again.
  */
-export default function Reader({ articleId, slug, title, url, minutes, items, figures, points, next, children }: {
+export default function Reader({ articleId, slug, title, url, minutes, items, figures, points, next, recording, children }: {
   articleId: string;
   slug: string;
   title: string;
@@ -157,10 +158,12 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   /** The key takeaways, one sentence each. */
   points: string[];
   next: Upcoming | null;
+  /** The article read aloud ahead of time, if it has been. */
+  recording: ArticleRecording | null;
   children: ReactNode;
 }) {
   const [prefs, update] = usePrefs();
-  const narration = useNarration(prefs);
+  const narration = useNarration(prefs, title, recording);
   const highlights = useHighlights(articleId);
   const [open, setOpen] = useState<{ panel: Panel; place: Place } | null>(null);
   const [walking, setWalking] = useState<"top" | "here" | null>(null);
@@ -373,7 +376,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
             <button type="button" className="rd-now" aria-label="Open the walk through" title="Open the walk through" onClick={() => walk(false)}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/profile.jpg" alt="" width={40} height={40} />
-              <span><b>{items[section]?.text ?? title}</b><small>{clock(narration.secondsLeft)} left</small></span>
+              <span><b>{items[section]?.text ?? title}</b><small>{clock(narration.secondsLeft)} left{narration.recorded && ", computer voice"}</small></span>
             </button>
             <button type="button" className="rd-speed" aria-label={`Speed, now ${rate} times`} onClick={() => update({ rate: RATES[(RATES.indexOf(rate) + 1) % RATES.length] })}>{rate}×</button>
             <button type="button" aria-label="Previous sentence" onClick={() => narration.jump(-1)}><Icon name="back" /></button>

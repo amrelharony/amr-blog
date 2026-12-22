@@ -1,0 +1,53 @@
+# Reads new and changed articles aloud (scripts/record.py) and keeps the recordings in
+# this repository's releases, voice-0 to voice-15. The article reader plays them.
+name: Record articles
+
+# By hand only, until the voice has been chosen.
+on:
+  workflow_dispatch:
+
+# Two runs would record the same articles.
+concurrency:
+  group: record-articles
+  cancel-in-progress: false
+
+permissions:
+  contents: write # to add files to releases
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      machines: ${{ steps.plan.outputs.machines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 scripts/record.py plan
+
+  record:
+    needs: plan
+    if: needs.plan.outputs.machines != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(needs.plan.outputs.machines) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng > /dev/null
+          pipx install uv > /dev/null
+          uv venv -q --python 3.12 .venv
+          uv pip install -q --python .venv/bin/python --torch-backend cpu "kokoro==0.9.4" "torch<2.9" "transformers<5" pip
+      - run: .venv/bin/python scripts/record.py work "$MACHINE" "$MACHINES"
+        env:
+          MACHINE: ${{ matrix.machine }}
+          MACHINES: ${{ strategy.job-total }}
