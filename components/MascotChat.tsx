@@ -399,6 +399,7 @@ export default function MascotChat({ open, close, pathname, actor, ready, hidden
     const pageContext = articlePageContext();
     setMsgs((all) => [...(retry ? all.slice(0, -2) : all), { role: "user", text: q }, { role: "assistant", text: "" }]);
     setStreaming(true);
+    inline.current?.prepareReply?.(q);
     const ac = new AbortController();
     related.current?.abort();
     request.current = ac;

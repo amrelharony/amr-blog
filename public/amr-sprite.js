@@ -224,7 +224,39 @@
         playOnce(part,beat===2?[spread,fold,spread,fold,fold]:[fold,spread,fold,spread,fold]);
       }
     }
-    if (name==='bird') bird();
+    // The full sheet may be arriving over a slow connection. Use a small
+    // drawn response beside the existing portrait until the first real frame.
+    function sketch() {
+      const g=group(157,43);
+      if (name==='sign') {
+        ink(g,'M-20 -14 Q-10 -17 0 -11 Q10 -17 20 -14 V14 Q9 11 0 17 Q-9 11 -20 14Z','#fff3cf');
+        ink(g,'M0 -10 V15','none','#295f56');
+        ink(g,'M6 -15 L14 -17 V3 L10 0 L6 4Z','#ed9952');
+      } else if (name==='memo' || name==='write') {
+        ink(g,'M-16 17 L-14 4 L8 -18 Q11 -21 18 -14 L-4 10Z','#ffbd54');
+        ink(g,'M-14 4 L-4 10 L-16 17Z','#fff1d4');
+        ink(g,'M4 -13 L13 -8','none','#1b665e',4);
+      } else if (name==='compare' || name==='calculate') {
+        ink(g,'M-18 14 V1 H-9 V14Z M-5 14 V-9 H4 V14Z','#64d3bc');
+        ink(g,'M8 14 V-18 H17 V14Z','#ffc858');
+      } else if (name==='search') {
+        ink(g,'M-5 4 L-17 17','none','#164c4a',8);
+        ink(g,'M-5 4 L-17 17','none','#ffc858',4);
+        add(g,'circle',{cx:5,cy:-5,r:13,stroke:'#164c4a','stroke-width':3,fill:'#7cdbc9'});
+        ink(g,'M-1 -6 Q0 -12 5 -12','none','#fff6d9',3);
+      } else if (name==='listen') {
+        ink(g,'M-12 -6 V6 M-3 -14 V14 M6 -10 V10 M15 -4 V4','none','#143e40',8);
+        ink(g,'M-12 -6 V6 M-3 -14 V14 M6 -10 V10 M15 -4 V4','none','#7de3ce',4);
+      } else if (name==='thanks') {
+        ink(g,'M0 15 C-5 11 -24 -2 -13 -12 Q-6 -18 0 -10 Q7 -18 14 -11 C23 -1 6 11 0 15Z','#f4775e');
+      } else {
+        ink(g,'M-13 -14 H13 Q22 -14 22 -5 V4 Q22 12 14 12 H-5 L-16 20 L-14 12 Q-22 11 -22 3 V-5 Q-22 -14 -13 -14Z','#ffedc6');
+        for (const cx of [-10,0,10]) add(g,'circle',{cx,cy:-1,r:3.1,fill:'#12564a'});
+      }
+      playOnce(g,[{opacity:.15,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0px)'}],160);
+    }
+    if (slot==='waiting') sketch();
+    else if (name==='bird') bird();
     else if (name==='high-five' && slot===3) strokes(18,32,28);
     else if ((name==='attentive'||name==='listen') && slot===4 && beat<5) strokes(35,76,5,true);
     else if (name==='balance' && slot===3) strokes(43,229,-22);
@@ -433,8 +465,9 @@
     const {cache}=library;
     const cells = new Map();
     let rig, rigPending, frame, pose, beatTimer, sleepTimer, scrollTimer, selectionTimer, gazeTimer;
-    let pendingReaction, gazeImage, detail;
+    let pendingReaction, gazeImage, detail, sketchTimer;
     function clearDetail() {
+      clearTimeout(sketchTimer);
       detail?.remove();
       detail=undefined;
     }
@@ -538,10 +571,20 @@
       const contact = hold?.active && hold.name===name ? hold : null;
       // While a new chat gesture downloads, already loaded eyes acknowledge
       // typing or thinking. A newer action owns the next frame immediately.
-      if (inline && !quiet() && gazeImage && !cache.has(file) && !available()) {
-        const slot=name==='write'?7:name==='think'?0:4;
-        frame={file:'amr-gaze',slot,name:'gaze',image:gazeImage,beat:0,timing:[]};
-        render(frame);
+      if (inline && !quiet() && gazeImage && !available()) {
+        if (!cache.has(file)) {
+          const slot=name==='write'?7:name==='think'?0:4;
+          frame={file:'amr-gaze',slot,name:'gaze',image:gazeImage,beat:0,timing:[]};
+          render(frame);
+        }
+        // A preloaded sheet can still be pending. Clear the timer at the
+        // first paint, cancellation, unmount or change of question.
+        sketchTimer=setTimeout(()=>{
+          if (sequence!==id || !live() || quiet()) return;
+          frame={file:'amr-gaze',slot:2,name:'gaze',image:gazeImage,beat:0,timing:[]};
+          render(frame);
+          detail=drawDetail(figure,name,'waiting');
+        },320);
       }
       // A slow first download should still acknowledge the finger immediately.
       // Use a glance from the resting atlas until the hand gesture is ready.
@@ -937,7 +980,12 @@
     window.addEventListener('amr:tilt',syncMotion,opts);
     reduced.addEventListener?.('change',reset,opts);
     window.addEventListener('amr:data-mode',reset,opts);
-    const controller={react,setOpen,enableMotion,disableMotion,motionStatus,markOffered,destroy};
+    function prepareReply(question) {
+      if (!inline || !live() || quiet()) return;
+      const name=replyPose(question);
+      if (name) load(clips[name][0]);
+    }
+    const controller={react,prepareReply,setOpen,enableMotion,disableMotion,motionStatus,markOffered,destroy};
     mounted.set(host,controller);
     if (!inline) announceMotion();
     if(observer) observer.observe(host);

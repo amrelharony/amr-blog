@@ -9,6 +9,7 @@ export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" |
 export interface AmrController {
   setOpen(open: boolean): void;
   react(reaction: Reaction): void;
+  prepareReply?(question: string): void;
   enableMotion(): Promise<boolean>;
   disableMotion(): void;
   motionStatus(): { enabled: boolean; available: boolean; offer: boolean };
