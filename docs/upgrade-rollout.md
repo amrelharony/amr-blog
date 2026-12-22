@@ -35,14 +35,11 @@ were confirmed via the probe, and 0015's `claim_pending_bulletin` sent_at fix wa
 applied to prod on 2026-07-08 (the repo file had also been missing that stamp —
 now corrected).
 
-> ⚠ **0016 through 0020 are NOT applied yet.** They landed after the original
-> rollout and are `create or replace` / `if not exists`, so each is safe to paste
-> on its own, in numeric order, in the dashboard SQL editor. The probe does not
-> cover them (it detects migrations by schema marker and these mostly change
-> function bodies, add two indexes and one table), so verify them by hand as noted
-> below. All five are pure fixes — the app runs correctly without them, just with
-> the bugs (or, for 0020, the slow scans) each one describes. See "Pending
-> migrations" below.
+> ✅ **0016, 0017, 0018 and 0020 were applied to production on 2026-12-22** and
+> checked in the live database. ⛔ **0019 was skipped on purpose: do not apply it.**
+> The live `check_chat_rate_limit()` already does what it was written to fix, and 0019
+> would break chat token records. See section 1b. The probe does not cover
+> 0016–0020, so use the "Verify" queries there.
 
 ### 1. Apply migrations in the Supabase dashboard (SQL editor)
 
@@ -64,10 +61,12 @@ Run in numeric order; each is idempotent (`if not exists` / `create or replace`)
      bug is now fixed in-file too. If re-applying to a fresh environment, this
      file is `create or replace` + idempotent grants, safe to run whole.
 
-### 1b. Pending migrations (0016–0020) — apply in order
+### 1b. Later migrations (0016–0020)
 
-Not part of the original ten-phase rollout; each fixes a bug found in a later
-sweep. All are idempotent and independent.
+Not part of the original ten-phase rollout. 0016, 0017, 0018 and 0020 are live in
+production (applied 2026-12-22); they are idempotent and independent. 0019 must not be
+applied. Do not re-run 0009, 0012 or 0015 on their own: they restore the older function
+bodies that 0018, 0016 and 0017 replaced.
 
 6. `db/migrations/0016_fix_trending_window.sql` — `get_trending_articles` spanned
    `p_days + 1` calendar days (8 days for "Trending this week"), disagreeing with
@@ -94,27 +93,21 @@ sweep. All are idempotent and independent.
      the error and fails open, exactly as it does when the RPC is absent.
    - Verify: `select has_function_privilege('anon', 'public.check_chat_ip_rate_limit(text,integer)', 'execute');`
      returns `false`, and `\d public.article_view_daily` lists `idx_article_view_daily_day`.
-9. `db/migrations/0019_chat_session_rate_limit_atomic.sql` — adds `chat_session_usage`
-   and `check_chat_session_rate_limit()`, an atomic increment-and-test replacement for
-   the per-session gate. `check_chat_rate_limit()` only *read* a counter that
-   `record_chat_usage` moves at the end of the SSE stream (10–30s later), so parallel
-   requests from one session all passed the same pre-increment check — ~100 concurrent
-   POSTs against a daily cap of 25 all got served. Mirrors 0009's upsert-and-return,
-   keyed on `auth.uid()` instead of an argument, so anon/authenticated keep EXECUTE
-   (a session id can't be forged for someone else's account; an IP argument can).
-   - Deploy order is free: `app/api/chat/route.ts` calls the new RPC and falls back to
-     `check_chat_rate_limit()` if it is absent, so an app deployed before this migration
-     keeps the old (racy) limit rather than losing the session cap.
-   - The caps (25/day, 100/week, 300/month, matching `DEFAULT_MAX` in
-     `lib/chat/rate-limit.ts`) are constants in the function body, not arguments — anon
-     can call it, so an argument would be a bypass. Edit the file and re-apply to tune.
-   - The old `check_chat_rate_limit()` and its dashboard-managed counters are left in
-     place; `record_chat_usage(p_model, p_tokens)` still runs for token accounting.
-   - Verify: `select * from check_chat_session_rate_limit();` from the SQL editor returns
-     **zero rows** (no `auth.uid()` there — that's the fail-open path), and after sending
-     a chat message as a visitor `select * from chat_session_usage order by day desc
-     limit 5;` shows `requests` climbing by one per message, immediately rather than at
-     end-of-stream.
+9. ⛔ `db/migrations/0019_chat_session_rate_limit_atomic.sql` — **do not apply.**
+   It assumes `check_chat_rate_limit()` only reads a counter that `record_chat_usage`
+   moves at the end of the stream. The live, dashboard-managed function (read on
+   2026-12-22) does not work that way:
+   - It takes a per-user advisory lock, counts the user's `chat_usage` rows, and inserts
+     a row when the request is allowed, all in one call. Parallel requests cannot share
+     a stale count. The caps are the same: 25/day, 100/week, 300/month.
+   - `record_chat_usage` writes the token count to the user's newest `chat_usage` row,
+     which only `check_chat_rate_limit()` creates. With 0019 applied, the route stops
+     calling that function, so tokens would land on an old row or nowhere.
+   - Without 0019, `app/api/chat/route.ts` tries the new RPC, logs
+     `chat.rate_limit_rpc_error` and falls back to `check_chat_rate_limit()`. That
+     fallback is the correct limit.
+   - If it was applied by mistake:
+     `drop function if exists public.check_chat_session_rate_limit();`
 
 10. `db/migrations/0020_longform_tags_gin_index.sql` — GIN index on
     `longform_articles.tags`. Every tag surface (`/tag/<tag>`, `/feed/tag/<tag>`,
@@ -129,10 +122,11 @@ sweep. All are idempotent and independent.
       shows `Bitmap Index Scan on idx_longform_articles_tags`.
 
 Note: `scripts/rollout/upgrade-2026-07.sql` inlines only 0011–0014 (plus 0016's
-arithmetic). It does **not** contain 0015, 0017, 0018 or 0019 — on a fresh environment
+arithmetic). It does **not** contain 0015, 0017, 0018 or 0020 — on a fresh environment
 apply those four from `db/migrations/` as well, or the bulletin send fails on a
 missing `claim_pending_bulletin`, `get_bulletin_subscribers` stays anon-callable, and
-the chat session limit stays bypassable with concurrency.
+tag pages stay unindexed. `check_chat_rate_limit()`, `record_chat_usage()` and the
+`chat_usage` table are not in the repo: copy them from the live database.
 
 ### 2. Deploy the embeddings Edge Function (Phase 4)
 
