@@ -50,7 +50,7 @@ export default function CaseBlocks({ cases, first, more, exceptions, rtl, days, 
       <div ref={labels} className={styles.days}>{days.map((day) => <span key={day}><span>{day}</span></span>)}</div>
       <div ref={tip} className={styles.tip} data-on={kind >= 0 ? "" : undefined}>{kind !== -1 && <span><b>{minutes[kind]}</b></span>}</div>
       <ToolGuide event={kind >= 0 ? { tool: "cases", did: kind ? "exception" : "first" } : solved ? { tool: "cases", did: "answer" } : null}
-        fit="scene" side={rtl ? "right" : "left"} ask={rtl ? undefined : "How do I plan review time when some cases take longer?"} />
+        fit="scene" side={rtl ? "left" : "right"} ask={rtl ? undefined : "How do I plan review time when some cases take longer?"} />
     </div>
   );
 }
