@@ -150,7 +150,8 @@
   // Drawn sheets that only the figure on joints can play. Without it something close to them.
   const alike = {tapping:'calculate',unsure:'think',result:'approve','weigh-left':'compare','weigh-right':'compare',
     'pull-left':'present','pull-right':'present',host:'talk',puzzled:'think',wobble:'pickup-book',typing:'write',sent:'approve',
-    'lean-in':'attentive',tiptoe:'point',kneel:'pointdown',push:'present',haul:'present',lean:'lapels',folded:'lapels',stretch:'coffee',floor:'read',dizzy:'spin',slip:'balance',sneeze:'shake'};
+    'lean-in':'attentive',tiptoe:'point',kneel:'pointdown',push:'present',haul:'present',lean:'lapels',folded:'lapels',stretch:'coffee',floor:'read',dizzy:'spin',slip:'balance',sneeze:'shake',
+    'paper-plane':'approve',climb:'attentive','climb-down':'smooth',ponder:'think',idea:'eureka',tell:'inform',told:'attentive'};
   for (const name of Object.keys(alike)) clips[name]=clips[alike[name]];
   // Explaining, one gesture for each sentence. The mouth is moved by speak().
   for (const gesture of 'open point up two three small grow care ask heart calm firm jacket clap easy down'.split(' ')) {
@@ -171,22 +172,24 @@
   // He sits while he does these, and gets up before anything else.
   const seated = new Set(['company','turn','chuckle']);
   // What cannot wait for that.
-  const urgent = new Set(['standup','walk','carried','tumble','land','startle','hush']);
+  const urgent = new Set(['standup','walk','carried','tumble','land','dangle','dropped','landed','startle','hush']);
   // The drawn sheets he always needs. They come once the page has nothing else to do. The others come when he is asked for them,
   // and he waits this many milliseconds for one before he does something alike on his joints.
   const sheets = ['setoff','shift'];
   const PATIENCE = 260;
   const whenIdle = work => window.requestIdleCallback ? requestIdleCallback(work,{timeout:6000}) : setTimeout(work,2500);
   // Drawn toward the page from the right side of the screen.
-  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek','aim','tiptoe','kneel','push','haul','let-go','let-go-haul',...Object.keys(clips).filter(speaks)]);
+  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek','aim','tiptoe','kneel','push','haul','let-go','let-go-haul','paper-plane','listen','ponder','idea','tell','told',...Object.keys(clips).filter(speaks)]);
   const sideKey = 'amr-side-v1';
   // What he goes on with after these, if nothing else happens.
-  const afterwards = {touchdown:'lapels'};
+  const afterwards = {touchdown:'lapels',tell:'told',climb:'climb-down'};
   // The sheets for the wind of the page, in the order in which they are worth their download.
   const stores = [['fall','touchdown'],['glide','soar'],['fly','rocket'],['run','run-back','breathless']];
   const slow = () => navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType);
   // What a finger can point at, and what can be dragged about.
   const targets = 'a[href],button,summary,label,select,[role=button],[role=tab],input:not([type=range])';
+  // What has an edge that he can climb up to.
+  const ledges = 'article,aside,figure,section,form,img,canvas,video,iframe,blockquote,pre,li,[class*=card],[class*=panel],[class*=hero]';
   const handles = 'canvas,input[type=range],[draggable=true],[role=slider]';
   // What flies to him when it was copied or taken along.
   const papers = {
@@ -849,7 +852,7 @@
     async function loadFigure() {
       if (navigator.connection?.saveData || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=live-5',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=live-6',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || navigator.connection?.saveData) return;
@@ -897,7 +900,7 @@
     // The original gaze sheet can paint immediately, even if this import fails.
     async function loadPortrait() {
       if (portrait || navigator.connection?.saveData || !live()) return;
-      library.art ||= import(new URL('../amr-279/renderer.js?v=live-5',folder).href).catch(() => null);
+      library.art ||= import(new URL('../amr-279/renderer.js?v=live-6',folder).href).catch(() => null);
       const api = await library.art;
       if (!api?.supports || !api.paint || !api.timing || disposed || navigator.connection?.saveData) return;
       portrait = api;
@@ -1096,7 +1099,8 @@
       // To the side where the page is.
       if (name==='turned') name=side==='left'?'turned-right':'turned-left';
       if (onward?.after!==name) onward=null;
-      raise(wind?.doing()===name ? joints.HEIGHTS[name] : 0);
+      if (!onward && puppet && (name==='tell' || name==='climb')) onward={after:name,names:[afterwards[name]]};
+      if (name!=='climb') raise(wind?.doing()===name ? joints.HEIGHTS[name] : 0);
       // He looks up from where he sits.
       if (name==='gaze' && puppet && seated.has(frame?.name)) return;
       // These two are for someone who sits.
@@ -1119,7 +1123,7 @@
         // On a phone he is often gone again soon, because an article has a small one of him beside the text.
         setTimeout(()=>{
           if (disposed) return;
-          if (onStage()) whenIdle(async()=>{ if (disposed) return; await joints.turnHeads(); if (!disposed) joints.fetchAhead(sheets); });
+          if (onStage()) whenIdle(async()=>{ if (disposed) return; await joints.turnHeads(); if (!disposed) joints.fetchAhead(sheets); if (!disposed && !slow()) joints.turnFaces(); });
           else stocked=false;
         },innerWidth<600?6000:0);
       }
@@ -1246,6 +1250,8 @@
         if (!render(frame) && fallbackTimer===undefined) {
           fallbackTimer=setTimeout(fallback,300);
         }
+        if (act?.take && name==='climb' && beat===1) raise(perch,true);
+        if (act?.take && name==='paper-plane' && beat===6 && !quiet()) launch();
         const rotation=name.startsWith('gyro-');
         if (!rotation || !beat) {
           clearDetail();
@@ -1322,23 +1328,67 @@
       if (!direct && (!available() || !calm(document.activeElement))) return false;
       if (direct) asked=performance.now();
       if (thrown && toss(thrown)) return true;
+      if (name==='climb' && !(puppet && joints.ready('climb') && !quiet() && (perch=ledge())>0)) {
+        if (puppet && !slow()) joints.prepare('climb');
+        name='look-around';
+      }
       react(name);
       return true;
     }
     /** How far he is above the ground, in hundredths of his height. */
-    let height=0, floating;
-    function raise(next) {
+    let height=0, floating, perch=0, nextClimb=0;
+    function raise(next,firm=false) {
       if (next===height) return;
       const up=next>height;
       height=next;
-      sprite.style.transition=up?'translate .55s cubic-bezier(.2,.75,.3,1)':'translate .2s cubic-bezier(.5,0,.9,.6)';
+      sprite.style.transition=firm?'translate .26s .1s cubic-bezier(.2,.7,.3,1)':up?'translate .55s cubic-bezier(.2,.75,.3,1)':'translate .2s cubic-bezier(.5,0,.9,.6)';
       sprite.style.translate=next?'0 -'+next+'%':'';
       shadow.style.transition='opacity .3s, scale .3s';
       shadow.style.opacity=next?.45:'';
       shadow.style.scale=next?'.7 1':'';
       floating?.cancel();
-      floating=!next ? null : sprite.animate?.([{translate:'0 0',rotate:'-1.5deg'},{translate:'0 -3%',rotate:'1.5deg'},{translate:'0 0',rotate:'-1.5deg'}],
+      floating=!next || firm ? null : sprite.animate?.([{translate:'0 0',rotate:'-1.5deg'},{translate:'0 -3%',rotate:'1.5deg'},{translate:'0 0',rotate:'-1.5deg'}],
         {duration:1700,iterations:Infinity,easing:'ease-in-out',composite:'add'});
+    }
+    /** How far he has to go up, in hundredths of his height, to hold on to the upper edge of what is behind him. 0 if there is nothing. */
+    function ledge() {
+      const r=sprite.getBoundingClientRect(), middle=r.left+r.width/2, reach=r.top+r.height*joints.LEDGE;
+      let best=0, least=Infinity;
+      for (const it of document.querySelectorAll(ledges)) {
+        const box=it.getBoundingClientRect(), up=reach-box.top;
+        if (up<r.height*.06 || up>r.height*.6 || up>=least || box.top<8 || box.height<70 || box.left>middle-r.width*.14 || box.right<middle+r.width*.14) continue;
+        if (host.contains(it) || it.closest('dialog,[role=dialog]')) continue;
+        // Only an edge that can be seen: of a picture, of a frame, or of a ground of its own.
+        const look=getComputedStyle(it), above=it.parentElement && getComputedStyle(it.parentElement).backgroundColor;
+        const seen=/^(?:IMG|CANVAS|VIDEO|IFRAME)$/.test(it.tagName) || parseFloat(look.borderTopWidth)>0 && !/, 0\)$|transparent/.test(look.borderTopColor) ||
+          look.backgroundImage!=='none' || look.boxShadow!=='none' || !/, 0\)$|transparent/.test(look.backgroundColor) && look.backgroundColor!==above;
+        if (!seen || look.visibility==='hidden' || +look.opacity<.5) continue;
+        least=up; best=up/r.height*100;
+      }
+      return best;
+    }
+    /** The page has come to a rest with an edge above his head. */
+    function tryClimb() {
+      const now=performance.now();
+      if (!puppet || now<nextClimb || innerWidth<760 || quiet() || reading() || !available() || !calm(document.activeElement) || hold || drag || moving || !onStage() || pose===mood) return;
+      if (!joints.ready('climb')) { if (!slow()) joints.prepare('climb'); return; }
+      perch=ledge();
+      if (!perch) return;
+      nextClimb=now+70000;
+      react('climb');
+    }
+    /** The paper plane has left his hand and flies on over the page. */
+    function launch() {
+      const r=sprite.getBoundingClientRect(), k=r.width/192, wide=38*k, way=facing<0?1:-1, at=[r.left+(facing<0?192-1.5:1.5)*k-wide/2,r.top+36.6*k-wide*.2];
+      const plane=document.createElement('img');
+      plane.src=new URL('plane.webp',joints.HERE).href; plane.alt=''; plane.setAttribute('aria-hidden','true');
+      plane.style.cssText='position:fixed;left:0;top:0;z-index:1006;pointer-events:none;width:'+wide+'px;height:auto;filter:drop-shadow(0 6px 5px #0a1c1c33)';
+      document.body.append(plane);
+      const far=Math.min(innerWidth*.72,760), high=Math.min(at[1]-20,innerHeight*.5), turn=way>0?'-1 1':'1 1';
+      const point=(x,y,rotate,scale)=>({translate:(at[0]+way*far*x)+'px '+(at[1]-high*y)+'px',rotate:-way*rotate+'deg',scale:turn.split(' ').map(v=>v*scale).join(' ')});
+      plane.animate([{...point(0,0,4,1),easing:'cubic-bezier(.1,.6,.5,1)'},{...point(.42,.3,16,1.25),offset:.34,easing:'cubic-bezier(.4,0,.6,1)'},{...point(.7,.2,-9,1.1),offset:.6,easing:'cubic-bezier(.4,0,.7,1)'},
+        {...point(.95,.62,22,.8),offset:.88},{...point(1.12,.9,28,.55),opacity:0}],{duration:2600,fill:'forwards'}).onfinish=()=>plane.remove();
+      setTimeout(()=>plane.remove(),4000);
     }
     /** What was copied or taken along flies from the pointer into his hands. */
     function toss(kind) {
@@ -1480,7 +1530,7 @@
       ++trip; after=null; moving=true;
       host.dispatchEvent(new CustomEvent('amr:moved'));
       play(name);
-      stride=[host.animate([{translate:'0 0'},{translate:way+'px 0'}],{duration:480,delay:260,easing:'cubic-bezier(.5,0,.9,.6)',fill:'both'})];
+      stride=[host.animate([{translate:'0 0'},{translate:way+'px 0'}],{duration:500,delay:210,easing:'cubic-bezier(.5,0,.9,.6)',fill:'both'})];
       // Should the page not open, he comes back all the same.
       gone={way,out:stride[0].finished.catch(()=>{}),timer:setTimeout(arrive,2800)};
       return true;
@@ -1520,13 +1570,17 @@
       host.dispatchEvent(new CustomEvent('amr:moved'));
       figure.style.transformOrigin='50% 12%';
       figure.style.transition='rotate .16s ease-out';
-      play('carried');
+      legs=0;
+      const held=puppet && joints.ready('dangle');
+      play(held?'dangle':'carried');
+      if (puppet && !held && !slow()) joints.prepare('dangle').then(ready=>{ if (ready && drag && pose==='carried') play('dangle'); });
       if (!puppet) load(clips.walk[0]);
       else if (!slow()) joints.fetchAhead(stores[0]);
       const clampTo=(v,a,b)=>Math.min(b,Math.max(a,v));
       const hang=swing=>{
         figure.style.rotate=(-swing*(puppet?.45:1)).toFixed(1)+'deg';
         puppet?.sway(swing/24);
+        swingLegs(swing);
       };
       window.addEventListener('pointermove',e=>{
         if (!drag || e.pointerId!==down.pointerId) return;
@@ -1545,6 +1599,16 @@
         if (e.pointerId===down.pointerId) drop();
       },options);
       window.addEventListener('blur',e=>{ if (e.target===window) drop(); },options);
+    }
+    // His legs stay behind the hand that carries him.
+    let legs=0;
+    function swingLegs(swing) {
+      const way=swing>6?1:swing<-6?-1:0;
+      if (pose!=='dangle' || way===legs) return;
+      legs=way;
+      if (!way) { play('dangle'); return; }
+      clearTimeout(beatTimer);
+      puppet.show('dangle',way>0?3:1,{take:true});
     }
     function release() {
       clearTimeout(drag?.still);
@@ -1566,12 +1630,13 @@
       const fall=host.animate([{translate:x+'px '+y+'px'},{translate:x+'px 0'}],
         {duration:Math.min(430,Math.max(80,Math.sqrt(Math.abs(y))*19)),easing:'cubic-bezier(.45,0,.9,.55)',fill:'forwards'});
       stride=[fall];
-      const soft=!!puppet && joints.ready('fall') && joints.ready('touchdown');
-      if (y<-24) play(soft?'fall':'tumble');
+      // From high up he goes down on his hands, and from low down only on his knees.
+      const deep=!!puppet && joints.ready('dropped') && (y<-60 || !joints.ready('touchdown')), soft=deep || !!puppet && joints.ready('fall') && joints.ready('touchdown');
+      if (y<-24) play(deep?'dropped':soft?'fall':'tumble');
       fall.onfinish=()=>{
         if (id!==trip) return;
-        if (soft) onward={after:'touchdown',names:['lapels']};
-        play(soft?'touchdown':'land');
+        if (soft && !deep) onward={after:'touchdown',names:['lapels']};
+        play(deep?'landed':soft?'touchdown':'land');
         setTimeout(()=>{ if (id===trip) walkTo(next,true); },y<-60?(puppet?1300:620):260);
       };
     }
@@ -1620,11 +1685,15 @@
       play(first);
     }
     // The wind of a page that rushes past, and then his hair.
-    let gustTimer, gustY=0, gustAt=0, gusty=0, nextGust=0, lastFast=-Infinity;
+    let climbTimer, gustTimer, gustY=0, gustAt=0, gusty=0, nextGust=0, lastFast=-Infinity;
     function feelScroll(now) {
       if (puppet) feelWind(now);
+      clearTimeout(climbTimer);
+      climbTimer=setTimeout(tryClimb,1100);
       const y=window.scrollY,gap=now-gustAt,speed=gap>0?Math.abs(y-gustY)/gap:0;
       if (puppet && !quiet() && gap<120 && speed>.25) puppet.look(0,y>gustY?.9:-.9,.45);
+      // What he holds on to goes away from under his hands.
+      if (pose==='climb' && Math.abs(y-gustY)>1) play('climb-down');
       gustY=y; gustAt=now;
       if (gap>120) { gusty=now; return; }
       if (speed<2.2) { if (now-lastFast>160) gusty=now; return; }
@@ -1830,7 +1899,10 @@
       if (!live() || quiet() || inline || moving) return;
       clearHover();
       // He may be picked up next.
-      if (directed) load(clips.carried[0]);
+      if (directed) {
+        if (puppet && !slow()) joints.prepare('dangle');
+        if (!puppet || !joints.ready('dangle')) load(clips.carried[0]);
+      }
       const zone=targetAt(event);
       const repeat=zone===lastContact && performance.now()-lastRelease<5200;
       const choices=responses(zone);
@@ -1997,7 +2069,7 @@
       }
       clearHover();clearTimeout(trailingGaze);trailingGaze=undefined;
       clearTimeout(beatTimer);clearTimeout(gazeTimer);clearTimeout(selectionTimer);
-      clearTimeout(searchTimer);clearTimeout(gustTimer);clearTimeout(windTimer);
+      clearTimeout(searchTimer);clearTimeout(gustTimer);clearTimeout(windTimer);clearTimeout(climbTimer);
       clearTimeout(pointTimer?.id);clearTimeout(dropTimer);pointTimer=undefined;target=null;
       wind?.leave();onward=null;raise(0);
       clearTimeout(scrollTimer);delete figure.dataset.scrolling;

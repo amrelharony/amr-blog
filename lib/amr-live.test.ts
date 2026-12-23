@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { acts, alias, beat, decks, gallery, mouths, supports, timing } from "../public/amr-live/live.js";
 import { again, cue, keeps, ready, takes } from "../public/amr-live/takes.js";
-import { around, LID } from "../public/amr-live/heads.js";
+import { around, feeling, LID, spoken } from "../public/amr-live/heads.js";
 import { blown, CALM, createWind, HEIGHTS } from "../public/amr-live/wind.js";
 import { THINGS } from "./companion/things";
 
@@ -184,13 +184,14 @@ describe("the wind of a page", () => {
   });
 
   test("a storm carries him off, each time on something else", () => {
-    const wind = createWind(), page = start(), rides: string[] = [];
+    const wind = createWind(), page = start(), rides: string[] = [], landings: string[] = [];
     for (let i = 0; i < 4; i++) {
       rides.push(scroll(wind, page, i % 2 ? -3.5 : 3.5, 1_500).at(-1)!);
-      expect(wind.stop(page.at)).toEqual(["touchdown"]);
+      landings.push(...wind.stop(page.at));
       page.at += 1_000;
     }
     expect(rides).toEqual(["glide", "soar", "fly", "rocket"]);
+    expect(landings).toEqual(["close-umbrella", "wave-off", "step-off", "cool-down"]);
     expect(scroll(createWind(), start(), 3.5, 1_500, { can: (name) => name === "fall" })).toEqual(["fall"]);
     expect(scroll(createWind(), start(), 3.5, 1_500, { can: () => false })).toEqual([]);
   });
@@ -221,7 +222,7 @@ describe("the wind of a page", () => {
 
   test("whatever it does to him is one of his movements", () => {
     for (const name of ["fall", "glide", "fly", "duck", "soar", "rocket", "run", "run-back"]) expect(blown(name) && name in takes, name).toBe(true);
-    for (const name of [...Object.keys(HEIGHTS), "touchdown", "skid", "breathless"]) expect(name in takes, name).toBe(true);
+    for (const name of [...Object.keys(HEIGHTS), "touchdown", "close-umbrella", "wave-off", "step-off", "cool-down", "skid", "breathless"]) expect(name in takes, name).toBe(true);
     expect(blown("wave")).toBe(false);
   });
 });
@@ -253,5 +254,39 @@ describe("the heads he turns to", () => {
       expect(among.length).toBeLessThanOrEqual(4);
       expect(among.reduce((sum, [, share]) => sum + share, 0)).toBeCloseTo(1, 5);
     }
+  });
+});
+
+describe("what he says and feels with his head turned", () => {
+  type Faces = { size: [number, number]; sets: Record<string, { base: string; box: [number, number, number, number]; weight: number[]; faces: Record<string, [number, number, number]> }> };
+  const { size, sets }: Faces = JSON.parse(file("amr-live/faces.json").toString());
+  const { front, heads }: { front: number[]; heads: Record<string, unknown> } = JSON.parse(file("amr-live/heads.json").toString());
+
+  test("there are forty faces, each inside its picture and none over another", () => {
+    const data = file("amr-live/faces.webp");
+    expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1]).toEqual(size);
+    const places: number[][] = [];
+    for (const { base, box: [, , w, h], weight, faces } of Object.values(sets)) {
+      expect(base in heads, base).toBe(true);
+      expect(weight).toHaveLength(front.length / 2);
+      for (const [x, y] of Object.values(faces)) {
+        expect(x + w <= size[0] && y + h <= size[1]).toBe(true);
+        expect(places.some(([l, t, wide, high]) => x < l + wide && l < x + w && y < t + high && t < y + h)).toBe(false);
+        places.push([x, y, w, h]);
+      }
+    }
+    expect(places).toHaveLength(40);
+  });
+
+  test("every mouth that speaks and every mood that he shows from the front has a face on both sides", () => {
+    const known = (name: string) => name === "" || (name in sets.l.faces && name in sets.r.faces);
+    for (const mouth of Object.keys(speech)) expect(known(spoken(mouth.replace("mouth-", ""))), mouth).toBe(true);
+    const seen = new Set<string>();
+    for (const [name, lines] of all) for (const line of lines) {
+      const { eyes, brows, mouth } = beat(line), mood = feeling(eyes, brows, mouth);
+      expect(known(mood), `${name}: ${mood}`).toBe(true);
+      seen.add(mood);
+    }
+    expect([...seen].sort()).toEqual(["", "ah", "closed", "doubtful", "laugh", "oh", "plain", "proud", "shut", "stern", "surprised", "worried"]);
   });
 });

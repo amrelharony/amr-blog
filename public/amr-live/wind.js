@@ -22,6 +22,8 @@ const WAYS = {
 };
 /** How far above the ground each takes him, in hundredths of his height. */
 export const HEIGHTS = { fall: 9, glide: 26, fly: 30, soar: 40, rocket: 46 };
+/** How each flight ends. */
+const LANDINGS = { glide: 'close-umbrella', soar: 'wave-off', rocket: 'cool-down', fly: 'step-off' };
 export const blown = name => Object.values(WAYS).some(way => Object.values(way).some(names => names.includes(name)));
 
 export function createWind() {
@@ -63,7 +65,7 @@ export function createWind() {
     const was = doing, long = now - started;
     doing = ''; started = 0; over = now; stormy = way = speed = 0;
     if (was.startsWith('run')) return long > 1900 ? ['skid', 'breathless'] : ['skid'];
-    return was === 'duck' ? ['smooth'] : ['touchdown'];
+    return was === 'duck' ? ['smooth'] : [LANDINGS[was] ?? 'touchdown'];
   }
   /** Something else took him. */
   function leave() { doing = ''; started = 0; }

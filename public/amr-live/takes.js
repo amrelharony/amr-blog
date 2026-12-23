@@ -61,17 +61,26 @@ export const takes = {
   'arrive-left': ['setoff#7 120', 'setoff#6 180 160'],
   arrive: ['setoff#4 120', 'setoff#3 160 150', 'setoff#2 170 170', 'setoff#1 170 170'],
   // The page moves him as if it were wind.
-  glide: ['umbrella#1 60', 'umbrella#2 60 60', 'umbrella#3 60 60', 'umbrella#4 50 50', 'umbrella#5 60 50', 'umbrella#6 100 70', 'umbrella#7 520 160', 'umbrella#8 1150 1100', 'umbrella#9 1150 1100'],
-  soar: ['balloons#1 60', 'balloons#2 60 60', 'balloons#3 55 55', 'balloons#4 50 50', 'balloons#5 50 50', 'balloons#6 60 60', 'balloons#7 90 70', 'balloons#8 520 130', 'balloons#9 1150 1100', 'balloons#10 1150 1100'],
-  rocket: ['jetpack#1 60', 'jetpack#2 60 60', 'jetpack#3 55 55', 'jetpack#4 50 50', 'jetpack#5 50 50', 'jetpack#6 60 60', 'jetpack#7 100 90', 'jetpack#8 420 120', 'jetpack#9 900 850', 'jetpack#10 900 850'],
-  fly: ['flybook#1 60', 'flybook#2 60 60', 'flybook#3 60 60', 'flybook#4 50 50', 'flybook#5 60 50', 'flybook#6 120 90', 'flybook#7 520 160', 'flybook#8 1150 1100', 'flybook#9 1150 1100'],
+  glide: ['umbrella#1 100', 'umbrella#2 120 110', 'umbrella#3 90 90', 'umbrella#4 300 110', 'umbrella#5 950 700', 'umbrella#6 1050 900'],
+  soar: ['balloons#1 120', 'balloons#2 170 110', 'balloons#3 130 120', 'balloons#4 420 150', 'balloons#5 1100 420', 'balloons#6 1300 850'],
+  rocket: ['jetpack#1 110', 'jetpack#2 130 120', 'jetpack#3 120 110', 'jetpack#4 560 150', 'jetpack#5 800 420', 'jetpack#6 850 750'],
+  fly: ['flybook#1 120', 'flybook#2 180 110', 'flybook#3 260 170', 'flybook#4 620 260', 'flybook#5 850 650', 'flybook#6 900 800'],
+  // And how each of these ends.
+  'close-umbrella': ['umbrella#7 220 170', 'umbrella#8 640 240'],
+  'wave-off': ['balloons#7 260 200', 'balloons#8 950 190'],
+  'cool-down': ['jetpack#7 240 180', 'jetpack#8 950 260'],
+  'step-off': ['flybook#7 420 260', 'flybook#8 380 280'],
+  // Held by the collar, let go, and back on his feet.
+  dangle: ['carried#1 380', 'carried#2 560 420', 'carried#1 170 170', 'carried#3 560 420', 'carried#1 170 170'],
+  dropped: ['carried#4 160', 'carried#5 420 150', 'carried#4 420 400'],
+  landed: ['carried#6 90', 'carried#7 280 90', 'carried#6 130 130', 'carried#8 760 260'],
   fall: ['wind#1 60', 'wind#2 60 60', 'wind#3 50 50', 'wind#4 60 60', 'wind#5 120 100', 'wind#6 300 200', 'wind#7 620 600', 'wind#8 620 600'],
   duck: ['wind#9 60', 'wind#10 60 60', 'wind#11 50 50', 'wind#12 50 50', 'wind#13 50 50', 'wind#14 70 60', 'wind#15 120 90', 'wind#16 500 120', 'wind#17 500 420', 'wind#16 500 420'],
   touchdown: ['landing#1 60', 'landing#2 60 60', 'landing#3 60 60', 'landing#4 60 60', 'landing#5 80 70', 'landing#6 200 160', 'landing#7 110 110', 'landing#8 280 130'],
   skid: ['landing#9 50', 'landing#10 60 60', 'landing#11 80 80', 'landing#12 120 110', 'landing#13 340 200', 'landing#14 120 110', 'landing#15 260 130'],
   breathless: ['near#9 60', 'near#10 60 60', 'near#11 60 60', 'near#12 50 50', 'near#13 60 50', 'near#14 140 100', 'near#15 420 260', 'near#16 380 360', 'near#15 380 360', 'near#16 380 360', 'near#15 380 360'],
-  run: ['runleft#1 50', 'runleft#2 50 50', 'runleft#3 60 60', 'runleft#4 60 60', 'runleft#5 50 50', 'runleft#6 50 50', 'runleft#7 50 50', 'runleft#8 50 50', 'runleft#9 50 50', 'runleft#10 50 50', 'runleft#11 50 50', 'runleft#12 50 50'],
-  'run-back': ['runright#1 50', 'runright#2 50 50', 'runright#3 60 60', 'runright#4 60 60', 'runright#5 50 50', 'runright#6 50 50', 'runright#7 50 50', 'runright#8 50 50', 'runright#9 50 50', 'runright#10 50 50', 'runright#11 50 50', 'runright#12 50 50'],
+  run: ['runleft#1 50', 'runleft#2 50 50', 'runleft#3 60 60', 'runleft#4 60 60', 'runleft#5 65 65', 'runleft#6 55 55', 'runleft#7 60 60', 'runleft#8 80 75', 'runleft#9 65 65', 'runleft#10 55 55', 'runleft#11 60 60', 'runleft#12 80 75'],
+  'run-back': ['runright#1 50', 'runright#2 50 50', 'runright#3 60 60', 'runright#4 60 60', 'runright#5 65 65', 'runright#6 55 55', 'runright#7 60 60', 'runright#8 80 75', 'runright#9 65 65', 'runright#10 55 55', 'runright#11 60 60', 'runright#12 80 75'],
   // To what is at the top or at the bottom of the window, and to someone who comes close.
   tiptoe: ['reach#1 60', 'reach#2 60 60', 'reach#3 60 60', 'reach#4 50 50', 'reach#5 50 50', 'reach#6 60 60', 'reach#7 100 80', 'reach#8 620 160', 'reach#9 700 420', 'reach#8 500 400', 'reach#7 120 110', 'reach#6 80 80', 'reach#5 60 60', 'reach#4 60 60', 'reach#3 60 60', 'reach#2 70 70', 'reach#1 70 70'],
   kneel: ['reach#10 60', 'reach#11 70 70', 'reach#12 80 80', 'reach#13 150 140', 'reach#14 700 160', 'reach#15 520 320', 'reach#14 600 400', 'reach#13 170 160', 'reach#12 110 110', 'reach#11 90 90', 'reach#10 80 80'],
@@ -79,15 +88,26 @@ export const takes = {
   'turned-left': ['aside#1 70', 'aside#2 80 80', 'aside#3 90 90', 'aside#4 180 130', 'aside#5 2300 300', 'aside#6 110 110', 'aside#7 120 110', 'aside#8 1900 260', 'aside#9 2400 420'],
   'turned-right': ['aside#10 60', 'aside#11 60 60', 'aside#12 80 80', 'aside#13 180 130', 'aside#14 2300 300', 'aside#15 110 110', 'aside#16 120 110', 'aside#17 1900 260', 'aside#18 2400 420'],
   // Something is dragged across the page: he helps.
-  push: ['drag#1 60', 'drag#2 80 80', 'drag#3 260 180', 'drag#4 430 400', 'drag#5 430 400'],
-  haul: ['drag#6 60', 'drag#7 60 60', 'drag#8 80 80', 'drag#9 180 150', 'drag#10 260 120', 'drag#11 430 400', 'drag#10 430 400'],
-  'let-go': ['drag#3 160 150', 'drag#2 110 110', 'drag#1 90 90'],
-  'let-go-haul': ['drag#9 150 130', 'drag#8 100 100', 'drag#7 80 80', 'drag#6 80 80'],
+  push: ['drag#1 90', 'drag#2 240 160', 'drag#3 460 330', 'drag#2 380 340'],
+  haul: ['drag#5 90', 'drag#6 240 160', 'drag#7 500 360', 'drag#6 400 360'],
+  'let-go': ['drag#4 620 200'],
+  'let-go-haul': ['drag#8 760 240'],
+  // Something is sent off. Before the last but one picture the plane leaves his hand (amr-sprite.js lets it fly on).
+  'paper-plane': ['plane#1 420', 'plane#2 380 220', 'plane#3 420 240', 'plane#4 480 240', 'plane#5 280 200', 'plane#6 110 80', 'plane#7 1100 140', 'plane#8 900 240'],
+  // Up to the edge of something on the page, a look over it, and down again.
+  climb: ['climb#1 700', 'climb#2 300 200', 'climb#3 420 150', 'climb#4 400 300', 'climb#5 1900 320', 'climb#6 1500 280', 'climb#5 2100 300', 'climb#6 1300 280'],
+  'climb-down': ['climb#7 560 300', 'climb#8 760 170'],
+  // Turned to the page, or to someone who types.
+  listen: ['talk#1 2600', 'talk#2 1700 420', 'talk#1 2300 420'],
+  ponder: ['talk#2 900 320', 'talk#3 2400 380', 'talk#2 1500 420'],
+  idea: ['talk#4 1200 240'],
+  tell: ['talk#4 900', 'talk#5 1300 300', 'talk#6 1300 300', 'talk#7 1200 320', 'talk#5 1100 320', 'talk#6 1200 300'],
+  told: ['talk#8 1300 300'],
   // The page is left on his skateboard, and the next one is reached on it.
-  'skate-left': ['skateleft#1 60', 'skateleft#2 70 70', 'skateleft#3 60 60', 'skateleft#4 60 60', 'skateleft#5 120 100', 'skateleft#6 420 300', 'skateleft#7 420 400', 'skateleft#8 420 400', 'skateleft#6 420 400'],
-  'skate-right': ['skateright#1 60', 'skateright#2 70 70', 'skateright#3 60 60', 'skateright#4 60 60', 'skateright#5 120 100', 'skateright#6 420 300', 'skateright#7 420 400', 'skateright#8 420 400', 'skateright#6 420 400'],
-  'roll-in-left': ['skateleft#9 520', 'skateleft#10 420 400', 'skateleft#11 360 300', 'skateleft#5 90 90', 'skateleft#4 70 70', 'skateleft#2 80 80', 'skateleft#1 120 80'],
-  'roll-in-right': ['skateright#9 520', 'skateright#10 420 400', 'skateright#11 360 300', 'skateright#5 90 90', 'skateright#4 70 70', 'skateright#2 80 80', 'skateright#1 120 80'],
+  'skate-left': ['skateleft#1 90', 'skateleft#2 110 100', 'skateleft#3 170 110', 'skateleft#4 120 110', 'skateleft#5 280 140', 'skateleft#6 460 280', 'skateleft#5 420 380'],
+  'skate-right': ['skateright#1 90', 'skateright#2 110 100', 'skateright#3 170 110', 'skateright#4 120 110', 'skateright#5 280 140', 'skateright#6 460 280', 'skateright#5 420 380'],
+  'roll-in-left': ['skateleft#6 380', 'skateleft#5 480 380', 'skateleft#7 420 260', 'skateleft#8 420 220'],
+  'roll-in-right': ['skateright#6 380', 'skateright#5 480 380', 'skateright#7 420 260', 'skateright#8 420 220'],
   // Time goes by.
   lean: ['pastime#1 60', 'pastime#2 70 70', 'pastime#3 70 70', 'pastime#4 70 70', 'pastime#5 80 70', 'pastime#6 160 90', 'pastime#7 2100 260', 'pastime#8 420 320', 'pastime#7 2000 360', 'pastime#9 2300 700', 'pastime#10 2300 800'],
   folded: ['pastime#11 70', 'pastime#12 80 80', 'pastime#13 80 80', 'pastime#14 60 60', 'pastime#15 70 60', 'pastime#16 170 110', 'pastime#17 1500 260', 'pastime#18 420 320', 'pastime#17 1300 360', 'pastime#19 2200 620', 'pastime#20 2400 700'],
@@ -100,8 +120,8 @@ export const takes = {
     'dance#8 100 90', 'dance#9 100 100', 'dance#10 110 100', 'dance#11 240 190', 'dance#12 230 210', 'dance#13 100 90', 'dance#14 100 100', 'dance#15 100 100', 'dance#16 200 180', 'dance#17 260 200']
 };
 /** The beat a long press keeps, and the one a lasting movement starts again from. */
-export const keeps = { glide: 6, soar: 7, rocket: 7, fly: 6, fall: 5, duck: 7, touchdown: 5, skid: 4, breathless: 6, run: 6, 'run-back': 6, tiptoe: 7, kneel: 4, 'lean-in': 6, 'turned-left': 4, 'turned-right': 4, push: 2, haul: 4, 'skate-left': 5, 'skate-right': 5, 'roll-in-left': 0, 'roll-in-right': 0, lean: 6, folded: 6, stretch: 5, sneeze: 3, floor: 6, dizzy: 6, slip: 6, dance: 6, laugh: 3, celebrate: 4, cheer: 3, jump: 3, peek: 3, 'pickup-book': 4, watch: 1, hush: 1, microphone: 1 };
-export const again = { company: 8, follow: 0, host: 0, glide: 7, soar: 8, rocket: 8, fly: 7, fall: 6, duck: 7, run: 4, 'run-back': 4, push: 3, haul: 5, 'skate-left': 5, 'skate-right': 5 };
+export const keeps = { glide: 4, soar: 4, rocket: 3, fly: 3, 'close-umbrella': 1, 'wave-off': 1, 'cool-down': 1, 'step-off': 0, dangle: 1, dropped: 1, landed: 1, 'paper-plane': 3, climb: 4, 'climb-down': 0, listen: 0, ponder: 1, idea: 0, tell: 1, told: 0, fall: 5, duck: 7, touchdown: 5, skid: 4, breathless: 6, run: 7, 'run-back': 7, tiptoe: 7, kneel: 4, 'lean-in': 6, 'turned-left': 4, 'turned-right': 4, push: 2, haul: 2, 'skate-left': 4, 'skate-right': 4, 'roll-in-left': 1, 'roll-in-right': 1, lean: 6, folded: 6, stretch: 5, sneeze: 3, floor: 6, dizzy: 6, slip: 6, dance: 6, laugh: 3, celebrate: 4, cheer: 3, jump: 3, peek: 3, 'pickup-book': 4, watch: 1, hush: 1, microphone: 1 };
+export const again = { company: 8, follow: 0, host: 0, glide: 4, soar: 4, rocket: 4, fly: 3, dangle: 1, dropped: 1, ponder: 0, fall: 6, duck: 7, run: 4, 'run-back': 4, push: 2, haul: 2, 'skate-left': 5, 'skate-right': 5 };
 /** Pictures that flow into each other although they are of different sheets. */
 export const alike = new Set(['sitdown#8>sit#1', 'sit#1>sitdown#5']);
 

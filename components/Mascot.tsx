@@ -19,6 +19,7 @@ export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" |
   | "peek" | "laugh" | "pickup-book" | "wobble" | "microphone" | "host" | "puzzled" | "tapping" | "unsure" | "result"
   // Played from sheets with many small steps.
   | "catch" | "lean-in" | "turned" | "lean" | "folded" | "stretch" | "sneeze" | "floor" | "dizzy" | "ears" | "slip" | "dance" | "goodbye" | "yawn"
+  | "paper-plane" | "climb" | "ponder" | "idea" | "tell" | "told"
   | "weigh-left" | "weigh-right" | "pull-left" | "pull-right" | "typing" | "sent"
   | `say-${Gesture}` | `with-${Thing}`;
 /** What can fly into his hands. */
@@ -139,7 +140,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=live-5" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
+      <Script src="/amr-sprite.js?v=live-6" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
       <button
         className="amr-launcher"
         ref={launcher}

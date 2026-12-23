@@ -319,7 +319,7 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
       return;
     }
     // While he answers, his voice below decides.
-    const mood: Reaction | null = listening ? "listen" : answering ? null : streaming ? "lookup" : typing ? about ? `with-${about}` : "write" : null;
+    const mood: Reaction | null = listening ? "listen" : answering ? null : streaming ? "ponder" : typing ? about ? `with-${about}` : "listen" : null;
     if (mood) inline.current?.react(mood);
   }, [open, listening, streaming, answering, typing, about, ready]);
 

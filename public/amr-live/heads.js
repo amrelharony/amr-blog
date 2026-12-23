@@ -42,6 +42,53 @@ export function openHeads(image, arrived) {
   })().catch(() => { asked = undefined; return false; });
 }
 
+// What he says and feels while his head is turned (faces.webp, faces.json): the middle of a face, laid over the head.
+// Every one of these hangs on the knots of the head it was made for, so it goes along with every head on that side.
+let felt = null, sought;
+export const faces = () => felt;
+/** Loads them, once. Until then a turned head smiles, and he looks straight ahead when he speaks. */
+export function openFaces(image, arrived) {
+  return sought ??= (async () => {
+    const at = file => new URL(file, import.meta.url).href;
+    const [data, picture] = await Promise.all([fetch(at('faces.json')).then(answer => answer.ok ? answer.json() : Promise.reject(Error('faces'))), image(at('faces.webp')), openHeads(image, () => {})]);
+    if (!read) throw Error('heads');
+    for (const set of Object.values(data.sets)) {
+      const { at: [left, top], uv } = read.heads[set.base], [x, y, w, h] = set.box;
+      // Where each knot is in the box, and the triangles that reach into it.
+      set.uv = Float32Array.from(uv, (v, i) => v - (i % 2 ? top + y : left + x));
+      set.order = [];
+      for (let i = 0; i < read.order.length; i += 3) {
+        const three = read.order.slice(i, i + 3), us = three.map(k => set.uv[k * 2]), vs = three.map(k => set.uv[k * 2 + 1]);
+        if (Math.max(...us) > 0 && Math.min(...us) < w && Math.max(...vs) > 0 && Math.min(...vs) < h + 14) set.order.push(...three);
+      }
+    }
+    felt = { ...data, picture };
+    arrived();
+    return true;
+  })().catch(() => { sought = undefined; return false; });
+}
+const SPOKEN = { m: 'm', f: 'f', ee: 'ee', s: 'ee', oo: 'oo', sh: 'oo', oh: 'oh', r: 'oh', ah: 'ah', aa: 'ah', rest: 'closed' };
+/** Which of them a mouth takes while it speaks. */
+export const spoken = lip => SPOKEN[lip] ?? 'eh';
+/** Which of them shows what his eyes, brows and mouth show from the front. '' is the broad smile of the head itself. */
+export function feeling(eyes, brows, mouth) {
+  if (mouth === 'laugh' || eyes === 'laugh') return 'laugh';
+  if (/^(?:closed|sleepy|lid-3|squeeze)$/.test(eyes)) return 'shut';
+  if (mouth === 'shock' || eyes === 'wow' || brows === 'surprise') return 'surprised';
+  if (mouth === 'oh' || mouth === 'ah') return mouth;
+  if (/^(?:worry|sad|tired)$/.test(brows) || eyes === 'worry' || mouth === 'sigh' || mouth === 'sad') return 'worried';
+  if (brows.startsWith('doubt') || mouth === 'think') return 'doubtful';
+  if (/^(?:determined|frown|down)$/.test(brows)) return 'stern';
+  if (/^(?:proud|cheeky|half-left|half-right)$/.test(mouth)) return 'proud';
+  return mouth === 'rest' ? 'plain' : mouth === 'smile' ? 'closed' : '';
+}
+/** The set that a head takes them from, and what that set calls it: [set, name], or null for a head that looks up or down at us. */
+export function worn(head, name) {
+  if (!felt || !name || !head || head.endsWith('-front')) return null;
+  const set = head.includes('right') ? 'r' : head.startsWith('up') && Object.hasOwn(felt.sets.u.faces, name) && name !== 'plain' ? 'u' : 'l';
+  return Object.hasOwn(felt.sets[set].faces, name) ? [set, name] : null;
+}
+
 /** Where every knot lies on a face between these heads. */
 export function shape(among, out) {
   out.fill(0);

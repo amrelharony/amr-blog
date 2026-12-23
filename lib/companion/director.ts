@@ -47,7 +47,7 @@ const ENOUGH = 2;
 export const IDLE: { after: number; alone: Reaction[]; reading?: Reaction }[] = [
   { after: 9, alone: ["turned"] },
   { after: 22, alone: ["lean", "folded"] },
-  { after: 40, alone: ["look-around"], reading: "turn" },
+  { after: 40, alone: ["climb", "look-around"], reading: "turn" },
   { after: 62, alone: ["stretch", "sneeze"] },
   { after: 95, alone: ["coffee"], reading: "chuckle" },
   { after: 135, alone: ["floor"] },
@@ -154,7 +154,7 @@ export function createDirector(memory: Memory = fresh()) {
       case "refused": return direct("caution");
       case "copied": return { ...direct("catch"), thrown: signal.what ?? "paper" };
       case "downloaded": return { ...direct("catch"), thrown: "book" };
-      case "shared": return direct("high-five", word("shared", "Thanks for passing it on."));
+      case "shared": return direct("paper-plane", word("shared", "Thanks for passing it on."));
       case "saved": return direct("pickup-book");
       case "selecting": return ambient("glance");
       case "highlighted": return direct("highlight");
@@ -172,7 +172,7 @@ export function createDirector(memory: Memory = fresh()) {
       case "section": return ambient(sections++ % 3 === 2 ? "chuckle" : "turn");
       case "rereading": return ambient("think");
       case "stuck":
-        return ambient("think", offer(`stuck:${signal.slug}`, now, "Is this part hard going? I can explain it in other words.",
+        return ambient("ponder", offer(`stuck:${signal.slug}`, now, "Is this part hard going? I can explain it in other words.",
           { label: "Explain it", ask: `Can you explain this part: “${clip(signal.text, 380)}”` }));
       case "looking": return ambient(holding(signal.about) ?? "peek");
       case "browsing": {
@@ -185,10 +185,10 @@ export function createDirector(memory: Memory = fresh()) {
         return direct("puzzled", offer(`none:${signal.query.toLowerCase()}`, now, `Nothing here for “${clip(signal.query, 40)}”. Ask me instead?`,
           { label: "Ask Amr", ask: `What can you tell me about ${clip(signal.query, 120)}?` }));
       case "halfway":
-        return signal.pace < SKIMMED / 2 ? direct("inform", walk(signal.slug, signal.parts, now)) : ambient("nod");
+        return signal.pace < SKIMMED / 2 ? direct("tell", walk(signal.slug, signal.parts, now)) : ambient("nod");
       case "finished": {
         const { slug, pace, parts, completed, streak, next } = signal;
-        if (pace < SKIMMED) return direct("inform", walk(slug, parts, now));
+        if (pace < SKIMMED) return direct("tell", walk(slug, parts, now));
         const count = completed >= 5 && completed % 5 === 0 ? `That makes ${completed} articles finished.`
           : streak >= 3 ? `You finished it, ${streak} days in a row.` : "You finished it.";
         return direct("cheer", offer(`finished:${slug}`, now, next ? `${count} Next: “${clip(next.title, 70)}”` : count,

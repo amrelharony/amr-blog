@@ -6,7 +6,9 @@
 import { takes, keeps, again, alike, cue, sheet as drawn, ready, prepare, fetchAhead } from './takes.js';
 export { prepare, fetchAhead };
 export * from './wind.js';
-import { around, heads, hold, openHeads, shape, shut } from './heads.js';
+/** Where he holds on to an edge while he climbs, as a share of the height of his stage. And where these files are. */
+export const LEDGE = 3 / 256, HERE = import.meta.url;
+import { around, faces, feeling, heads, hold, openFaces, openHeads, shape, shut, spoken, worn as felt } from './heads.js';
 
 const MIDDLE = 94, FLOOR = 248, NECK = [93, 88];
 const STAND = { k: .89, x: 10.235, y: 1.08 }, SIT = { k: .95, x: 3.65, y: 3.51 };
@@ -186,6 +188,10 @@ const loops = { aim: 1, follow: 0, company: 0, lookup: 0, gust: 0, headphones: 2
 // He can look at the visitor or the pointer while he does these.
 const free = new Set(['rest', 'gaze', 'blink', 'wave', 'easy', 'approve', 'talk', 'inform', 'present', 'memo', 'sign', 'aim']);
 // And here his head goes where the movement says.
+/** With these eyes he looks at us, whatever his head does. */
+const ownFace = new Set(['wink-left', 'wink-right', 'roll', 'wince', 'playful']);
+/** What he holds to his face here is drawn for a head that looks at us. */
+const props = new Set(['coffee', 'call', 'headphones', 'listening', 'sunglasses', 'sun', 'facepalm', 'bashful', 'shush', 'hush', 'selfie', 'microphone', 'search', 'magnifier', 'sneeze', 'yawn', 'whistle', 'spin', 'dizzy', 'ears', 'eyes', 'hair', 'think', 'doze', 'night']);
 const turning = new Set(['look-around', 'present', 'inform', 'point', 'pointdown', 'explain']);
 const alias = {
   pickup: 'wave', hello: 'wave', greet: 'wave', greeting: 'wave', idle: 'rest', neutral: 'rest', still: 'rest', listening: 'listen', thinking: 'think',
@@ -201,7 +207,9 @@ const alias = {
   'head-left': 'look-around', 'head-right': 'look-around', 'head-up-left': 'look-around', 'head-down-left': 'glance', lean: 'easy',
   glide: 'gust', soar: 'gust', fly: 'gust', rocket: 'cheer', fall: 'startle', duck: 'gust', run: 'gust', 'run-back': 'gust', touchdown: 'standup', skid: 'balance', breathless: 'phew',
   tiptoe: 'point', kneel: 'pointdown', 'lean-in': 'attentive', 'turned-left': 'easy', 'turned-right': 'easy', push: 'present', haul: 'present', 'let-go': 'easy', 'let-go-haul': 'easy', folded: 'easy', stretch: 'yawn', floor: 'read',
-  'skate-left': 'easy', 'skate-right': 'easy', 'roll-in-left': 'easy', 'roll-in-right': 'easy', slip: 'balance'
+  'skate-left': 'easy', 'skate-right': 'easy', 'roll-in-left': 'easy', 'roll-in-right': 'easy', slip: 'balance',
+  'close-umbrella': 'smooth', 'wave-off': 'wave', 'cool-down': 'phew', 'step-off': 'smooth', dangle: 'startle', dropped: 'startle', landed: 'standup',
+  'paper-plane': 'approve', climb: 'attentive', 'climb-down': 'smooth', ponder: 'think', idea: 'eureka', tell: 'inform', told: 'easy'
 };
 const objects = new Set(['note', 'write', 'read', 'coffee', 'sip', 'magnifier', 'document', 'envelope', 'medal', 'flashlight', 'camera', 'books', 'laptop', 'mic', 'sunglasses', 'headphones', 'phone', 'hold']);
 const same = { sip: 'coffee' };
@@ -285,10 +293,10 @@ uniform vec4 stage; in vec2 at, from, kind; in vec4 frame; out vec2 uv; flat out
 void main() { uv = from; box = frame; sheet = kind.x; seen = kind.y; vec2 place = (at - stage.xy) / stage.zw; gl_Position = vec4(place.x * 2. - 1., 1. - place.y * 2., 0., 1.); }`;
 const FRAGMENT = `#version 300 es
 precision mediump float;
-uniform sampler2D live, face, film, turned; in vec2 uv; flat in float sheet; flat in vec4 box; in float seen; out vec4 color;
+uniform sampler2D live, face, film, turned, felt; in vec2 uv; flat in float sheet; flat in vec4 box; in float seen; out vec4 color;
 void main() {
   if (uv.x < box.x || uv.y < box.y || uv.x > box.z || uv.y > box.w) discard; // the picture next to it
-  color = (sheet < .5 ? texture(live, uv) : sheet < 1.5 ? texture(face, uv) : sheet < 2.5 ? texture(film, uv) : texture(turned, uv)) * seen; }`;
+  color = (sheet < .5 ? texture(live, uv) : sheet < 1.5 ? texture(face, uv) : sheet < 2.5 ? texture(film, uv) : sheet < 3.5 ? texture(turned, uv) : texture(felt, uv)) * seen; }`;
 const FLOATS = 10, vertices = new Float32Array(FLOATS * 21000);
 /** What a canvas shows of the world around him: left, top, width and height. An umbrella needs more of it than he does. */
 const STAGE = [0, 0, 192, 256];
@@ -325,7 +333,7 @@ function build() {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  ['live', 'face', 'film', 'turned'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, name), i));
+  ['live', 'face', 'film', 'turned', 'felt'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, name), i));
   view = gl.getUniformLocation(program, 'stage');
   textures = [];
   films.clear();
@@ -356,9 +364,12 @@ function upload() {
   texture(0, art.sheet);
   texture(1, art.face);
   if (heads()) texture(3, heads().picture);
+  if (faces()) texture(4, faces().picture);
 }
 /** Loads his twelve turned heads, for later. Without them his own one bends. */
 export const turnHeads = () => openHeads(picture, () => { if (gl && !broken && art) texture(3, heads().picture); });
+/** Loads what he says and feels while his head is turned, for later. */
+export const turnFaces = () => openFaces(picture, () => { if (gl && !broken && art) { texture(3, heads().picture); texture(4, faces().picture); } });
 
 const point = new Float64Array(2), frame = new Float32Array(4);
 const within = (width, height, x, y, w, h) => frame.set([x / width, y / height, (x + w) / width, (y + h) / height]);
@@ -619,6 +630,9 @@ export function create(canvas, feel = () => null) {
   const ghost = document.createElement('canvas');
   let stage = STAGE, fine = canvas.height, goal = null;
   const aimed = spring(), turn = { x: spring(), y: spring() }, facing = { now: '', before: '', t: 1 };
+  // What his turned head says or feels, and what it did before.
+  const mood = { now: '', before: '', t: 1, time: .14, chin: 0 };
+  let passing = null, attentive = 0;
 
   /** As many pixels as the 256 units of his height get. */
   function size(pixels) {
@@ -799,7 +813,7 @@ export function create(canvas, feel = () => null) {
     swap('eyes', eyes, blinking >= 0 ? .001 : Math.min(time, .05));
     swap('brows', stress > .5 && base.brows === 'soft' ? 'up' : base.brows, time * 1.3);
     // His drawn heads all show their teeth, so his own one does too on the way to them and back.
-    swap('mouth', lip ?? (base.mouth === 'smile' && heads() && Math.hypot(turn.x.x, turn.y.x) > .12 ? 'grin' : base.mouth), lip ? .05 : time);
+    swap('mouth', lip ?? (base.mouth === 'smile' && heads() && !faces() && Math.hypot(turn.x.x, turn.y.x) > .12 ? 'grin' : base.mouth), lip ? .05 : time);
   }
 
   /** The time between his answers: he shifts his weight, looks about and finds something to do with his hands. */
@@ -868,8 +882,12 @@ export function create(canvas, feel = () => null) {
     if (tilt) { head.yaw.to += tilt.yaw * .8; head.pitch.to += tilt.pitch * .7; head.roll.to -= tilt.roll * 7; }
     aimed.to = goal && arms.l?.to.name === 'point' ? turnTo(goal, arms.l.to.bones) : 0;
     pull(aimed, 130, 19, dt);
-    const turns = heads() && shown === 'live' && !sitting && !worn && !still && lip === null && !SHUT.has(base.eyes), to = !turns ? null : free.has(name) ? look ?? wander : turning.has(name) ? { x: head.yaw.to * 1.1, y: head.pitch.to * .9 } : null;
+    const talks = lip !== null || name.startsWith('say-'), all = !!faces() && !ownFace.has(base.eyes), turns = heads() && shown === 'live' && !sitting && !worn && !still && (all || !talks && !SHUT.has(base.eyes));
+    const to = !turns ? null : free.has(name) || all && talks && look ? look ?? wander : all && !props.has(name) || turning.has(name) ? { x: head.yaw.to * 1.1, y: head.pitch.to * .9 } : null;
     turn.x.to = to ? to.x * (look ? 1 : .8) : 0; turn.y.to = to ? to.y * (look ? 1 : .8) : 0;
+    // While he speaks he only turns as far as his mouth can be seen well.
+    if (talks) { turn.x.to = clamp(turn.x.to, -.72, .72); turn.y.to = clamp(turn.y.to, -.3, .3); }
+    feels(dt);
     pull(turn.x, 92, 17, dt); pull(turn.y, 92, 17, dt);
     facing.t = Math.min(1, facing.t + dt / .13);
     pull(head.yaw, 95, 14.5, dt); pull(head.pitch, 105, 14.5, dt); pull(head.roll, 70, 11.5, dt);
@@ -878,6 +896,17 @@ export function create(canvas, feel = () => null) {
     if (shown !== 'take') roomy = STAGE;
     if (fade === 1 && !parting) fit(roomy);
     paint();
+  }
+  /** What shows on his face when his head is turned. */
+  function feels(dt) {
+    mood.t = Math.min(1, mood.t + dt / mood.time);
+    attentive = look ? attentive + dt : 0;
+    if (passing && clock > passing.until) passing = null;
+    // Someone who keeps his eyes on one thing does not go on smiling at it in the same way.
+    if (!passing && attentive > 2.4 && free.has(name)) { passing = { name: any(['plain', 'closed', 'proud', 'doubtful', 'closed']), until: clock + between(1.6, 3.2) }; }
+    const next = lip !== null ? spoken(lip) : passing && free.has(name) ? passing.name : feeling(base.eyes, base.brows, base.mouth);
+    if (next === mood.now) return;
+    mood.before = mood.t > .5 ? mood.now : mood.before; mood.now = next; mood.t = 0; mood.time = lip !== null ? .055 : .15;
   }
   function stepArm(arm, side, dt) {
     if (!arm) return;
@@ -996,7 +1025,8 @@ export function create(canvas, feel = () => null) {
     // The new one lies under the old one, which fades away. Both have the same outline, so nothing shines through.
     for (const [name, seen] of [[facing.now, 1], [facing.before, 1 - ease(facing.t)]]) {
       if (seen < .01) continue;
-      if (name) drawTurned(name, seen); else drawOwn(own, seen);
+      // A head that looks up or down at us has no mouth to speak with but his own.
+      if (name && !(faces() && name.endsWith('-front'))) drawTurned(name, seen); else drawOwn(own, seen);
     }
     [yaw, pitch] = before;
   }
@@ -1016,11 +1046,25 @@ export function create(canvas, feel = () => null) {
     const { order, size: [width, height], heads: { [name]: { at, uv } } } = heads();
     lidded ??= new Float32Array(lies.length);
     lidded.set(lies);
-    if (blinking >= 0) shut(lidded, Math.sin(clamp(blinking / .19, 0, 1) * Math.PI) ** .6);
+    // His chin goes down with his mouth.
+    const now = felt(name, mood.now), old = mood.t < 1 ? felt(name, mood.before) : null, mix = ease(mood.t), low = item => item ? faces().sets[item[0]].faces[item[1]][2] * faces().sets[item[0]].k : 0, chin = low(now) * mix + low(old) * (1 - mix), set = now ?? old;
+    if (set && Math.abs(chin) > .02) faces().sets[set[0]].weight.forEach((much, i) => { lidded[i * 2 + 1] += much * chin; });
+    if (blinking >= 0 && !/^(?:shut|laugh)$/.test(mood.now)) shut(lidded, Math.sin(clamp(blinking / .19, 0, 1) * Math.PI) ** .6);
     within(width, height, ...at);
     for (const i of order) {
       bendHead(lidded[i * 2], lidded[i * 2 + 1]);
       vertex(point[0], point[1], clamp(uv[i * 2] / width, frame[0], frame[2]), clamp(uv[i * 2 + 1] / height, frame[1], frame[3]), 3, seen);
+    }
+    if (old) drawFelt(old, seen * (now ? 1 : 1 - mix));
+    if (now) drawFelt(now, seen * mix);
+  }
+  function drawFelt([side, name], seen) {
+    if (seen < .01) return;
+    const { size: [width, height], sets: { [side]: { uv, order, weight, box, faces: { [name]: [x, y, chin] } } } } = faces();
+    within(width, height, x, y, box[2], box[3]);
+    for (const i of order) {
+      bendHead(lidded[i * 2], lidded[i * 2 + 1]);
+      vertex(point[0], point[1], (x + uv[i * 2]) / width, (y + uv[i * 2 + 1] + weight[i] * chin) / height, 4, seen);
     }
   }
   function slice(part, cols, rows, bend, seen = 1, dx = 0, dy = 0) {
@@ -1237,6 +1281,7 @@ export function create(canvas, feel = () => null) {
       const jump = !look || Math.hypot(look.x - x, look.y - y) > .9;
       look = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) }; lookUntil = clock + time;
       if (jump && Math.random() < .3 && blinking < 0) blinking = 0;
+      if (jump && Math.random() < .16) passing = { name: 'surprised', until: clock + .55 };
     },
     /** What his finger points at, in units of his stage, or null. His arm turns to it while he points. */
     aim(x, y) { goal = x === null || !Number.isFinite(x + y) ? null : { x, y }; },
