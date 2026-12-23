@@ -388,6 +388,11 @@ function travel(a, b, t, out, first = 0, end = 1) {
   out[6] = a[6] + hand * h; out[7] = mix(a[7], b[7], h);
   return out;
 }
+/** Whether there is a moment on the way that neither picture is bent like. */
+function far(start, first, to) {
+  const elbow = b => turned(b[2], b[4]), off = (a, b) => Math.abs(turned(elbow(a), elbow(b))), now = [];
+  return [.3, .4, .5, .6].some(t => { travel(start, to.bones, t, now); return Math.min(off(now, first.bones), off(now, to.bones)) > .75; });
+}
 const STATIONS = [-1, -.5, 0, .2, .4, .6, .75, .88, 1, 1.12, 1.25, 1.45, 1.65, 1.82, 2, 2.2, 2.5, 2.8, 3, 3.35, 3.7, 4];
 const across = [-1, -.84, 0, .84, 1];
 const places = [new Float64Array(STATIONS.length * 3), new Float64Array(STATIONS.length * 3)];
@@ -512,7 +517,7 @@ export function create(canvas, feel = () => null) {
     const start = arm.now.slice();
     const reach = b => [b[0] + Math.cos(b[2]) * b[3] + Math.cos(b[4]) * b[5] + Math.cos(b[6]) * b[7], b[1] + Math.sin(b[2]) * b[3] + Math.sin(b[4]) * b[5] + Math.sin(b[6]) * b[7]];
     const [x, y] = reach(start), [u, v] = reach(next.bones), way = Math.hypot(u - x, v - y);
-    arms[side] = { now: start, from: start, to: next, first: arm.seen, seen: arm.seen, old: null, mixed: 1, t: 0, time: (worn ? 90 : thing ? 620 : 250 + way * 3.4) / 1000 * between(.94, 1.08), via: thing ? 1 : 0, back: arm.back, wait: side === 'r' && Math.random() < .5 ? .05 : 0 };
+    arms[side] = { now: start, from: start, to: next, first: arm.seen, seen: arm.seen, old: null, mixed: 1, t: 0, time: (worn ? 90 : thing ? 620 : 250 + way * 3.4) / 1000 * between(.94, 1.08), via: thing ? 1 : 0, far: far(start, arm.seen, next), back: arm.back, wait: side === 'r' && Math.random() < .5 ? .05 : 0 };
   }
   function pose(spec) {
     let left = spec, right;
@@ -676,7 +681,10 @@ export function create(canvas, feel = () => null) {
       // A hand in a pocket is not in its picture, so on its way in or out it is the one of the plain arm.
       const out = hidden(arm.first), away = hidden(arm.to), plain = limb(side, 'rest');
       if (out !== away) { if (arm.t > (out ? .5 : .78)) change(arm.to); else if (arm.t > (out ? .12 : .34)) change(plain); }
-      else if (arm.t > .4) change(arm.to);
+      // A straight sleeve bends well, and a bent one tears when it is stretched. So a long way goes by the plain arm.
+      else if (!arm.far) { if (arm.t > .4) change(arm.to); }
+      else if (arm.t > (arm.to === plain ? .2 : .64)) change(arm.to);
+      else if (arm.t > .2) change(plain);
       if (arm.t > .3) arm.back = false;
     } else {
       // Behind his back it is only an arm. What it holds comes out in front of him.
