@@ -1,4 +1,5 @@
 "use client";
+import { tell } from "@/lib/companion/signals";
 import { useEffect, useState } from "react";
 import {
   getLists,
@@ -48,13 +49,17 @@ export default function CollectionsManager({
 
   const toggle = (listId: string) => {
     if (isInList(listId, articleId)) removeFromList(listId, articleId);
-    else addToList(listId, item());
+    else {
+      addToList(listId, item());
+      tell({ type: "saved" });
+    }
     refresh();
   };
   const create = () => {
     if (!newName.trim()) return;
     const l = createList(newName.trim(), COLL_EMOJIS[Math.floor(Math.random() * COLL_EMOJIS.length)]);
     addToList(l.id, item());
+    tell({ type: "saved" });
     setNewName("");
     refresh();
   };

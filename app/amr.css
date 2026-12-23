@@ -1,5 +1,5 @@
 /* Shared 2D figure and Fintech Bilinguals chat */
-.amr-chat, .amr-launcher {
+.amr-chat, .amr-launcher, .amr-bubble {
   --amr-key: var(--accent);
   --amr-ink: var(--fb-action-ink);
   --amr-muted: var(--sub);
@@ -12,7 +12,7 @@
   font: 400 15px/1.5 Inter, system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
-.light-mode :is(.amr-chat, .amr-launcher) {
+.light-mode :is(.amr-chat, .amr-launcher, .amr-bubble) {
   --amr-key: var(--accent);
   --amr-ink: #fff;
   --amr-wash: #eef6f3;
@@ -22,7 +22,7 @@
   --amr-green: #098259;
   --amr-error: #af3321;
 }
-.lb-sepia :is(.amr-chat, .amr-launcher) {
+.lb-sepia :is(.amr-chat, .amr-launcher, .amr-bubble) {
   --amr-key: #266153;
   --amr-ink: #fff;
   --amr-wash: #e9e8d4;
@@ -79,6 +79,90 @@
 @media (max-height: 290px) {
   .amr-launcher { height: 74px }
 }
+/* He stands on the side the visitor left him, and can be carried. */
+.amr-launcher[data-side=left] { right: auto; left: max(18px, env(safe-area-inset-left)) }
+.amr-launcher[data-dragging] { cursor: grabbing; z-index: 1005 }
+.amr-launcher[data-dragging] :is(.amr-label, .amr-figure > :first-child) { opacity: 0 }
+.amr-label { transition: opacity .15s }
+.amr-bubble {
+  position: fixed;
+  z-index: 991;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: calc(190px + env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: min(272px, calc(100vw - 36px));
+  padding: 12px 34px 12px 15px;
+  border: 1px solid var(--amr-line);
+  border-radius: 16px 16px 5px 16px;
+  background: var(--amr-panel);
+  color: var(--text);
+  box-shadow: 0 10px 28px #0a1e222e;
+  font-size: 14px;
+  line-height: 1.45;
+  transform-origin: calc(100% - 38px) 100%;
+  animation: amr-say .28s cubic-bezier(.2, .9, .3, 1.25);
+}
+.amr-bubble::after {
+  content: "";
+  position: absolute;
+  right: 32px;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  border: solid var(--amr-line);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.amr-launcher[data-side=left] ~ .amr-bubble {
+  right: auto;
+  left: max(18px, env(safe-area-inset-left));
+  border-radius: 16px 16px 16px 5px;
+  transform-origin: 38px 100%;
+}
+.amr-launcher[data-side=left] ~ .amr-bubble::after { right: auto; left: 32px }
+.amr-bubble p { margin: 0; overflow-wrap: anywhere }
+.amr-act {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-top: 9px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--amr-key);
+  color: var(--amr-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.amr-act + .amr-act { margin-left: 6px; background: none; box-shadow: inset 0 0 0 1px var(--amr-line); color: var(--text) }
+.amr-hush {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--amr-muted);
+  cursor: pointer;
+}
+.amr-bubble :is(a, button):focus-visible { outline: 2px solid var(--amr-key); outline-offset: 2px }
+@keyframes amr-say { from { opacity: 0; transform: scale(.7) translateY(8px) } }
+@media (max-width: 768px), (max-height: 500px) {
+  .amr-launcher[data-side=left] { left: max(6px, env(safe-area-inset-left)) }
+  .amr-bubble { bottom: calc(146px + env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right)) }
+  .amr-bubble::after { right: 21px }
+  .amr-launcher[data-side=left] ~ .amr-bubble { left: max(10px, env(safe-area-inset-left)) }
+  .amr-launcher[data-side=left] ~ .amr-bubble::after { left: 21px }
+}
+@media (prefers-reduced-motion: reduce) { .amr-bubble { animation: none } }
 html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscroll-behavior: none }
 .amr-chat {
   position: fixed;
@@ -173,7 +257,18 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   .amr-options .amr-gestures { display: none }
 }
 .amr-options button[aria-pressed=true] span { color: var(--amr-key) }
-.amr-host { grid-area: figure; position: relative; width: 42px; height: 62px }
+/* In a conversation he is close enough to see him speak, with room for what he holds up. */
+.amr-tile {
+  grid-area: figure;
+  position: relative;
+  width: 112px;
+  height: 84px;
+  margin-left: -4px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: radial-gradient(circle at 54% 30%, var(--amr-panel), transparent 75%), var(--amr-wash);
+}
+.amr-host { position: absolute; left: 5px; top: 5px; width: 126px; height: 168px }
 .amr-start .amr-top {
   grid-template-columns: 94px minmax(0, 1fr) auto auto;
   grid-template-areas: "title title settings close" "figure intro intro intro";
@@ -181,8 +276,9 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   border: 0;
   padding-bottom: 0;
 }
-.amr-start .amr-host { width: 80px; height: 128px; justify-self: center }
-.amr-start .amr-host::before {
+.amr-start .amr-tile { width: 80px; height: 128px; margin: 0; justify-self: center; overflow: visible; border-radius: 0; background: none }
+.amr-start .amr-host { inset: 0; width: 100%; height: 100% }
+.amr-start .amr-tile::before {
   content: "";
   position: absolute;
   width: 94px;
@@ -228,8 +324,8 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
 @container amr (max-height: 650px) and (max-width: 479px) {
   .amr-scroll:has(.amr-offer) { padding-block: 8px }
   .amr-offer { padding: 7px; gap: 4px; margin-bottom: 8px }
-  .amr-start:has(.amr-offer) .amr-host { width: 55px; height: 86px }
-  .amr-start:has(.amr-offer) .amr-host::before { display: none }
+  .amr-start:has(.amr-offer) .amr-tile { width: 55px; height: 86px }
+  .amr-start:has(.amr-offer) .amr-tile::before { display: none }
 }
 .amr-prompts button {
   display: grid;
@@ -333,8 +429,8 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   .amr-prompts button { font-size: 13px; gap: 10px; padding: 10px 12px }
 }
 @container amr (min-height: 740px) {
-  .amr-start .amr-host { width: 88px; height: 142px }
-  .amr-start .amr-host::before { top: 22px; left: -3px }
+  .amr-start .amr-tile { width: 88px; height: 142px }
+  .amr-start .amr-tile::before { top: 22px; left: -3px }
   .amr-prompts { gap: 14px; margin-top: 20px }
   .amr-prompts button { min-height: 70px; font-size: 15px }
 }
@@ -347,9 +443,11 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
    corners and the composer available while the conversation scrolls. */
 @container amr (max-height: 490px) {
   .amr-start .amr-top { grid-template-areas: "figure title settings close"; grid-template-columns: auto 1fr auto auto }
-  .amr-start .amr-host::before, .amr-intro { display: none }
+  .amr-start .amr-tile::before, .amr-intro { display: none }
   .amr-top, .amr-start .amr-top { padding: 4px 12px }
-  .amr-host, .amr-start .amr-host { width: 38px; height: 52px }
+  .amr-tile { width: 80px; height: 56px; border-radius: 14px }
+  .amr-host { width: 90px; height: 120px; top: 2px; left: 0 }
+  .amr-start .amr-tile { width: 38px; height: 52px }
   .amr-scroll { padding: 10px 16px }
   .amr-footer { padding: 6px 14px }
 }
@@ -363,5 +461,60 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   .amr-figure { transition: none !important }
 }
 @media print {
-  .amr-chat, .amr-launcher { display: none !important }
+  .amr-chat, .amr-launcher, .amr-bubble { display: none !important }
 }
+
+/* While he is in a tool only the way to him is left in the corner. */
+.amr-launcher .amr-figure { transition: opacity .2s, translate .2s }
+.amr-launcher[data-away] { pointer-events: none }
+.amr-launcher[data-away] .amr-figure { opacity: 0; translate: 0 14% }
+.amr-launcher[data-away] .amr-label { pointer-events: auto }
+
+/* Amr inside a tool (components/ToolGuide.tsx) */
+.amr-guide { display: block; pointer-events: none; -webkit-tap-highlight-color: transparent }
+.amr-guide-window { position: relative; display: block; width: 100%; height: 100%; pointer-events: auto }
+.amr-guide-window[data-ask] { cursor: pointer }
+.amr-guide-host { position: absolute; display: block; inset: 0 }
+.amr-guide .amr-figure canvas { cursor: inherit; touch-action: inherit }
+/* In a picture he stands on its lower edge, large enough to see what he looks at. */
+.amr-guide[data-fit=scene] { --high: clamp(96px, 36%, 172px); position: absolute; z-index: 2; bottom: 8px; left: 14px; height: var(--high); aspect-ratio: 3/4; animation: amr-guide-in .4s cubic-bezier(.2, .9, .3, 1.2) }
+.amr-guide[data-fit=scene][data-side=right] { left: auto; right: 14px }
+.amr-guide-says {
+  position: absolute;
+  left: 90%;
+  bottom: 5%;
+  width: max-content;
+  max-width: min(300px, 52vw);
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px 14px 14px;
+  background: var(--bg2);
+  color: var(--text);
+  box-shadow: 0 6px 20px #0a1e2226;
+  font: 400 13.5px/1.4 Inter, system-ui, sans-serif;
+  text-align: start;
+  white-space: normal;
+  transform-origin: 0 0;
+  animation: amr-say .22s cubic-bezier(.2, .9, .3, 1.2);
+}
+.amr-guide[data-side=right] .amr-guide-says { left: auto; right: 90%; border-radius: 14px 4px 14px 14px; transform-origin: 100% 0 }
+/* Behind a panel, looking over its upper edge. */
+.amr-guide[data-fit=peek] { position: absolute; right: 20px; bottom: calc(100% - 1px); width: 138px; height: min(100px, calc(clamp(48px, 14vh, 140px) - 4px)); animation: amr-guide-up .32s cubic-bezier(.2, .9, .3, 1.2) }
+.amr-guide[data-fit=peek] .amr-guide-window { overflow: hidden }
+.amr-guide[data-fit=peek] .amr-guide-host { inset: 2px auto auto 6px; width: 126px; height: 168px }
+/* Beside the title of a panel, as in the chat. */
+.amr-guide[data-fit=tile] { flex: none; width: 84px; height: 63px; margin: 4px 12px 4px 0 }
+.amr-guide[data-fit=tile] .amr-guide-window { overflow: hidden; border-radius: 14px; background: radial-gradient(circle at 54% 30%, var(--bg2), transparent 75%), var(--glow) }
+.amr-guide[data-fit=tile] .amr-guide-host { inset: 4px auto auto 4px; width: 94px; height: 125px; transform-origin: 50% 0; transition: scale .4s cubic-bezier(.3, .1, .3, 1) }
+/* Close to his face while he waits, and further off when he does something, so that his hands are in the picture. */
+.amr-guide[data-fit=tile] .amr-guide-host:has(.amr-figure[data-pose]:not([data-pose=rest], [data-pose=gaze], [data-pose=blink])) { scale: .74 }
+@keyframes amr-guide-in { from { opacity: 0; translate: 0 18% } }
+@keyframes amr-guide-up { from { translate: 0 60%; opacity: 0 } }
+@media (max-width: 600px) {
+  .amr-guide[data-fit=scene] { left: 6px; bottom: 4px }
+  .amr-guide-says { font-size: 13px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .amr-guide, .amr-guide-says, .amr-guide .amr-guide-host, .amr-launcher .amr-figure { animation: none !important; transition: none }
+}
+@media print { .amr-guide { display: none !important } }

@@ -16,6 +16,8 @@ export interface GlobeOptions {
   map: TopicMap;
   /** One label for each topic, in the same order. */
   labels: HTMLElement[];
+  /** The topic under the pointer, or -1. */
+  onHover?: (index: number) => void;
   onOpen: (index: number) => void;
 }
 
@@ -76,7 +78,7 @@ function terrain(map: TopicMap) {
   return { vertices, indices, seats: hills.map((h) => lift(h.at, survey(h.at).high)) };
 }
 
-export function createGlobe(canvas: HTMLCanvasElement, { still, map, labels, onOpen }: GlobeOptions): Stage | null {
+export function createGlobe(canvas: HTMLCanvasElement, { still, map, labels, onHover, onOpen }: GlobeOptions): Stage | null {
   const { topics, links } = map;
   const most = topics[0]?.count ?? 1;
   const sizes = topics.map((t) => 0.017 + 0.032 * Math.sqrt(t.count / most));
@@ -168,6 +170,7 @@ export function createGlobe(canvas: HTMLCanvasElement, { still, map, labels, onO
       return found;
     };
     const pick = (index: number) => {
+      if (index !== picked) onHover?.(index);
       picked = index;
       canvas.style.cursor = index < 0 ? "" : "pointer";
     };

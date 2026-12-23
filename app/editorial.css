@@ -242,7 +242,7 @@ html.lb-sepia {
   #fb-more { left: auto; right: -20px }
 }
 @media print {
-  [data-amr-network], .fb-nav, .amr-launcher { display: none !important }
+  [data-amr-network], .fb-nav, .amr-launcher, .amr-bubble { display: none !important }
 }
 /* Keep space for Ask Amr at the foot of the feed and article tools on the left. */
 .fb-nav { margin-bottom: 0 }

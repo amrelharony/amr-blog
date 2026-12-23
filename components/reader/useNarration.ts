@@ -60,7 +60,7 @@ export function useNarration(prefs: Prefs, title: string, recording: ArticleReco
   const playing = useRef(false);
   const touched = useRef(0);
   const copy = useRef<Copy | null>(null);
-  const beat = useRef<(() => void) | null>(null);
+  const beat = useRef<((word: string) => void) | null>(null);
 
   /** The words at two positions of the text, in the article and in the copy that is open. */
   const both = useCallback((from: number, to: number) => {
@@ -126,7 +126,7 @@ export function useNarration(prefs: Prefs, title: string, recording: ArticleReco
         const line = found[place.current.line];
         place.current.letter = start;
         paint("rd-word", both(line.start + start, line.start + end));
-        beat.current?.();
+        beat.current?.(line.spoken.slice(start, end));
       },
       onEnd: stop,
       onPause: () => {
@@ -186,7 +186,7 @@ export function useNarration(prefs: Prefs, title: string, recording: ArticleReco
   }, [status, speak]);
 
   /** Marks the words in a copy of the text too, until it is taken away with null. */
-  const follow = useCallback((next: Copy | null, onWord?: () => void) => {
+  const follow = useCallback((next: Copy | null, onWord?: (word: string) => void) => {
     copy.current = next;
     beat.current = onWord ?? null;
     const line = script.current[place.current.line];
@@ -264,6 +264,8 @@ export function useNarration(prefs: Prefs, title: string, recording: ArticleReco
     length: recorded?.lines.at(-1)?.[3] ?? 0,
     /** Where the sentence being read starts in the text. */
     offset: status === "off" ? -1 : now?.start ?? -1,
+    /** The sentence being read. */
+    saying: now?.spoken ?? "",
     start, toggle, stop, jump, seek, follow, reveal,
   };
 }

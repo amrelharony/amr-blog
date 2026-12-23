@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { TopicMap } from "@/lib/archive";
+import type { ToolEvent } from "@/lib/companion/tools";
+import ToolGuide from "./ToolGuide";
 import { useScene } from "./useScene";
 import styles from "./scenes.module.css";
 
@@ -17,17 +19,24 @@ export default function TopicGlobe({ map }: { map: TopicMap }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const [named, setNamed] = useState(false);
+  const [picked, setPicked] = useState(-1);
   const most = map.topics[0]?.count ?? 1;
 
   const start = useCallback(async (element: HTMLCanvasElement, still: boolean) => {
     const { createGlobe } = await import("@/lib/scene/globe");
     flushSync(() => setNamed(true));
     const links = [...(labels.current?.children ?? [])] as HTMLElement[];
-    return createGlobe(element, { still, map, labels: links, onOpen: (i) => links[i].click() });
+    return createGlobe(element, { still, map, labels: links, onHover: setPicked, onOpen: (i) => links[i].click() });
   }, [map]);
   const { failed } = useScene(canvas, start);
 
   if (failed || map.topics.length < 8) return null;
+  const topic = map.topics[picked];
+  const [closest] = map.links.filter(([a, b]) => a === picked || b === picked).sort((a, b) => b[2] - a[2]);
+  const event: ToolEvent | null = topic ? {
+    tool: "topics", topic: topic.tag, count: topic.count, rank: picked,
+    friend: closest && map.topics[closest[0] === picked ? closest[1] : closest[0]].tag,
+  } : null;
   return (
     <div className={styles.figure} aria-hidden="true">
       <div className={`${styles.view} ${styles.globe}`}>
@@ -39,6 +48,7 @@ export default function TopicGlobe({ map }: { map: TopicMap }) {
             </Link>
           ))}
         </div>
+        <ToolGuide event={event} fit="scene" side="left" ask={topic ? `What should I know about ${topic.tag}?` : "Which topic should I start with?"} />
       </div>
       <p className={styles.key}>
         <span data-ink="tech">Technology and fintech</span>

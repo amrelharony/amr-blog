@@ -8,6 +8,8 @@ import { type ThemeMode, THEME_ICONS, THEME_LABELS, applyMode, getMode } from "@
 import { queryTerms } from "@/lib/search";
 import { MIN_SEARCH_QUERY, useSearch } from "@/lib/use-search";
 import { CATEGORIES } from "@/lib/categories";
+import type { ToolEvent } from "@/lib/companion/tools";
+import ToolGuide, { type Guide } from "./ToolGuide";
 
 // ⌘K / Ctrl+K command palette: quick navigation, theme switching, and
 // full-text search (same /api/search endpoint as FeedSearch). Zero-dep,
@@ -39,6 +41,8 @@ export default function CommandPalette() {
   const [query, setQuery] = useState("");
   const [mode, setModeState] = useState<ThemeMode>("auto");
   const [activeIdx, setActiveIdx] = useState(0);
+  const [themed, setThemed] = useState<ThemeMode | null>(null);
+  const guide = useRef<Guide>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef<HTMLElement | null>(null);
@@ -51,6 +55,7 @@ export default function CommandPalette() {
     setOpen(false);
     setQuery("");
     setActiveIdx(0);
+    setThemed(null);
     haptic.menuClose();
     restoreFocus.current?.focus?.();
     restoreFocus.current = null;
@@ -185,9 +190,9 @@ export default function CommandPalette() {
 
   // Keep the active row in view while arrowing.
   useEffect(() => {
-    listRef.current
-      ?.querySelector(`#cp-item-${safeIdx}`)
-      ?.scrollIntoView({ block: "nearest" });
+    const row = listRef.current?.querySelector(`#cp-item-${safeIdx}`);
+    row?.scrollIntoView({ block: "nearest" });
+    if (row) guide.current?.look(row);
   }, [safeIdx]);
 
   const run = (item: Item) => {
@@ -209,6 +214,7 @@ export default function CommandPalette() {
         const m = item.action.mode;
         applyMode(m); // shared persist + notify ritual (lib/theme.ts)
         setModeState(m);
+        setThemed(m);
         haptic.toggle();
         break; // stays open so the change is visible
       }
@@ -252,6 +258,10 @@ export default function CommandPalette() {
   const terms = useMemo(() => queryTerms(query.trim()), [query]);
   const searching = query.trim().length >= MIN_SEARCH_QUERY;
   const noHits = searching && res !== null && sections.length === 0;
+  const event: ToolEvent | null = themed ? { tool: "palette", did: themed }
+    : noHits ? { tool: "palette", did: "nothing" }
+    : searching && res?.articles.length ? { tool: "palette", did: "found" }
+    : query.trim() ? { tool: "palette", did: "typing", query } : null;
 
   return (
     <>
@@ -273,77 +283,83 @@ export default function CommandPalette() {
       {open &&
         createPortal(
           <div className="cp-overlay" onClick={close}>
-            <div
-              className="cp-panel"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Command palette"
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={onKeyDown}
-            >
-              <div className="cp-input-row">
-                <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
-                <input
-                  ref={inputRef}
-                  className="cp-input"
-                  type="text"
-                  placeholder="Search articles, thoughts, commands…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  role="combobox"
-                  aria-expanded={flat.length > 0}
-                  aria-controls="cp-list"
-                  aria-activedescendant={flat.length ? `cp-item-${safeIdx}` : undefined}
-                  aria-autocomplete="list"
-                />
-                <kbd className="cp-kbd">ESC</kbd>
-              </div>
-              <div className="cp-list" id="cp-list" role="listbox" ref={listRef}>
-                {sections.map((s, si) => (
-                  <div key={s.label} role="presentation">
-                    <div className="cp-label" role="presentation">
-                      {s.label}
-                    </div>
-                    {s.items.map((item, ii) => {
-                      const i = offsets[si] + ii;
-                      return (
-                        <div
-                          key={item.id}
-                          id={`cp-item-${i}`}
-                          className={"cp-item" + (i === safeIdx ? " active" : "")}
-                          role="option"
-                          aria-selected={i === safeIdx}
-                          onMouseEnter={() => setActiveIdx(i)}
-                          onClick={() => run(item)}
-                        >
-                          <i className={`fa-solid ${item.icon}`} aria-hidden="true" />
-                          <div className="cp-item-body">
-                            <div className="cp-item-label">{highlight(item.label, terms)}</div>
-                            {item.hint && (
-                              <div className="cp-item-hint">{highlight(item.hint, terms)}</div>
+            <div className="cp-seat">
+              <ToolGuide ref={guide} event={event} fit="peek" />
+              <div
+                className="cp-panel"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Command palette"
+                onClick={(e) => e.stopPropagation()}
+                onKeyDown={onKeyDown}
+              >
+                <div className="cp-input-row">
+                  <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+                  <input
+                    ref={inputRef}
+                    className="cp-input"
+                    type="text"
+                    placeholder="Search articles, thoughts, commands…"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setThemed(null);
+                    }}
+                    role="combobox"
+                    aria-expanded={flat.length > 0}
+                    aria-controls="cp-list"
+                    aria-activedescendant={flat.length ? `cp-item-${safeIdx}` : undefined}
+                    aria-autocomplete="list"
+                  />
+                  <kbd className="cp-kbd">ESC</kbd>
+                </div>
+                <div className="cp-list" id="cp-list" role="listbox" ref={listRef}>
+                  {sections.map((s, si) => (
+                    <div key={s.label} role="presentation">
+                      <div className="cp-label" role="presentation">
+                        {s.label}
+                      </div>
+                      {s.items.map((item, ii) => {
+                        const i = offsets[si] + ii;
+                        return (
+                          <div
+                            key={item.id}
+                            id={`cp-item-${i}`}
+                            className={"cp-item" + (i === safeIdx ? " active" : "")}
+                            role="option"
+                            aria-selected={i === safeIdx}
+                            onMouseEnter={() => setActiveIdx(i)}
+                            onClick={() => run(item)}
+                          >
+                            <i className={`fa-solid ${item.icon}`} aria-hidden="true" />
+                            <div className="cp-item-body">
+                              <div className="cp-item-label">{highlight(item.label, terms)}</div>
+                              {item.hint && (
+                                <div className="cp-item-hint">{highlight(item.hint, terms)}</div>
+                              )}
+                            </div>
+                            {item.checked && (
+                              <i className="fa-solid fa-check cp-check" aria-hidden="true" />
                             )}
                           </div>
-                          {item.checked && (
-                            <i className="fa-solid fa-check cp-check" aria-hidden="true" />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                ))}
-                {failed && <div className="cp-empty" role="status">Article search unavailable. Try again shortly.</div>}
-                {noHits && <div className="cp-empty">No matches. Try a different search.</div>}
-              </div>
-              <div className="cp-foot">
-                <span>
-                  <kbd className="cp-kbd">↑↓</kbd> navigate
-                </span>
-                <span>
-                  <kbd className="cp-kbd">↵</kbd> open
-                </span>
-                <span>
-                  <kbd className="cp-kbd">⌘K</kbd> toggle
-                </span>
+                        );
+                      })}
+                    </div>
+                  ))}
+                  {failed && <div className="cp-empty" role="status">Article search unavailable. Try again shortly.</div>}
+                  {noHits && <div className="cp-empty">No matches. Try a different search.</div>}
+                </div>
+                <div className="cp-foot">
+                  <span>
+                    <kbd className="cp-kbd">↑↓</kbd> navigate
+                  </span>
+                  <span>
+                    <kbd className="cp-kbd">↵</kbd> open
+                  </span>
+                  <span>
+                    <kbd className="cp-kbd">⌘K</kbd> toggle
+                  </span>
+                </div>
               </div>
             </div>
           </div>,

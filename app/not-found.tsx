@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DotFigure } from "@/components/Exhibit";
+import Tell from "@/components/Tell";
 
 // Root not-found: triggered by notFound() (e.g. unknown /p/[slug]) and any
 // unmatched URL. Renders inside the root layout, so theme/particles/controls
@@ -24,6 +25,7 @@ export default function NotFound() {
       </nav>
 
       <main>
+        <Tell type="lost" />
         <div className="lb-empty" role="status">
           <DotFigure className="fb-plate-lost" seed="not-found" motif="snapped" loose={0.3} />
           404 — this page drifted off the feed.

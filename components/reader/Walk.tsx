@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import Engraving from "@/components/Engraving";
-import type { AmrController } from "@/components/Mascot";
 import { useScene } from "@/components/useScene";
 import type { Motif } from "@/lib/engraving";
 import { cards } from "@/lib/reader/cards";
@@ -10,6 +9,7 @@ import type { Turntable } from "@/lib/scene/exhibit";
 import type { TocItem } from "@/lib/toc";
 import { articleText, blocksOf, offsetOf } from "./dom";
 import { Icon } from "./icons";
+import Presenter, { type Speaker } from "./Presenter";
 import type { Narration } from "./useNarration";
 
 export interface Upcoming { slug: string; title: string }
@@ -69,38 +69,18 @@ function Figure({ seed, motif, beatRef }: { seed: string; motif: Motif; beatRef:
   );
 }
 
-/** Amr beside the figure. He talks while the article is read and listens while it is not. */
-function Presenter({ talking, line, done }: { talking: boolean; line: number; done: boolean }) {
-  const host = useRef<HTMLDivElement>(null);
-  const amr = useRef<AmrController | null>(null);
-  useLayoutEffect(() => {
-    if (!host.current || !window.AmrSprite) return;
-    const sprite = window.AmrSprite.mount(host.current, { assets: "/amr/", site: "blog", inline: true });
-    amr.current = sprite;
-    return () => {
-      sprite.destroy();
-      amr.current = null;
-    };
-  }, []);
-  useEffect(() => {
-    if (done) amr.current?.react("thanks");
-    else if (talking) amr.current?.react(line % 5 === 3 ? "nod" : "talk");
-    else amr.current?.react("rest");
-  }, [talking, line, done]);
-  return <div ref={host} className="rd-presenter" aria-hidden="true" />;
-}
-
 /**
  * A walk through the article on the whole screen: one part at a time, each with a figure
  * of its own that turns in 3D, read aloud or at the reader's pace. The page behind keeps
  * up, so that the reader's place is the same after leaving.
  */
-export default function Walk({ title, points, slug, items, figures, narration, next, top, onClose }: {
+export default function Walk({ title, points, slug, items, figures, minutes, narration, next, top, onClose }: {
   title: string;
   points: string[];
   slug: string;
   items: TocItem[];
   figures: Motif[];
+  minutes: number;
   narration: Narration;
   next: Upcoming | null;
   /** Start with the cover and not where the reader is. */
@@ -111,6 +91,7 @@ export default function Walk({ title, points, slug, items, figures, narration, n
   const text = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const beat = useRef<(() => void) | null>(null);
+  const amr = useRef<Speaker>(null);
   // Made once: nothing on the page moves its paragraphs while this is open.
   const [pages] = useState<Page[]>(() => {
     const content = articleText();
@@ -183,7 +164,10 @@ export default function Walk({ title, points, slug, items, figures, narration, n
     const sizer = new ResizeObserver(fit);
     sizer.observe(stage.current!);
     if (page) {
-      follow({ root: box, start: page.start, end: page.end }, () => beat.current?.());
+      follow({ root: box, start: page.start, end: page.end }, (word) => {
+        beat.current?.();
+        amr.current?.speak(word);
+      });
       page.first.scrollIntoView({ block: "center", behavior: "instant" });
     }
     return () => {
@@ -247,7 +231,11 @@ export default function Walk({ title, points, slug, items, figures, narration, n
         }}>
         <div className="rd-walk-figure">
           <Figure key={figures[page?.part ?? 0]} seed={slug} motif={figures[page?.part ?? 0] ?? "peel"} beatRef={beat} />
-          <Presenter talking={playing} line={narration.index} done={done} />
+          <Presenter ref={amr} title={title} kind={page ? "page" : done ? "end" : "cover"} at={at} count={pages.length} minutes={minutes} back={back}
+            talking={playing} saying={narration.saying} line={narration.index} text={text} onAsk={(question) => {
+              onClose();
+              window._openMascotChat?.(question);
+            }} />
         </div>
         {page ? (
           <div key={at} ref={text} className="rd-walk-text" data-back={back || undefined} tabIndex={0} role="group" aria-label={label?.name} />

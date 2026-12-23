@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import { tell } from "@/lib/companion/signals";
 import { DotFigure } from "./Exhibit";
 
 // Newsletter double-opt-in signup: subscribe_newsletter RPC → POST /api/newsletter/confirm
@@ -50,11 +51,13 @@ export default function NewsletterSignup() {
       if (!confirmRes.ok) throw new Error("Couldn't send the confirmation email. Please try again in a moment.");
       setStatus({ t: "Almost there — check your inbox to confirm. 📬", err: false });
       setSent((n) => n + 1);
+      tell({ type: "subscribed" });
       setEmail("");
       setJob("");
       setPhone("");
     } catch (err) {
       setStatus({ t: (err as Error).message || "Subscription failed.", err: true });
+      tell({ type: "refused" });
     } finally {
       setBusy(false);
     }

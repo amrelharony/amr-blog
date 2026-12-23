@@ -2,14 +2,42 @@
 import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import CompanionBubble from "./CompanionBubble";
 import MascotChat from "./MascotChat";
+import type { Gesture } from "@/lib/companion/gestures";
+import type { Thing } from "@/lib/companion/things";
+import { HIDDEN, READY, useInside } from "@/lib/companion/place";
+import { useCompanion } from "./useCompanion";
 
 export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" | "caution" | "rest" | "write"
-  | "birthday" | "compare" | "memo" | "watch" | "sign" | "mini" | "calculate" | "search";
+  | "birthday" | "compare" | "memo" | "watch" | "sign" | "mini" | "calculate" | "search"
+  | "approve" | "bashful" | "celebrate" | "cheer" | "coffee" | "cold" | "doze" | "eureka" | "glance" | "high-five" | "highlight"
+  | "inform" | "lantern" | "look-around" | "night" | "point" | "rain" | "read" | "shrug" | "startle" | "sun"
+  | "headphones" | "unplug" | "wake"
+  | "company" | "standup" | "follow" | "leaf" | "leafback" | "gasp" | "glasses" | "turn" | "chuckle" | "note" | "noted" | "quote" | "lens" | "explain"
+  | "present" | "pointdown" | "hush" | "hurry" | "easy" | "applaud" | "spin" | "lookup" | "trick" | "drawn"
+  | "peek" | "laugh" | "pickup-book" | "wobble" | "microphone" | "host" | "puzzled" | "tapping" | "unsure" | "result"
+  | "weigh-left" | "weigh-right" | "pull-left" | "pull-right" | "typing" | "sent"
+  | `say-${Gesture}` | `with-${Thing}`;
+export type Side = "left" | "right";
 export interface AmrController {
   setOpen(open: boolean): void;
   react(reaction: Reaction): void;
+  /** Plays a reaction if this is a moment for it, and tells whether it was. */
+  perform?(reaction: Reaction, direct: boolean): boolean;
+  /** Something he does for as long as it lasts, between his answers. Nothing ends it. */
+  settle?(lasting?: Reaction): void;
+  /** Moves his mouth through a word that is read aloud. Nothing stops it. */
+  speak?(word?: string): void;
+  moveTo?(side: Side): void;
+  side?(): Side;
+  /** He is in a tool on this page, so his usual place is empty. */
+  setAway?(away: boolean): void;
+  /** Turns his eyes to something on the page. */
+  look?(element: Element | null): void;
   prepareReply?(question: string): void;
+  /** What he will probably be asked for next, so that it is there in time. */
+  rehearse?(reactions: Reaction[]): void;
   enableMotion(): Promise<boolean>;
   disableMotion(): void;
   motionStatus(): { enabled: boolean; available: boolean; offer: boolean };
@@ -20,15 +48,13 @@ declare global {
   interface Window {
     AmrSprite?: {
       replyPose?(question: string): Reaction | null;
-      mount(host: HTMLElement, options: { assets: string; site: "blog"; inline?: boolean }): AmrController;
+      mount(host: HTMLElement, options: { assets: string; site: "blog"; inline?: boolean; directed?: boolean; side?: Side }): AmrController;
     };
     _toggleMascotChat?: () => void;
     /** Opens the chat, with a question to look over and send if one is given. */
     _openMascotChat?: (draft?: string) => void;
   }
 }
-
-const hiddenKey = "fintech-amr-hidden";
 
 export default function Mascot() {
   const pathname = usePathname();
@@ -43,10 +69,11 @@ function Assistant({ pathname }: { pathname: string }) {
   const [draft, setDraft] = useState("");
   const launcher = useRef<HTMLButtonElement>(null);
   const actor = useRef<AmrController | null>(null);
+  const inside = useInside();
   const wasOpen = useRef(false);
 
   useEffect(() => {
-    try { setHidden(localStorage.getItem(hiddenKey) === "1"); } catch {}
+    try { setHidden(localStorage.getItem(HIDDEN) === "1"); } catch {}
     const toggle = () => setOpen((current) => !current);
     window._toggleMascotChat = toggle;
     window._openMascotChat = (text) => {
@@ -63,7 +90,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   useLayoutEffect(() => {
     if (!ready || !launcher.current || !window.AmrSprite) return;
-    const sprite = window.AmrSprite.mount(launcher.current, { assets: "/amr/", site: "blog" });
+    const sprite = window.AmrSprite.mount(launcher.current, { assets: "/amr/", site: "blog", directed: true });
     actor.current = sprite;
     return () => {
       sprite.destroy();
@@ -82,17 +109,30 @@ function Assistant({ pathname }: { pathname: string }) {
     wasOpen.current = open;
   }, [open, ready, hidden]);
 
+  useLayoutEffect(() => { actor.current?.setAway?.(inside); }, [inside, ready]);
+
+  const { line, hush, silent, toggleSilent } = useCompanion({ ready, pathname, active: ready && !open && !hidden && !inside, launcher, actor });
+  // He takes his words along by not saying them while he walks.
+  useEffect(() => {
+    const host = launcher.current;
+    const quiet = () => hush();
+    host?.addEventListener("amr:moved", quiet);
+    return () => host?.removeEventListener("amr:moved", quiet);
+  }, [hush]);
+
   function toggleHidden() {
     try {
-      if (hidden) localStorage.removeItem(hiddenKey);
-      else localStorage.setItem(hiddenKey, "1");
+      if (hidden) localStorage.removeItem(HIDDEN);
+      else localStorage.setItem(HIDDEN, "1");
     } catch {}
     setHidden(!hidden);
+    // The small one on a phone (components/reader/Trail.tsx) goes with him.
+    window.dispatchEvent(new Event("amr:hidden"));
   }
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=portrait-279" strategy="afterInteractive" onReady={() => setReady(true)} />
+      <Script src="/amr-sprite.js?v=live-4" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
       <button
         className="amr-launcher"
         ref={launcher}
@@ -105,6 +145,7 @@ function Assistant({ pathname }: { pathname: string }) {
       >
         <span className="amr-label">Ask Amr</span>
       </button>
+      {line && !open && !hidden && !inside && <CompanionBubble key={line.id} line={line} onGone={hush} />}
       <MascotChat
         open={open}
         draft={draft}
@@ -117,6 +158,8 @@ function Assistant({ pathname }: { pathname: string }) {
         ready={ready}
         hidden={hidden}
         toggleHidden={toggleHidden}
+        silent={silent}
+        toggleSilent={toggleSilent}
       />
     </>
   );

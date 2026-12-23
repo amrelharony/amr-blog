@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { engrave, isSolid, motifFor } from "@/lib/engraving";
 import { drawEngraving } from "@/lib/engraving-flat";
 import { clip } from "@/lib/reader/passages";
+import ToolGuide from "@/components/ToolGuide";
+import type { ToolEvent } from "@/lib/companion/tools";
 import { copyText } from "./dom";
 import { Icon } from "./icons";
 
@@ -91,6 +93,7 @@ export default function QuoteCard({ quote, title, slug, url, onClose }: { quote:
   const canvas = useRef<HTMLCanvasElement>(null);
   const [paper, setPaper] = useState<Paper>(() => document.documentElement.classList.contains("light-mode") || document.documentElement.classList.contains("lb-sepia") ? "Light" : "Dark");
   const [said, setSaid] = useState("");
+  const [did, setDid] = useState<Extract<ToolEvent, { tool: "quote" }>["did"]>("opened");
   const [canShare] = useState(() => {
     try {
       return !!navigator.canShare?.({ files: [new File([""], "a.png", { type: "image/png" })] });
@@ -118,12 +121,16 @@ export default function QuoteCard({ quote, title, slug, url, onClose }: { quote:
 
   async function save() {
     const file = canvas.current && await fileOf(canvas.current, slug);
-    if (!file) return setSaid("The picture could not be made");
+    if (!file) {
+      setDid("failed");
+      return setSaid("The picture could not be made");
+    }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(file);
     link.download = file.name;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    setDid("saved");
     setSaid("Saved to your downloads");
   }
   async function share() {
@@ -131,6 +138,7 @@ export default function QuoteCard({ quote, title, slug, url, onClose }: { quote:
     if (!file) return;
     try {
       await navigator.share({ files: [file], text: `${title}\n${url}` });
+      setDid("shared");
     } catch (error) {
       if ((error as Error).name !== "AbortError") setSaid("Sharing did not work here. Save the picture instead.");
     }
@@ -141,19 +149,27 @@ export default function QuoteCard({ quote, title, slug, url, onClose }: { quote:
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="rd-quote-sheet">
         <div className="rd-panel-head">
+          <ToolGuide event={{ tool: "quote", did }} />
           <h2>Share this quote</h2>
           <button type="button" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
         </div>
         <canvas ref={canvas} width={WIDTH} height={HEIGHT} role="img" aria-label={`A picture of the quote: ${clip(quote, 340)}`} />
         <div className="rd-choices" role="group" aria-label="Paper">
           {(Object.keys(PAPERS) as Paper[]).map((name) => (
-            <button key={name} type="button" aria-pressed={paper === name} data-sample={name} onClick={() => setPaper(name)}>{name}</button>
+            <button key={name} type="button" aria-pressed={paper === name} data-sample={name} onClick={() => {
+              setPaper(name);
+              setDid(name === "Light" ? "light" : "dark");
+            }}>{name}</button>
           ))}
         </div>
         <div className="rd-quote-actions">
           {canShare && <button type="button" className="rd-primary" onClick={share}><Icon name="share" />Share picture</button>}
           <button type="button" className={canShare ? undefined : "rd-primary"} onClick={save}><Icon name="save" />Save picture</button>
-          <button type="button" onClick={async () => setSaid(await copyText(url) ? "Link copied. It opens at this passage." : "Copying is blocked in this browser")}><Icon name="link" />Copy link</button>
+          <button type="button" onClick={async () => {
+            const copied = await copyText(url);
+            setDid(copied ? "linked" : "failed");
+            setSaid(copied ? "Link copied. It opens at this passage." : "Copying is blocked in this browser");
+          }}><Icon name="link" />Copy link</button>
         </div>
         <p role="status">{said}</p>
       </div>

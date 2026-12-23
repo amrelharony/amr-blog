@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState, useSyncExternalStore } from "react";
+import { tell } from "@/lib/companion/signals";
 
 // Copy-link + native Web Share buttons for the article share panel. Rendered
 // alongside the plain share anchors; the native-share button appears only on
@@ -47,6 +48,7 @@ export default function ShareActions({
       ta.remove();
     }
     setCopied(true);
+    tell({ type: "copied" });
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setCopied(false), 2000);
   }
@@ -66,7 +68,7 @@ export default function ShareActions({
         <button
           type="button"
           className="lb-share-icon nativeshare"
-          onClick={() => navigator.share({ title, text, url }).catch(() => {})}
+          onClick={() => navigator.share({ title, text, url }).then(() => tell({ type: "shared" }), () => {})}
           title="Share…"
           aria-label="Share via your device"
         >

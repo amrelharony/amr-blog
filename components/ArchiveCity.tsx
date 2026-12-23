@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MonthGroup } from "@/lib/archive";
+import type { ToolEvent } from "@/lib/companion/tools";
 import type { City } from "@/lib/scene/city";
+import ToolGuide from "./ToolGuide";
 import { useScene } from "./useScene";
 import styles from "./scenes.module.css";
 
@@ -21,16 +23,27 @@ export default function ArchiveCity({ months }: { months: MonthGroup[] }) {
   const yearLabels = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLAnchorElement>(null);
   const [picked, setPicked] = useState(-1);
+  // The one before it is what a month is compared with.
+  const [before, setBefore] = useState(-1);
+  const current = useRef({ index: -1, at: 0 });
+  const pick = useCallback((index: number) => {
+    setPicked(index);
+    const { index: last, at } = current.current, now = performance.now();
+    if (index === last) return;
+    // One that the pointer only passed over doesn't count.
+    if (last >= 0 && now - at > 250) setBefore(last);
+    if (index >= 0) current.current = { index, at: now };
+  }, []);
   const years = [...new Set(months.map((m) => m.year))].sort((a, b) => b - a);
 
   const start = useCallback(async (element: HTMLCanvasElement, still: boolean): Promise<City | null> => {
     const { createCity } = await import("@/lib/scene/city");
     const list = (box: HTMLElement | null) => [...(box?.children ?? [])] as HTMLElement[];
     return createCity(element, {
-      still, months, onHover: setPicked, onOpen: () => tip.current?.click(),
+      still, months, onHover: pick, onOpen: () => tip.current?.click(),
       labels: { months: list(monthLabels.current), years: list(yearLabels.current), tip: tip.current },
     });
-  }, [months]);
+  }, [months, pick]);
   const { scene, failed } = useScene(canvas, start);
 
   // The year cards below light up their street.
@@ -55,7 +68,13 @@ export default function ArchiveCity({ months }: { months: MonthGroup[] }) {
   }, [scene]);
 
   if (failed || !months.length) return null;
-  const month = months[picked];
+  const month = months[picked], last = months[before];
+  const nameOf = (m: MonthGroup) => `${MONTHS[m.month]} ${m.year}`;
+  const event: ToolEvent | null = month ? {
+    tool: "archive", month: MONTHS[month.month], year: month.year, count: month.count,
+    days: new Date(month.year, month.month + 1, 0).getDate(), rank: months.filter((m) => m.count > month.count).length,
+    before: last && { name: nameOf(last), count: last.count },
+  } : null;
   return (
     <div className={styles.figure} aria-hidden="true">
       <div className={`${styles.view} ${years.length > 1 ? styles.city : styles.street}`}>
@@ -65,6 +84,7 @@ export default function ArchiveCity({ months }: { months: MonthGroup[] }) {
         <Link ref={tip} className={styles.tip} data-on={month ? "" : undefined} href={month ? hrefOf(month) : "/archive"} tabIndex={-1} prefetch={false}>
           {month && <span><b>{articles(month.count)}</b><small>{MONTHS[month.month]} {month.year}</small></span>}
         </Link>
+        <ToolGuide event={event} fit="scene" side="right" ask={month ? `What did you write about in ${nameOf(month)}?` : "What have you written about over the years?"} />
       </div>
       <p className={styles.key}>
         <span data-ink="tech">Technology and fintech</span>

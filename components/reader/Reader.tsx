@@ -5,16 +5,22 @@ import Link from "next/link";
 import type { Motif } from "@/lib/engraving";
 import type { TocItem } from "@/lib/toc";
 import { clip, passagesMarkdown } from "@/lib/reader/passages";
-import { RATES } from "@/lib/reader/prefs";
+import { RATES, WIDTHS, type Prefs } from "@/lib/reader/prefs";
 import { blockAt, readShare, worthResuming } from "@/lib/reader/progress";
+import { tell } from "@/lib/companion/signals";
+import ToolGuide from "@/components/ToolGuide";
 import type { ArticleRecording } from "@/lib/queries/recording";
 import { READER_KEYS } from "@/lib/reader-data";
+import { WALK } from "@/components/CompanionBubble";
+import { getReaderStats } from "@/lib/reader-stats";
 import { articleText, blocksOf, bring, copyText, marksOf } from "./dom";
+import { keepCompany } from "./company";
 import { Icon } from "./icons";
 import Passages from "./Passages";
 import Settings from "./Settings";
 import { useHighlights } from "./useHighlights";
 import Terms from "./Terms";
+import Trail, { type Walker } from "./Trail";
 import { useNarration, type Narration } from "./useNarration";
 import { usePrefs } from "./usePrefs";
 import type { Upcoming } from "./Walk";
@@ -162,7 +168,21 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   recording: ArticleRecording | null;
   children: ReactNode;
 }) {
-  const [prefs, update] = usePrefs();
+  const [prefs, save] = usePrefs();
+  const update = useCallback((patch: Prefs) => {
+    const { fontSize, focus, rate } = patch;
+    if (fontSize && fontSize !== prefs.fontSize) tell({ type: "sized", larger: parseFloat(fontSize) > parseFloat(prefs.fontSize ?? "19") });
+    else if ("focus" in patch && !!focus !== !!prefs.focus) tell({ type: "focused", on: !!focus });
+    else if (rate && rate !== (prefs.rate ?? 1)) tell({ type: "paced", faster: rate > (prefs.rate ?? 1) });
+    else if (Object.values(patch).every((value) => value === undefined) && !("voice" in patch && Object.keys(patch).length === 1)) tell({ type: "tool", event: { tool: "settings", did: "reset" } });
+    else if ("theme" in patch) tell({ type: "tool", event: { tool: "settings", did: (["light", "dark", "sepia"] as const).find((name) => name === patch.theme) ?? "reset" } });
+    else {
+      const did = patch.width ? patch.width > (prefs.width ?? WIDTHS[1][1]) ? "wider" : "narrower"
+        : (["font", "spacing", "figures", "voice"] as const).find((name) => (name === "font" ? "fontFamily" : name) in patch);
+      if (did) tell({ type: "tool", event: { tool: "settings", did } });
+    }
+    save(patch);
+  }, [prefs, save]);
   const narration = useNarration(prefs, title, recording);
   const highlights = useHighlights(articleId);
   const [open, setOpen] = useState<{ panel: Panel; place: Place } | null>(null);
@@ -175,6 +195,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   const [resume, setResume] = useState<{ block: HTMLElement; label: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const bar = useRef<HTMLElement>(null);
+  const walker = useRef<Walker>(null);
   const knot = useRef<HTMLElement | null>(null);
   const thread = useCallback((element: HTMLElement | null) => { knot.current = element; }, []);
   const opener = useRef<HTMLElement | null>(null);
@@ -202,6 +223,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
       const { top } = content.getBoundingClientRect();
       const share = readShare(top, height, innerHeight);
       if (bar.current) bar.current.style.transform = `scaleX(${share})`;
+      walker.current?.move(share);
       rings.forEach((ring) => { ring.style.strokeDashoffset = String(1 - share); });
       setInText(share > 0 && share < 1);
       setBegun(share > 0);
@@ -311,11 +333,59 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   }, []);
   const leave = useCallback(() => setWalking(null), []);
 
+  // Amr follows along: how much of the text went by, and whether there was time to read it.
+  const parts = figures.length, nextSlug = next?.slug, nextTitle = next?.title;
+  useEffect(() => {
+    let spent = 0, before = 0, half = false, done = false;
+    const company = keepCompany(slug);
+    const timer = window.setInterval(() => {
+      const content = articleText();
+      if (document.hidden || !content) return;
+      const { top, height } = content.getBoundingClientRect();
+      const share = readShare(top, height, innerHeight);
+      if (share > 0 && share < 1) spent++;
+      company.look(share);
+      // A walk through counts as reading, and so does a page that was opened at its end.
+      const pace = spent / (minutes * 60);
+      if (!half && before > 0 && share >= 0.5 && share < 1) {
+        half = true;
+        tell({ type: "halfway", slug, pace, parts });
+      }
+      if (!done && before > 0 && share >= 1) {
+        done = true;
+        // ReadingTracker may not have written this one down yet.
+        let mine = false;
+        try { mine = !!JSON.parse(localStorage.getItem(READER_KEYS.history) || "{}")[articleId]?.completed; } catch {}
+        const { completed, streak } = getReaderStats();
+        tell({ type: "finished", slug, pace, parts, completed: completed + (mine ? 0 : 1), streak,
+          next: nextSlug && nextTitle ? { slug: nextSlug, title: nextTitle } : undefined });
+      }
+      before = share;
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+      company.leave();
+    };
+  }, [articleId, slug, minutes, parts, nextSlug, nextTitle]);
+  useEffect(() => {
+    const open = () => walk(false);
+    window.addEventListener(WALK, open);
+    return () => window.removeEventListener(WALK, open);
+  }, [walk]);
+
   const { status } = narration;
+  const heard = useRef(status);
+  useEffect(() => {
+    if ((status === "playing") !== (heard.current === "playing")) tell({ type: "listening", on: status === "playing" });
+    heard.current = status;
+  }, [status]);
+  // Leaving the page ends the reading too.
+  useEffect(() => () => { if (heard.current === "playing") tell({ type: "listening", on: false }); }, []);
   const { list, remove } = highlights;
   const panel = open && (
     <div className="rd-panel" id="rd-panel" role="region" aria-labelledby="rd-panel-title">
       <div className="rd-panel-head">
+        {open.panel === "settings" && <ToolGuide />}
         <h2 id="rd-panel-title">{{ contents: "In this article", settings: "Reading settings", highlights: "Your highlights" }[open.panel]}</h2>
         <button type="button" aria-label="Close" onClick={shut}><Icon name="close" /></button>
       </div>
@@ -389,8 +459,9 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
         )}
         <Tools place="bar" />
       </section>
+      <Trail ref={walker} inText={inText} section={section} items={items} parts={figures.length} listening={status === "playing"} onWalk={() => walk(false)} />
 
-      {walking && <Walk title={title} points={points} slug={slug} items={items} figures={figures} narration={narration} next={next} top={walking === "top"} onClose={leave} />}
+      {walking && <Walk title={title} points={points} slug={slug} items={items} figures={figures} minutes={minutes} narration={narration} next={next} top={walking === "top"} onClose={leave} />}
       <Terms />
       <Passages highlights={highlights} title={title} url={url} slug={slug} />
     </Shared.Provider>

@@ -7,6 +7,7 @@ import { highlight } from "@/lib/highlight";
 import { dispatchFeedSearching } from "@/lib/feed-events";
 import { queryTerms } from "@/lib/search";
 import { MIN_SEARCH_QUERY, useSearch } from "@/lib/use-search";
+import { useTellSearch } from "./useTellSearch";
 import Engraving from "./Engraving";
 
 // Wires the homepage search box to the /api/search full-text endpoint. The
@@ -22,6 +23,7 @@ export default function FeedSearch() {
   const composing = useRef(false);
 
   const { res, loading, failed: fallback, retry, abort } = useSearch(q);
+  useTellSearch(q, res);
   const active = !fallback && q.trim().length >= MIN_SEARCH_QUERY;
 
   // Attach to the server-rendered input and create the results host node.

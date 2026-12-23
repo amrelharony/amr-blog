@@ -9,6 +9,7 @@ const aliases = {
   caution:'sorry', offline:'no-answer', online:'approve', success:'approve', bashful:'shy',
   play:'joke', shake:'startle', spin:'dizzy', balance:'shoes', nod:'thanks', lapels:'jacket',
   'look-around':'look', glance:'look', night:'doze', search:'find', writing:'write',
+  eureka:'idea', cheer:'celebrate',
   still:'rest', 'highfive':'high-five', 'thumbs-up':'approve', 'fist-bump':'fist-bump'
 };
 const portraits = {
@@ -22,6 +23,12 @@ const portraits = {
   present:56,catch:57,'head-left':58,'head-up-left':59,'head-down-left':60,'head-right':61,
   shh:62,ears:63,eyes:64,lean:65,headphones:66,microphone:67,'pickup-book':68,books:68,
   selfie:69,magnifier:70,calculate:71,laptop:71,papers:72,sign:72,gift:73,envelope:73,
+  inform:56, smooth:17, gust:35,
+  // What the figure on joints does, in the portrait that comes closest.
+  'say-open':56,'say-point':1,'say-up':54,'say-two':3,'say-three':4,'say-small':5,'say-grow':26,'say-care':76,'say-ask':21,'say-heart':22,
+  'say-calm':20,'say-firm':8,'say-jacket':17,'say-clap':23,'say-easy':16,'say-down':55,
+  follow:19,leaf:19,leafback:19,lookup:19,gasp:25,glasses:77,company:41,turn:41,chuckle:41,trick:57,drawn:79,note:18,noted:18,quote:79,
+  lens:70,explain:54,pointdown:55,hush:62,hurry:75,easy:16,applaud:23,
   medal:74,watch:75,stop:76,sunglasses:77,flashlight:78,memo:79,highlight:79
 };
 const gaze = ['up-left','up','up-right','left','center','right','down-left','down','down-right'];
@@ -32,6 +39,8 @@ function resolve(name) {
     const key = name.slice(4);
     return own(sequenceTimes,key) ? key : null;
   }
+  // The open hand, for the object that amr-sprite.js puts over it.
+  if (name.startsWith('with-')) return 56;
   if (/^79:(?:[1-9]|[1-6]\d|7\d)$/.test(name)) return Number(name.slice(3));
   if (name==='gaze'||gaze.includes(name.slice(5))&&name.startsWith('gaze-')) return 'gaze';
   if (own(portraits,name)) return portraits[name];
@@ -71,7 +80,8 @@ function request(key) {
     } else {
       const img=new Image();
       img.decoding='async';
-      img.src=new URL(typeof key==='number'?data.poses[key-1]:data.files[key].name,import.meta.url).href;
+      const file=typeof key==='number'?data.poses[key-1]:data.files[key].name;
+      img.src=new URL(file,import.meta.url).href;
       await img.decode();
       ready.set(key,img);
       // Only a handful of 1024 × 1536 portraits should stay decoded on a phone.
@@ -158,7 +168,6 @@ function draw(context, state, [left, top, width], pixels) {
   if (state.head === 'head-front') for (const part of ['nose', 'mouth', 'eyes', 'brows']) put(state[part]);
   ['left', 'right'].filter(side => !behind.includes(side)).forEach(limb);
 }
-
 
 function plan(input) {
   let {name,slot=4,beat=0,quiet=false,timing:times}=input;
