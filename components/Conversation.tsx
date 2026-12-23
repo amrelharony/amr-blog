@@ -1,5 +1,6 @@
 "use client";
 import { useRef } from "react";
+import ToolGuide from "./ToolGuide";
 import { useScene } from "./useScene";
 import styles from "./scenes.module.css";
 
@@ -25,7 +26,11 @@ function bars(voice: 0 | 1): string {
  * Two voices in 3D (lib/scene/soundscape.ts). The flat drawing holds its place until the
  * scene has drawn, and stays where the browser can't run it. Both need dark paper.
  */
-export default function Conversation({ className = "" }: { className?: string }) {
+export default function Conversation({ className = "", host = false }: {
+  className?: string;
+  /** Amr listens to it with his headphones on. */
+  host?: boolean;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { failed } = useScene(canvas, start);
   return (
@@ -35,6 +40,7 @@ export default function Conversation({ className = "" }: { className?: string })
         <path d={bars(0)} stroke="#80d7c6" />
         <path d={bars(1)} stroke="#e7b576" />
       </svg>
+      {host && <ToolGuide fit="scene" side="left" rest="headphones" ask="Which podcast episode should I start with?" />}
     </div>
   );
 }

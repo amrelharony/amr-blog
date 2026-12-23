@@ -1,6 +1,7 @@
 import type { Reaction } from "@/components/Mascot";
 import type { Signal } from "./signals";
 import { thingFor } from "./things";
+import { answerTool } from "./tools";
 
 // Decides how Amr answers what a visitor does: a movement, and now and then a few words.
 // It holds no timers and touches no page, so every rule here can be tested.
@@ -135,7 +136,7 @@ export function createDirector(memory: Memory = fresh()) {
       case "noting": return direct("note");
       case "noted": return direct("noted");
       case "quoting": return direct("quote");
-      case "sized": return direct(signal.larger ? "glasses" : "mini");
+      case "sized": return direct(signal.larger ? "lens" : "mini");
       case "focused": return direct(signal.on ? "hush" : "easy");
       case "paced": return direct(signal.faster ? "hurry" : "easy");
       case "section": return ambient("turn");
@@ -168,6 +169,7 @@ export function createDirector(memory: Memory = fresh()) {
       case "returned": return ambient(signal.away >= 60_000 ? "wave" : null);
       case "idle": return { pose: (["look-around", "coffee", "doze"] as const)[signal.stage - 1], direct: false };
       case "woke": return direct("wake");
+      case "tool": return direct(answerTool(signal.event).pose);
     }
   }
 

@@ -2,6 +2,8 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { getLists, removeFromList, type ReadingList } from "@/lib/collections";
+import { tell } from "@/lib/companion/signals";
+import type { ToolEvent } from "@/lib/companion/tools";
 import { fmtDate } from "@/lib/format";
 import Engraving from "./Engraving";
 import {
@@ -23,6 +25,7 @@ import {
 
 type AnnStore = Record<string, ExportedAnnotation[]>;
 type HistStore = Record<string, ExportedHistoryEntry>;
+const did = (what: Extract<ToolEvent, { tool: "library" }>["did"]) => tell({ type: "tool", event: { tool: "library", did: what } });
 
 function readStore<T>(key: string, fallback: T): T {
   try {
@@ -79,6 +82,7 @@ export default function LibraryClient() {
     a.click();
     URL.revokeObjectURL(a.href);
     setMsg("Exported.");
+    did("exported");
   };
 
   const importFile = async (file: File) => {
@@ -102,8 +106,10 @@ export default function LibraryClient() {
       );
       refresh();
       setMsg("Imported — merged with what was already here.");
+      did("imported");
     } catch (e) {
       setMsg("Import failed: " + (e as Error).message);
+      did("failed");
     }
   };
 
@@ -114,6 +120,7 @@ export default function LibraryClient() {
     } catch {}
     refresh();
     setMsg(`${label} cleared.`);
+    did("cleared");
   };
 
   return (
@@ -174,6 +181,7 @@ export default function LibraryClient() {
                         onClick={() => {
                           removeFromList(l.id, it.articleId);
                           refresh();
+                          did("removed");
                         }}
                       >
                         ×

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { tell } from "@/lib/companion/signals";
 import { termById, type Term } from "@/lib/reader/terms";
+import ToolGuide from "@/components/ToolGuide";
 import { Floating, boxOf, type Box } from "./Floating";
 import { Icon } from "./icons";
 
@@ -40,6 +41,8 @@ export default function Terms() {
     <Floating key={term.id} box={box} label={term.name} onClose={shut}>
       <div className="rd-meaning">
         <div className="rd-panel-head">
+          {/* In a walk through he stands beside the page already. */}
+          {!document.querySelector("dialog.rd-walk[open]") && <ToolGuide event={{ tool: "term", name: term.name }} />}
           <h2>{term.name}</h2>
           <button type="button" aria-label="Close" data-focus="" onClick={shut}><Icon name="close" /></button>
         </div>

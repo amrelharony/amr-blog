@@ -15,7 +15,7 @@ const MEMORY = "amr-companion-v1";
 const LINES = "amr-lines-off";
 /** Seconds without any sign of the visitor before he looks around, has a coffee and dozes off. */
 const IDLE = [40, 95, 190];
-const CARDS = ".lb-card-v2, .lb-hero, .lb-search-hit, .lb-read-next-card, .lb-related-card";
+const CARDS = ".lb-card-v2, .lb-hero, .lb-search-hit, .lb-read-next-card, .lb-related-card, .lb-trending-item, .lb-tag-chip";
 /** Going through this many screens of articles in at least this many seconds, and opening none. */
 const BROWSED = 2.5, BROWSING = 25;
 /** How long the cards are shuffled at least. */
@@ -113,7 +113,14 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
     let stop: (() => void) | undefined;
     // He needs a moment to appear. Until then tell() keeps what happens.
     const timer = window.setTimeout(() => { stop = onTell((signal: Signal) => {
-      if (!state.current.active) return;
+      if (!state.current.active) {
+        // What goes on for longer is still going on when he comes back.
+        if (signal.type === "listening" || signal.type === "reading") {
+          const reply = director.current!.decide(signal, performance.now(), false);
+          if (reply) actor.current?.perform?.(reply.pose, false);
+        }
+        return;
+      }
       const reply = director.current!.decide(signal, performance.now(),
         // His lines are in English, and the Arabic pages are not.
         !state.current.silent && !location.pathname.startsWith("/ar/") && clear(launcher.current));

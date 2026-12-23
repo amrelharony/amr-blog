@@ -9,32 +9,32 @@ import { Icon } from "./icons";
 
 export interface Walker { move: (share: number) => void }
 
-/** Cells of public/amr-motion/trail.webp, eight in a row, and how long each is shown. */
-const CLIPS = {
-  read: [[12, 900], [13, 800], [14, 900], [13, 800], [12, 900], [14, 700], [15, 170], [12, 1100]],
-  hop: [[18, 420], [17, 1300]],
-  whoa: [[10, 420], [11, 1300]],
-  wave: [[19, 420], [29, 380], [19, 420], [16, 700]],
-  tell: [[20, 1500], [21, 1900]],
-  lens: [[22, 1500], [23, 1200]],
-  note: [[24, 2400]],
-  noted: [[25, 1500]],
-  cheer: [[28, 500], [18, 420], [28, 700]],
-  think: [[31, 2200], [20, 1200]],
-  listen: [[30, 640], [26, 640]],
-} satisfies Record<string, [number, number][]>;
-type Clip = keyof typeof CLIPS;
-/** These go on until something else happens. */
-const LASTING = new Set<Clip>(["read", "listen", "tell"]);
-const ANSWERS: Record<string, Clip> = { term: "lens", highlighted: "noted", noting: "note", noted: "noted", quoting: "noted", copied: "noted", shared: "cheer" };
-/** Pixels of scrolling for each step, and pixels a millisecond from which he runs. */
-const STRIDE = 24, RUN = 1.7;
+/** What there is of public/amr-live/live.js, the figure that public/amr-sprite.js moves too. */
+interface Puppet {
+  show(name: string, beat: number, how: { still: boolean }): void;
+  walk(speed: number, distance: number): void;
+  look(x: number, y: number, time?: number): void;
+  run(on: boolean): void;
+  destroy(): void;
+}
+interface Engine {
+  open(): Promise<boolean>;
+  timing(name: string): { times: number[]; hold: number; loop: number } | null;
+  create(canvas: HTMLCanvasElement, feel: () => null): Puppet;
+  STRIDE: number;
+}
+const ENGINE = "/amr-live/live.js?v=live-1", POSTER = "/amr-live/poster.webp?v=live-1";
+
+/** What he does with the text, by what is done with it. */
+const ANSWERS: Record<string, string> = { term: "lens", highlighted: "highlight", noting: "note", noted: "noted", quoting: "quote", copied: "nod", shared: "cheer" };
+/** Pixels of scrolling for two steps, and the most of them for one move of the page. */
+const PACE = 190, LEAP = 0.16;
+/** Pixels a millisecond from which he runs. */
+const RUN = 1.7;
 const WIDTH = 48, MARGIN = 10;
-const LINES = "amr-lines-off", SHEET = "/amr-motion/trail.webp";
+const LINES = "amr-lines-off";
 
 interface Says { text: string; ask?: string; label?: string; walk?: boolean }
-
-const place = (cell: number) => `${cell % 8 * 100 / 7}% ${Math.floor(cell / 8) * 100 / 3}%`;
 
 /**
  * Amr on a phone. There is no room for him beside the text, so he is small and walks along
@@ -57,8 +57,9 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
   const [up, setUp] = useState(false);
   const [tag, setTag] = useState("");
   const [says, setSays] = useState<Says | null>(null);
-  const rest = useRef<Clip>("read");
-  const state = useRef({ y: 0, at: 0, way: 0, fast: 0, x: 0, still: false, moving: false });
+  const rest = useRef("follow");
+  const state = useRef({ y: 0, at: 0, way: 0, fast: 0, x: 0, still: false, moving: false, does: "" });
+  const puppet = useRef<{ engine: Engine; figure: Puppet } | null>(null);
   const timers = useRef<{ clip?: number; stop?: number; down?: number; tag?: number }>({});
   const told = useRef(new Set<string>());
 
@@ -82,24 +83,21 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
     };
   }, []);
 
-  const show = useCallback((cell: number) => {
-    if (picture.current) picture.current.style.backgroundPosition = place(cell);
-  }, []);
-  const play = useCallback((clip: Clip) => {
+  const play = useCallback((name: string) => {
     window.clearTimeout(timers.current.clip);
-    const beats: [number, number][] = CLIPS[clip];
-    let i = 0;
-    (function next() {
-      if (i >= beats.length) {
-        if (!LASTING.has(clip)) { play(rest.current); return; }
-        i = 0;
-      }
-      const [cell, time] = beats[i++];
-      show(cell);
-      if (!state.current.still) timers.current.clip = window.setTimeout(next, time);
-      else if (clip !== rest.current) timers.current.clip = window.setTimeout(() => play(rest.current), 1800);
-    })();
-  }, [show]);
+    const { engine, figure } = puppet.current ?? {}, { current: his } = state;
+    his.does = name;
+    const act = engine?.timing(name);
+    if (!act || !figure) return;
+    (function next(beat: number) {
+      figure.show(name, his.still ? act.hold : beat, { still: his.still });
+      const after = beat + 1 < act.times.length ? beat + 1 : act.loop;
+      timers.current.clip = window.setTimeout(() => {
+        if (after >= 0 && !his.still) next(after);
+        else if (name !== rest.current) play(rest.current);
+      }, his.still ? 1800 : act.times[beat]);
+    })(0);
+  }, []);
   /** Stands up for a moment. */
   const rise = useCallback((time: number) => {
     setUp(true);
@@ -109,6 +107,44 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
   const face = useCallback((direction: 1 | -1) => {
     if (picture.current) picture.current.style.scale = `${direction} 1`;
   }, []);
+
+  // One small picture of him until he can move, or for good where the browser can't do it.
+  useEffect(() => {
+    const box = picture.current;
+    if (!here || !inText || !box) return;
+    let gone = false;
+    const canvas = document.createElement("canvas");
+    void (import(/* webpackIgnore: true */ /* turbopackIgnore: true */ ENGINE) as Promise<Engine>).then(async (engine) => {
+      if (!await engine.open() || gone) return;
+      const scale = Math.min(3, Math.max(2, devicePixelRatio || 1));
+      canvas.width = WIDTH * scale;
+      canvas.height = WIDTH * scale * 4 / 3;
+      const figure = engine.create(canvas, () => null);
+      puppet.current = { engine, figure };
+      figure.run(!state.current.still);
+      box.replaceChildren(canvas);
+      box.dataset.live = "";
+      play(state.current.does || rest.current);
+    }).catch(() => {});
+    return () => {
+      gone = true;
+      puppet.current?.figure.destroy();
+      puppet.current = null;
+      canvas.remove();
+      delete box.dataset.live;
+    };
+  }, [here, inText, play]);
+
+  // His eyes go where the thumb was.
+  useEffect(() => {
+    if (!here || !inText) return;
+    const look = (event: PointerEvent) => {
+      if (state.current.still || him.current?.contains(event.target as Node)) return;
+      puppet.current?.figure.look((event.clientX - state.current.x - WIDTH / 2) / (innerWidth * 0.45), (event.clientY - innerHeight) / (innerHeight * 0.7), 2.5);
+    };
+    window.addEventListener("pointerdown", look, { passive: true });
+    return () => window.removeEventListener("pointerdown", look);
+  }, [here, inText]);
 
   useImperativeHandle(ref, () => ({
     move(share) {
@@ -120,13 +156,15 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
       his.y = scrollY;
       his.at = now;
       if (Math.abs(moved) < 1 || his.still) return;
-      his.way += Math.abs(moved);
+      his.way += Math.min(LEAP, Math.abs(moved) / PACE);
       his.fast = speed > RUN ? his.fast + 1 : Math.max(0, his.fast - 0.5);
-      his.moving = true;
       window.clearTimeout(timers.current.clip);
       setSays(null);
-      const step = Math.floor(his.way / STRIDE);
-      show(his.fast > 3 ? 8 + (step >> 2) % 2 : step % 8);
+      if (puppet.current) {
+        if (!his.moving) puppet.current.figure.show("walk", 0, { still: false });
+        puppet.current.figure.walk(0, his.way * puppet.current.engine.STRIDE);
+      }
+      his.moving = true;
       face(moved > 0 ? 1 : -1);
       window.clearTimeout(timers.current.stop);
       timers.current.stop = window.setTimeout(() => {
@@ -135,10 +173,10 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
         his.moving = false;
         face(1);
         if (ran) rise(1700);
-        play(ran ? "whoa" : rest.current);
+        play(ran ? "hot" : rest.current);
       }, 170);
     },
-  }), [face, play, rise, show]);
+  }), [face, play, rise]);
 
   useEffect(() => {
     if (!here || !inText) return;
@@ -162,7 +200,7 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
   }, [here, inText, play, rise]);
 
   useEffect(() => {
-    rest.current = listening ? "listen" : "read";
+    rest.current = listening ? "headphones" : "follow";
     if (here && inText && !state.current.moving) play(rest.current);
   }, [listening, here, inText, play]);
 
@@ -176,7 +214,7 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
     setTag(`${section + 1} of ${items.length}`);
     window.clearTimeout(timers.current.tag);
     timers.current.tag = window.setTimeout(() => setTag(""), 1900);
-    const hop = window.setTimeout(() => { if (!state.current.moving) play("hop"); }, 200);
+    const hop = window.setTimeout(() => { if (!state.current.moving) play("approve"); }, 200);
     return () => window.clearTimeout(hop);
   }, [section, here, inText, items.length, play, rise]);
 
@@ -218,7 +256,7 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
       return;
     }
     rise(60_000);
-    play("tell");
+    play("explain");
     // The words on the screen that have an explanation, one after the other, and then the text itself.
     const seen = [...articleText()?.querySelectorAll<HTMLElement>(".rd-term") ?? []].filter((element) => {
       const { top, bottom } = element.getBoundingClientRect();
@@ -238,7 +276,7 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
   return (
     <div className="rd-trail" data-on={inText || undefined} data-up={up || !!says || undefined}>
       <button ref={him} type="button" aria-label="Amr, explain this part" aria-expanded={!!says} tabIndex={inText ? 0 : -1} onClick={press}>
-        <i ref={picture} style={{ backgroundImage: `url(${SHEET})`, backgroundPosition: place(12) }} />
+        <i ref={picture} style={{ backgroundImage: `url(${POSTER})` }} />
         {tag && <span>{tag}</span>}
       </button>
       <div className="rd-trail-says" role="status" data-on={says ? "" : undefined}>

@@ -13,7 +13,7 @@
 .city { height: clamp(300px, 52vw, 480px) }
 .street { height: clamp(220px, 34vw, 310px) }
 .globe { height: clamp(360px, 60vw, 560px) }
-.caseload { height: clamp(190px, 34vw, 290px); margin-block: 18px 6px }
+.caseload { height: clamp(250px, 38vw, 330px); margin-block: 18px 6px }
 
 /* Until the scene has placed them, its labels would all sit in one corner. */
 .view canvas:not([data-drawn]) ~ * { visibility: hidden }

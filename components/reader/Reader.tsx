@@ -8,6 +8,7 @@ import { clip, passagesMarkdown } from "@/lib/reader/passages";
 import { RATES, type Prefs } from "@/lib/reader/prefs";
 import { blockAt, readShare, worthResuming } from "@/lib/reader/progress";
 import { tell } from "@/lib/companion/signals";
+import ToolGuide from "@/components/ToolGuide";
 import type { ArticleRecording } from "@/lib/queries/recording";
 import { READER_KEYS } from "@/lib/reader-data";
 import { WALK } from "@/components/CompanionBubble";
@@ -173,6 +174,12 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
     if (fontSize && fontSize !== prefs.fontSize) tell({ type: "sized", larger: parseFloat(fontSize) > parseFloat(prefs.fontSize ?? "19") });
     else if ("focus" in patch && !!focus !== !!prefs.focus) tell({ type: "focused", on: !!focus });
     else if (rate && rate !== (prefs.rate ?? 1)) tell({ type: "paced", faster: rate > (prefs.rate ?? 1) });
+    else if (Object.values(patch).every((value) => value === undefined) && !("voice" in patch && Object.keys(patch).length === 1)) tell({ type: "tool", event: { tool: "settings", did: "reset" } });
+    else if ("theme" in patch) tell({ type: "tool", event: { tool: "settings", did: (["light", "dark", "sepia"] as const).find((name) => name === patch.theme) ?? "reset" } });
+    else {
+      const did = (["font", "spacing", "width", "figures", "voice"] as const).find((name) => (name === "font" ? "fontFamily" : name) in patch);
+      if (did) tell({ type: "tool", event: { tool: "settings", did } });
+    }
     save(patch);
   }, [prefs, save]);
   const narration = useNarration(prefs, title, recording);
@@ -377,6 +384,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   const panel = open && (
     <div className="rd-panel" id="rd-panel" role="region" aria-labelledby="rd-panel-title">
       <div className="rd-panel-head">
+        {open.panel === "settings" && <ToolGuide />}
         <h2 id="rd-panel-title">{{ contents: "In this article", settings: "Reading settings", highlights: "Your highlights" }[open.panel]}</h2>
         <button type="button" aria-label="Close" onClick={shut}><Icon name="close" /></button>
       </div>

@@ -43,7 +43,7 @@ export default async function PodcastPage() {
           <a href={community.streams}>Watch on YouTube ↗</a>
           <a href={community.podcastFeed}>Podcast RSS</a>
         </nav>
-        <Conversation className={styles.wave} />
+        <Conversation className={styles.wave} host />
       </header>
       <section id="conversations">
         <h2>Two conversations to start with</h2>

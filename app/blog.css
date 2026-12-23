@@ -4094,9 +4094,14 @@ body:has(#blogView.active)::-webkit-scrollbar-thumb:hover {
   }
 }
 
+.cp-seat {
+  position: relative;
+  width: 100%;
+  max-width: 560px
+}
+
 .cp-panel {
   width: 100%;
-  max-width: 560px;
   max-height: min(420px, 70vh);
   display: flex;
   flex-direction: column;

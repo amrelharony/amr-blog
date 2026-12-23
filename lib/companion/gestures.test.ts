@@ -1,3 +1,4 @@
+import { acts, supports } from "../../public/amr-live/live.js";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { gestureFor, meaning, type Gesture } from "./gestures";
@@ -27,31 +28,22 @@ test("he does not make the same gesture twice in a row", () => {
   }
 });
 
-test("everything he does in the walk through is a clip of the sprite", () => {
+test("he can do everything the walk through asks for", () => {
   const presenter = readFileSync(new URL("../../components/reader/Presenter.tsx", import.meta.url), "utf8");
-  const sprite = readFileSync(new URL("../../public/amr-sprite.js", import.meta.url), "utf8");
   const used = [...presenter.matchAll(/(?:react|settle)\?*\.*\(([^)]*)\)/g)].flatMap(([, given]) => [...given.matchAll(/"([\w-]+)"/g)].map(([, name]) => name))
     .concat([...presenter.match(/const ANSWERS[^{]*(\{.*\})/)![1].matchAll(/: "([\w-]+)"/g)].map(([, name]) => name)).filter((name) => !name.startsWith("say-"));
   expect(new Set(used).size).toBeGreaterThan(12);
-  for (const name of used) expect(new RegExp(`(^|[ {])'?${name}'?: ?\\[|clips\\.${name} ?=`, "m").test(sprite), name).toBe(true);
+  for (const name of used) expect(supports(name), name).toBe(true);
 });
 
-test("every gesture has a body and three looks in the renderer", () => {
-  const renderer = readFileSync(new URL("../../public/amr-279/renderer.js", import.meta.url), "utf8");
+test("every gesture is acted, and also known to the script that plays it", () => {
   const sprite = readFileSync(new URL("../../public/amr-sprite.js", import.meta.url), "utf8");
-  const parts = JSON.parse(readFileSync(new URL("../../public/amr-279/parts.json", import.meta.url), "utf8")).sprites;
-  const clips = sprite.match(/'(open point [^']*)'/)![1].split(" ");
-  const bodies = Object.keys(Function(`return ${renderer.match(/const bodies = (\{.*?\});/)![1]}`)());
-  const looks: Record<string, string[]> = Function(`return ${renderer.match(/const looks = (\{[\s\S]*?\n\});/)![1]}`)();
-  expect(Object.keys(looks)).toEqual(bodies);
-  expect(bodies).toHaveLength(16);
-  for (const [name, beats] of Object.entries(looks)) {
-    expect(clips).toContain(name);
-    expect(beats).toHaveLength(3);
-    for (const beat of beats) {
-      const [eyes, brows, tilt, mouth] = beat.split(" ");
-      expect([parts[`eyes-${eyes}`], parts[`brows-${brows}`], parts[`mouth-${mouth}`]].every(Boolean), `${name}: ${beat}`).toBe(true);
-      expect(Math.abs(Number(tilt))).toBeLessThan(6);
-    }
+  const listed = sprite.match(/'(open point [^']*)'/)![1].split(" ");
+  const { say } = acts as unknown as { say: Record<string, string[]> };
+  expect(Object.keys(say).sort()).toEqual([...listed].sort());
+  for (const [name, beats] of Object.entries(say)) {
+    // One look for a whole sentence is a mask.
+    expect(beats.length, name).toBeGreaterThanOrEqual(3);
+    expect(new Set(beats.map((line) => line.split(" ").slice(2, 5).join(" "))).size, name).toBeGreaterThanOrEqual(2);
   }
 });

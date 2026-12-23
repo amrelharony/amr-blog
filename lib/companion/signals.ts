@@ -1,3 +1,5 @@
+import type { ToolEvent } from "./tools";
+
 // What a visitor just did, told to Amr. The part of the page that knows it calls tell();
 // components/useCompanion.ts listens and lets the director decide on an answer.
 
@@ -46,7 +48,9 @@ export type Signal =
   | { type: "returned"; away: number }
   /** Nothing has moved for a while. The stages come one after the other. */
   | { type: "idle"; stage: 1 | 2 | 3 }
-  | { type: "woke" };
+  | { type: "woke" }
+  /** Something was done with a tool that he does not stand in. */
+  | { type: "tool"; event: ToolEvent };
 
 type Listener = (signal: Signal) => void;
 let listener: Listener | null = null;

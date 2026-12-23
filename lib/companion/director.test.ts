@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { createDirector, fresh } from "./director";
+import { supports } from "../../public/amr-live/live.js";
 import { onTell, onTellFirst, tell, type Signal } from "./signals";
 
 const finished = (slug: string, pace = 0.8): Signal =>
@@ -137,15 +138,16 @@ test("in the walk through he answers there, and hands on the rest", () => {
   expect(behind).toEqual(["saved", "noted"]);
 });
 
-test("every pose the director uses is a clip of the sprite", () => {
-  const sprite = readFileSync(new URL("../../public/amr-sprite.js", import.meta.url), "utf8");
+test("he can do everything the director asks for", () => {
   const source = readFileSync(new URL("./director.ts", import.meta.url), "utf8");
   const poses = new Set([...source.matchAll(/(?:direct|ambient)\("([\w-]+)"/g), ...source.matchAll(/(?:heart|fire|bulb|clap|target): "([\w-]+)"/g),
-    ...source.matchAll(/return "([\w-]+)";/g)].map(([, name]) => name).concat("look-around", "coffee", "doze", "lantern", "celebrate", "shrug", "headphones", "unplug", "company", "glasses", "mini", "hush", "hurry", "easy"));
+    ...source.matchAll(/return "([\w-]+)";/g)].map(([, name]) => name).concat("look-around", "coffee", "doze", "lantern", "celebrate", "shrug", "headphones", "unplug", "company", "standup", "lens", "mini", "hush", "hurry", "easy"));
   expect(poses.size).toBeGreaterThan(20);
-  for (const pose of poses) {
-    // What he says and what he holds up have tests of their own.
-    if (/^(say|with)-/.test(pose)) continue;
-    expect(sprite.includes(`'${pose}': [`) || sprite.includes(` ${pose}: [`) || sprite.includes(`'${pose}'`), pose).toBe(true);
-  }
+  for (const pose of poses) expect(supports(pose), pose).toBe(true);
+});
+
+test("a tool that he does not stand in gets an answer at once", () => {
+  const director = createDirector();
+  expect(director.decide({ type: "tool", event: { tool: "library", did: "exported" } }, 0)).toEqual({ pose: "approve", direct: true });
+  expect(director.decide({ type: "tool", event: { tool: "pdf", did: "next" } }, 100)?.pose).toBe("leaf");
 });

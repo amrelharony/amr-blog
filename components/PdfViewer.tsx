@@ -1,6 +1,10 @@
 "use client";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { tell } from "@/lib/companion/signals";
+import type { ToolEvent } from "@/lib/companion/tools";
 import type { PDFDocumentProxy, PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
+
+const did = (what: Extract<ToolEvent, { tool: "pdf" }>["did"]) => tell({ type: "tool", event: { tool: "pdf", did: what } });
 
 // Inline, mobile-friendly PDF viewer for an article's attached PDF (pdf_url).
 // pdfjs-dist is imported dynamically INSIDE the effect so it never runs on the
@@ -34,6 +38,9 @@ export default function PdfViewer({ url, name }: { url: string; name?: string | 
     let observer: IntersectionObserver | null = null;
     let resizeObs: ResizeObserver | null = null;
     let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+    // The page in the middle of the screen, which Amr turns along with the reader.
+    let pager: IntersectionObserver | null = null;
+    let page = 0;
     const canvases: HTMLCanvasElement[] = [];
     const rendered: boolean[] = [];
     const tasks = new Map<number, RenderTask>();
@@ -179,9 +186,20 @@ export default function PdfViewer({ url, name }: { url: string; name?: string | 
         });
         resizeObs.observe(container);
 
-        if (!cancelled) setStatus("ready");
+        if (cancelled) return;
+        pager = new IntersectionObserver((entries) => {
+          const entry = entries.findLast((other) => other.isIntersecting);
+          const n = entry ? Number((entry.target as HTMLCanvasElement).dataset.page) : page;
+          if (n === page) return;
+          did(!page ? "opened" : n > page ? "next" : "back");
+          page = n;
+        }, { rootMargin: "-50% 0px" });
+        canvases.forEach((canvas) => pager!.observe(canvas));
+        setStatus("ready");
       } catch {
-        if (!cancelled) setStatus("error");
+        if (cancelled) return;
+        setStatus("error");
+        did("failed");
       }
     })();
 
@@ -189,6 +207,7 @@ export default function PdfViewer({ url, name }: { url: string; name?: string | 
       cancelled = true;
       if (resizeTimer) clearTimeout(resizeTimer);
       observer?.disconnect();
+      pager?.disconnect();
       resizeObs?.disconnect();
       tasks.forEach((t) => {
         try {
@@ -220,6 +239,7 @@ export default function PdfViewer({ url, name }: { url: string; name?: string | 
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(obj), 2000);
+      did("saved");
     } catch {
       window.open(url, "_blank", "noopener,noreferrer");
     }

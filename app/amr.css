@@ -463,3 +463,56 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
 @media print {
   .amr-chat, .amr-launcher, .amr-bubble { display: none !important }
 }
+
+/* While he is in a tool only the way to him is left in the corner. */
+.amr-launcher .amr-figure { transition: opacity .2s, translate .2s }
+.amr-launcher[data-away] { pointer-events: none }
+.amr-launcher[data-away] .amr-figure { opacity: 0; translate: 0 14% }
+.amr-launcher[data-away] .amr-label { pointer-events: auto }
+
+/* Amr inside a tool (components/ToolGuide.tsx) */
+.amr-guide { display: block; pointer-events: none; -webkit-tap-highlight-color: transparent }
+.amr-guide-window { position: relative; display: block; width: 100%; height: 100%; pointer-events: auto }
+.amr-guide-window[data-ask] { cursor: pointer }
+.amr-guide-host { position: absolute; display: block; inset: 0 }
+.amr-guide .amr-figure canvas { cursor: inherit; touch-action: inherit }
+/* In a picture he stands on its lower edge, large enough to see what he looks at. */
+.amr-guide[data-fit=scene] { --high: clamp(96px, 36%, 172px); position: absolute; z-index: 2; bottom: 8px; left: 14px; height: var(--high); aspect-ratio: 3/4; animation: amr-guide-in .4s cubic-bezier(.2, .9, .3, 1.2) }
+.amr-guide[data-fit=scene][data-side=right] { left: auto; right: 14px }
+.amr-guide-says {
+  position: absolute;
+  left: 90%;
+  bottom: 5%;
+  width: max-content;
+  max-width: min(300px, 52vw);
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px 14px 14px;
+  background: var(--bg2);
+  color: var(--text);
+  box-shadow: 0 6px 20px #0a1e2226;
+  font: 400 13.5px/1.4 Inter, system-ui, sans-serif;
+  text-align: start;
+  white-space: normal;
+  transform-origin: 0 0;
+  animation: amr-say .22s cubic-bezier(.2, .9, .3, 1.2);
+}
+.amr-guide[data-side=right] .amr-guide-says { left: auto; right: 90%; border-radius: 14px 4px 14px 14px; transform-origin: 100% 0 }
+/* Behind a panel, looking over its upper edge. */
+.amr-guide[data-fit=peek] { position: absolute; right: 20px; bottom: calc(100% - 1px); width: 138px; height: min(100px, calc(clamp(48px, 14vh, 140px) - 4px)); animation: amr-guide-up .32s cubic-bezier(.2, .9, .3, 1.2) }
+.amr-guide[data-fit=peek] .amr-guide-window { overflow: hidden }
+.amr-guide[data-fit=peek] .amr-guide-host { inset: 2px auto auto 6px; width: 126px; height: 168px }
+/* Beside the title of a panel, as in the chat. */
+.amr-guide[data-fit=tile] { flex: none; width: 84px; height: 63px; margin: 4px 12px 4px 0 }
+.amr-guide[data-fit=tile] .amr-guide-window { overflow: hidden; border-radius: 14px; background: radial-gradient(circle at 54% 30%, var(--bg2), transparent 75%), var(--glow) }
+.amr-guide[data-fit=tile] .amr-guide-host { inset: 4px auto auto 4px; width: 94px; height: 125px }
+@keyframes amr-guide-in { from { opacity: 0; translate: 0 18% } }
+@keyframes amr-guide-up { from { translate: 0 60%; opacity: 0 } }
+@media (max-width: 600px) {
+  .amr-guide[data-fit=scene] { left: 6px; bottom: 4px }
+  .amr-guide-says { font-size: 13px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .amr-guide, .amr-guide-says, .amr-launcher .amr-figure { animation: none !important; transition: none }
+}
+@media print { .amr-guide { display: none !important } }

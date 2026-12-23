@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import ToolGuide from "./ToolGuide";
 import { useScene } from "./useScene";
 import styles from "./scenes.module.css";
 
@@ -22,6 +23,14 @@ export default function CaseBlocks({ cases, first, more, exceptions, rtl, days, 
   const labels = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const [kind, setKind] = useState<-1 | 0 | 1>(-1);
+  // Whoever opens the answer below has worked it out.
+  const [solved, setSolved] = useState(false);
+  useEffect(() => {
+    const answer = canvas.current?.closest("article")?.querySelector("aside details");
+    const toggled = () => setSolved((answer as HTMLDetailsElement).open);
+    answer?.addEventListener("toggle", toggled);
+    return () => answer?.removeEventListener("toggle", toggled);
+  }, []);
   // Numbers, so a new array with the same days doesn't restart the scene.
   const [monday, tuesday] = exceptions;
 
@@ -40,6 +49,8 @@ export default function CaseBlocks({ cases, first, more, exceptions, rtl, days, 
       <canvas ref={canvas} className="fb-scene" />
       <div ref={labels} className={styles.days}>{days.map((day) => <span key={day}><span>{day}</span></span>)}</div>
       <div ref={tip} className={styles.tip} data-on={kind >= 0 ? "" : undefined}>{kind !== -1 && <span><b>{minutes[kind]}</b></span>}</div>
+      <ToolGuide event={kind >= 0 ? { tool: "cases", did: kind ? "exception" : "first" } : solved ? { tool: "cases", did: "answer" } : null}
+        fit="scene" side={rtl ? "right" : "left"} ask={rtl ? undefined : "How do I plan review time when some cases take longer?"} />
     </div>
   );
 }

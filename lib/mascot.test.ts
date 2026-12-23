@@ -42,16 +42,15 @@ test("the registered figure resolves all 200 parts and 79 full-body poses", () =
 
 test("each clip drawn frame by frame uses the eight cells of a transparent sheet", () => {
   const rows = [...script.matchAll(/^ +(\w+): \[film\+'(\w+)','(\d+)',\[([\d,]+)\],(\d)\]/gm)];
-  assert.deepEqual(rows.map(row => row[1]).sort(),
-    ["applaud", "carried", "chuckle", "company", "doze", "drawn", "easy", "explain", "follow", "gasp", "glasses", "headphones", "hurry", "hush", "land",
-      "leaf", "leafback", "lens", "lookup", "note", "noted", "pointdown", "present", "quote", "trick", "tumble", "turn", "unplug", "wake", "walk"]);
+  // What takes his whole body: being carried, falling and landing. He walks on joints where he can.
+  assert.deepEqual(rows.map(row => row[1]).sort(), ["carried", "land", "tumble", "walk"]);
   const used = new Map<string, Set<string>>();
   for (const [, name, sheet, order, times, still] of rows) {
     assert.equal(times.split(",").length, order.length, name);
     assert.match(order + still, /^[0-7]+$/, name);
     used.set(sheet, new Set([...used.get(sheet) ?? [], ...order]));
   }
-  assert.equal(used.size, 10);
+  assert.equal(used.size, 2);
   for (const [sheet, cells] of used) {
     const data = readFileSync(new URL(`../public/amr-motion/${sheet}.webp`, import.meta.url));
     assert.equal(data.toString("ascii", 8, 16), "WEBPVP8X", sheet);
@@ -64,15 +63,6 @@ test("each clip drawn frame by frame uses the eight cells of a transparent sheet
 test("he can hold up every object that a text can be about", () => {
   const list = script.match(/for \(const thing of '([^']+)'/)?.[1].split(" ");
   assert.deepEqual([...list ?? []].sort(), [...THINGS].sort());
-});
-
-test("the small one on a phone only uses cells his sheet has", () => {
-  const source = readFileSync(new URL("../components/reader/Trail.tsx", import.meta.url), "utf8");
-  const clips = source.slice(source.indexOf("const CLIPS"), source.indexOf("} satisfies"));
-  const cells = [...clips.matchAll(/\[(\d+), (\d+)\]/g)].map(([, cell]) => Number(cell));
-  assert.ok(cells.length > 20 && cells.every(cell => cell < 32));
-  const data = readFileSync(new URL("../public/amr-motion/trail.webp", import.meta.url));
-  assert.deepEqual([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1], [8 * 144, 4 * 192]);
 });
 
 // A browser with touch but zero reported touch points, as on mobile WebKit.

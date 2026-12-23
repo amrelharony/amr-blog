@@ -6,6 +6,7 @@ import CompanionBubble from "./CompanionBubble";
 import MascotChat from "./MascotChat";
 import type { Gesture } from "@/lib/companion/gestures";
 import type { Thing } from "@/lib/companion/things";
+import { HIDDEN, READY, useInside } from "@/lib/companion/place";
 import { useCompanion } from "./useCompanion";
 
 export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" | "caution" | "rest" | "write"
@@ -27,6 +28,10 @@ export interface AmrController {
   speak?(word?: string): void;
   moveTo?(side: Side): void;
   side?(): Side;
+  /** He is in a tool on this page, so his usual place is empty. */
+  setAway?(away: boolean): void;
+  /** Turns his eyes to something on the page. */
+  look?(element: Element | null): void;
   prepareReply?(question: string): void;
   enableMotion(): Promise<boolean>;
   disableMotion(): void;
@@ -46,8 +51,6 @@ declare global {
   }
 }
 
-const hiddenKey = "fintech-amr-hidden";
-
 export default function Mascot() {
   const pathname = usePathname();
   if (pathname.startsWith("/admin") || pathname.startsWith("/auth/")) return null;
@@ -61,10 +64,11 @@ function Assistant({ pathname }: { pathname: string }) {
   const [draft, setDraft] = useState("");
   const launcher = useRef<HTMLButtonElement>(null);
   const actor = useRef<AmrController | null>(null);
+  const inside = useInside();
   const wasOpen = useRef(false);
 
   useEffect(() => {
-    try { setHidden(localStorage.getItem(hiddenKey) === "1"); } catch {}
+    try { setHidden(localStorage.getItem(HIDDEN) === "1"); } catch {}
     const toggle = () => setOpen((current) => !current);
     window._toggleMascotChat = toggle;
     window._openMascotChat = (text) => {
@@ -100,7 +104,9 @@ function Assistant({ pathname }: { pathname: string }) {
     wasOpen.current = open;
   }, [open, ready, hidden]);
 
-  const { line, hush, silent, toggleSilent } = useCompanion({ ready, pathname, active: ready && !open && !hidden, launcher, actor });
+  useLayoutEffect(() => { actor.current?.setAway?.(inside); }, [inside, ready]);
+
+  const { line, hush, silent, toggleSilent } = useCompanion({ ready, pathname, active: ready && !open && !hidden && !inside, launcher, actor });
   // He takes his words along by not saying them while he walks.
   useEffect(() => {
     const host = launcher.current;
@@ -111,8 +117,8 @@ function Assistant({ pathname }: { pathname: string }) {
 
   function toggleHidden() {
     try {
-      if (hidden) localStorage.removeItem(hiddenKey);
-      else localStorage.setItem(hiddenKey, "1");
+      if (hidden) localStorage.removeItem(HIDDEN);
+      else localStorage.setItem(HIDDEN, "1");
     } catch {}
     setHidden(!hidden);
     // The small one on a phone (components/reader/Trail.tsx) goes with him.
@@ -121,7 +127,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=guide-6" strategy="afterInteractive" onReady={() => setReady(true)} />
+      <Script src="/amr-sprite.js?v=live-1" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
       <button
         className="amr-launcher"
         ref={launcher}
@@ -134,7 +140,7 @@ function Assistant({ pathname }: { pathname: string }) {
       >
         <span className="amr-label">Ask Amr</span>
       </button>
-      {line && !open && !hidden && <CompanionBubble key={line.id} line={line} onGone={hush} />}
+      {line && !open && !hidden && !inside && <CompanionBubble key={line.id} line={line} onGone={hush} />}
       <MascotChat
         open={open}
         draft={draft}
