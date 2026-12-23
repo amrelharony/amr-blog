@@ -819,7 +819,7 @@
     async function loadFigure() {
       if (navigator.connection?.saveData || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=live-1',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=live-2',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || navigator.connection?.saveData) return;
@@ -866,7 +866,7 @@
     // The original gaze sheet can paint immediately, even if this import fails.
     async function loadPortrait() {
       if (portrait || navigator.connection?.saveData || !live()) return;
-      library.art ||= import(new URL('../amr-279/renderer.js?v=live-1',folder).href).catch(() => null);
+      library.art ||= import(new URL('../amr-279/renderer.js?v=live-2',folder).href).catch(() => null);
       const api = await library.art;
       if (!api?.supports || !api.paint || !api.timing || disposed || navigator.connection?.saveData) return;
       portrait = api;

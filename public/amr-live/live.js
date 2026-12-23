@@ -361,85 +361,153 @@ function limb(side, name) {
   const other = (side === 'l' ? 'r:' : 'l:') + name, from = art.parts[key] ? key : art.parts[other] ? other : null;
   if (!from) return limb(side, side === 'l' ? 'rest' : 'pocket');
   const joints = art.joints[from], right = from[0] === 'r';
-  const found = { name, part: art.parts[from], bones: bones(joints, right), hand: joints[8], right };
+  const found = { name, part: art.parts[from], alone: art.parts['h' + from], bones: bones(joints, right), hand: joints[8], right };
   known.set(key, found);
   return found;
 }
 const BEHIND = [66, 97, 60, 123, 76, 136, 90, 138];
-/** The same turn, the other way round if it has to be. */
-const round = (turn, way) => turn * way > 0 ? turn : turn + way * 2 * Math.PI;
 const turned = (from, to) => ((to - from) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-/** The way from one position of the arm to another. The hand follows the arm. */
+const elbow = b => turned(b[2], b[4]), wrist = b => turned(b[4], b[6]);
+/** How far an elbow turns. It opens on its way, and only passes the folded arm if that is much closer. */
+function hinge(from, to) {
+  const open = to - from, folded = open - Math.sign(open) * 2 * Math.PI;
+  return Math.abs(folded) < FOLDED ? folded : open;
+}
+const FOLDED = 2.6;
+/** Whether a hand can be seen without the picture of its arm. */
+const shows = arm => !hidden(arm) && (!objects.has(arm.name) || !!arm.alone);
 const hidden = arm => arm.name === 'pocket' || arm.name === 'pockets';
+/** The way from one position of the arm to another. The hand follows the arm. */
 function travel(a, b, t, out, first = 0, end = 1) {
   const go = v => { const from = ease(first); return (ease(mix(first, end, clamp(v, 0, 1))) - from) / (ease(end) - from); };
   const s = go(t * 1.12), f = go(t * 1.12 - .05), h = go(t * 1.15 - .15);
   out[0] = mix(a[0], b[0], s); out[1] = mix(a[1], b[1], s);
-  const upper = turned(a[2], b[2]);
-  let fore = turned(a[4], b[4]);
-  // Up and down again he goes past his side, not through his own chest.
-  if (Math.abs(fore) > 2.6) fore = round(fore, Math.sin(a[4]) > 0 ? 1 : -1);
-  let hand = turned(a[6], b[6]);
-  if (Math.abs(hand) > 2.4 && Math.abs(fore) > 1.6) hand = round(hand, Math.sign(fore));
+  const upper = turned(a[2], b[2]), fore = upper + hinge(elbow(a), elbow(b)), hand = fore + wrist(b) - wrist(a);
   // Seen from the front, a forearm that swings up comes toward the viewer and looks shorter.
-  const near = 1 - .34 * Math.sin(Math.PI * f) * (Math.abs(fore) / Math.PI) ** 1.4;
+  const near = 1 - .34 * Math.sin(Math.PI * f) * Math.min(1, Math.abs(fore) / Math.PI) ** 1.4;
   out[2] = a[2] + upper * s; out[3] = mix(a[3], b[3], s) * (1 - .1 * Math.sin(Math.PI * s) * Math.abs(upper) / Math.PI);
   out[4] = a[4] + fore * f; out[5] = mix(a[5], b[5], f) * near;
   out[6] = a[6] + hand * h; out[7] = mix(a[7], b[7], h);
   return out;
 }
-/** Whether there is a moment on the way that neither picture is bent like. */
-function far(start, first, to) {
-  const elbow = b => turned(b[2], b[4]), off = (a, b) => Math.abs(turned(elbow(a), elbow(b))), now = [];
-  return [.3, .4, .5, .6].some(t => { travel(start, to.bones, t, now); return Math.min(off(now, first.bones), off(now, to.bones)) > .75; });
+/**
+ * When the picture of a gesture gives way to the arm of two halves, and when the next one takes over.
+ * A picture of a sleeve only bends a little before it looks torn.
+ */
+function path(start, first, to) {
+  // A hand in a pocket is not in its picture.
+  const now = [], off = b => Math.abs(turned(elbow(now), elbow(b))) + Math.abs(Math.log(now[5] / b[5])) * .6;
+  let leave = hidden(first) ? .1 : 1, arrive = 0;
+  for (let t = .04; t < 1; t += .04) {
+    travel(start, to.bones, t, now);
+    if (leave === 1 && !(first.bones && off(first.bones) < BENT / 2)) leave = t - .04;
+    if (off(to.bones) > BENT) arrive = t;
+  }
+  if (hidden(to)) { leave = Math.min(leave, .3); arrive = Math.max(arrive, .74); }
+  return leave < 1 && arrive > leave ? { leave, change: Math.min(.9, arrive) } : { leave: 1, change: clamp(arrive, .4, .9) };
 }
+const BENT = .22;
 const STATIONS = [-1, -.5, 0, .2, .4, .6, .75, .88, 1, 1.12, 1.25, 1.45, 1.65, 1.82, 2, 2.2, 2.5, 2.8, 3, 3.35, 3.7, 4];
 const across = [-1, -.84, 0, .84, 1];
 const places = [new Float64Array(STATIONS.length * 3), new Float64Array(STATIONS.length * 3)];
 // Something square in his hand needs more room than the hand itself.
 const room = hand => hand > 14 ? hand * 1.55 + 3 : Math.max(13, hand + 5);
-function skeleton(b, hand, out) {
+/** Points along an arm. `own` is how it was drawn: its joints turn on from there, so a folded arm does not flip over. */
+function skeleton(b, hand, out, own = b) {
   const [sx, sy, a1, l1, a2, l2, a3, l3] = b;
   const ex = sx + Math.cos(a1) * l1, ey = sy + Math.sin(a1) * l1, wx = ex + Math.cos(a2) * l2, wy = ey + Math.sin(a2) * l2;
   const hx = wx + Math.cos(a3) * l3, hy = wy + Math.sin(a3) * l3;
-  const elbow = turned(a1, a2), wrist = turned(a2, a3);
+  const fold = elbow(own) + turned(elbow(own), elbow(b)), turn = wrist(own) + turned(wrist(own), wrist(b));
   STATIONS.forEach((u, i) => {
     let x, y, a;
     if (u <= 0) { x = sx + Math.cos(a1) * 9 * u; y = sy + Math.sin(a1) * 9 * u; a = a1; }
-    else if (u <= 1) { x = mix(sx, ex, u); y = mix(sy, ey, u); a = a1 + elbow * .5 * step(.55, 1, u); }
-    else if (u <= 2) { x = mix(ex, wx, u - 1); y = mix(ey, wy, u - 1); a = a2 - elbow * .5 * (1 - step(1, 1.45, u)) + wrist * .5 * step(1.65, 2, u); }
-    else if (u <= 3) { x = mix(wx, hx, u - 2); y = mix(wy, hy, u - 2); a = a3 - wrist * .5 * (1 - step(2, 2.5, u)); }
+    else if (u <= 1) { x = mix(sx, ex, u); y = mix(sy, ey, u); a = a1 + fold * .5 * step(.55, 1, u); }
+    else if (u <= 2) { x = mix(ex, wx, u - 1); y = mix(ey, wy, u - 1); a = a2 - fold * .5 * (1 - step(1, 1.45, u)) + turn * .5 * step(1.65, 2, u); }
+    else if (u <= 3) { x = mix(wx, hx, u - 2); y = mix(wy, hy, u - 2); a = a3 - turn * .5 * (1 - step(2, 2.5, u)); }
     else { const far = room(hand) * (u - 3); x = hx + Math.cos(a3) * far; y = hy + Math.sin(a3) * far; a = a3; }
     out[i * 3] = x; out[i * 3 + 1] = y; out[i * 3 + 2] = a;
   });
   return out;
 }
-/** A sleeve or a trouser leg: a strip of its picture that follows other bones than the ones it was drawn on. */
-function strip(part, own, goal, room, wide, seen, sides, mirrored, place) {
-  const from = skeleton(own, room, places[0]), to = skeleton(goal, room, places[1]), [width, height] = art.size, k = art.scale;
+/** A strip of a picture, laid along other points than the ones it was drawn on. */
+function ribbon(part, from, to, count, wide, seen, mirrored, place) {
+  const [width, height] = art.size, k = art.scale;
   let n = 0;
-  STATIONS.forEach((u, i) => {
-    for (const v of across) {
-      const o = i * 3, w = wide(u) * v;
-      const ux = from[o] - Math.sin(from[o + 2]) * w, uy = from[o + 1] + Math.cos(from[o + 2]) * w;
-      place(to[o] - Math.sin(to[o + 2]) * w, to[o + 1] + Math.cos(to[o + 2]) * w);
-      net[n++] = point[0]; net[n++] = point[1];
-      net[n++] = (part.x + ((mirrored ? 2 * MIDDLE - ux : ux) - part.left) * k) / width;
-      net[n++] = (part.y + (uy - part.top) * k) / height;
-      // It fades into the jacket along its sides.
-      net[n++] = u === -1 || u < sides && Math.abs(v) === 1 ? 0 : seen;
-    }
-  });
+  for (let i = 0; i < count; i++) for (const v of across) {
+    const o = i * 3, w = wide(i) * v;
+    const ux = from[o] - Math.sin(from[o + 2]) * w, uy = from[o + 1] + Math.cos(from[o + 2]) * w;
+    place(to[o] - Math.sin(to[o + 2]) * w, to[o + 1] + Math.cos(to[o + 2]) * w);
+    net[n++] = point[0]; net[n++] = point[1];
+    net[n++] = (part.x + ((mirrored ? 2 * MIDDLE - ux : ux) - part.left) * k) / width;
+    net[n++] = (part.y + (uy - part.top) * k) / height;
+    net[n++] = seen(i, v);
+  }
   within(width, height, part.x - 1, part.y - 1, part.w + 2, part.h + 2);
-  weave(0, across.length - 1, STATIONS.length - 1);
+  weave(0, across.length - 1, count - 1);
+}
+/** A sleeve or a trouser leg that follows other bones. It fades into the jacket along its sides. */
+function strip(part, own, goal, room, wide, seen, sides, mirrored, place) {
+  ribbon(part, skeleton(own, room, places[0]), skeleton(goal, room, places[1], own), STATIONS.length, i => wide(STATIONS[i]),
+    (i, v) => STATIONS[i] === -1 || STATIONS[i] < sides && Math.abs(v) === 1 ? 0 : seen, mirrored, place);
+}
+/**
+ * The upper and the lower half of a sleeve, each straight and with a round end at the elbow. They turn
+ * around one point, so they fold as far as an arm can. Each line: [part of its length, half its width, more length].
+ */
+const ELBOW = 9.2, ROUND = [.4, .7, .9, .99].map(d => [d * ELBOW, ELBOW * Math.sqrt(1 - d * d)]);
+const HALVES = [
+  { name: 's-upper', zero: 9, long: 26, lines: [[0, 3.4, -7.8], [0, 6, -6], [0, 7.7, -3.4], [0, 8.4], [.3, 8.6], [.6, 9], [1, ELBOW], ...ROUND.map(([d, w]) => [1, w, d])] },
+  { name: 's-fore', zero: 13, long: 24, lines: [...ROUND.map(([d, w]) => [0, w, -d]).reverse(), [0, ELBOW], [.3, 9], [.6, 8.5], [.9, 8], [.97, 7.8]] },
+];
+// The joints of an arm are not in the middle of its sleeve: so far to the side is it, at the shoulder, the elbow and the wrist.
+const MIDST = [3.4, 3.8, .6];
+function sleeves(now, seen, place) {
+  const [sx, sy, a1, l1, a2, l2] = now, turn = [Math.sin(a1), -Math.cos(a1), Math.sin(a2), -Math.cos(a2)];
+  const ex = sx + Math.cos(a1) * l1, ey = sy + Math.sin(a1) * l1, wx = ex + Math.cos(a2) * l2, wy = ey + Math.sin(a2) * l2;
+  const spots = [[sx + turn[0] * MIDST[0], sy + turn[1] * MIDST[0]], [ex + turn[0] * MIDST[1], ey + turn[1] * MIDST[1]], [wx + turn[2] * MIDST[2], wy + turn[3] * MIDST[2]]];
+  HALVES.forEach(({ name, zero, long, lines }, half) => {
+    const [x, y] = spots[half], [u, v] = spots[half + 1], angle = Math.atan2(v - y, u - x), reach = Math.hypot(u - x, v - y), [from, to] = places, part = art.parts[name];
+    lines.forEach(([f, , more = 0], i) => {
+      from[i * 3] = 9.5; from[i * 3 + 1] = zero + f * long + more; from[i * 3 + 2] = Math.PI / 2;
+      to[i * 3] = x + Math.cos(angle) * (f * reach + more); to[i * 3 + 1] = y + Math.sin(angle) * (f * reach + more); to[i * 3 + 2] = angle;
+    });
+    ribbon(part, from, to, lines.length, i => lines[i][1], (i, v) => i === 0 && !half || Math.abs(v) === 1 ? 0 : seen, false, place);
+  });
+}
+/** Only the hand of an arm's picture, with the cuff and what it holds. */
+const CUFF = STATIONS.indexOf(1.65);
+function drawHand(arm, now, seen, place) {
+  if (seen <= .003) return;
+  const reach = room(arm.hand), goal = Float64Array.from(now);
+  goal[7] = arm.bones[7];
+  if (arm.alone) {
+    // Cut out without its sleeve, together with what it holds. Things do not bend.
+    const ends = [arm.bones, goal].map((b, k) => {
+      const [x, y] = [0, 2, 4, 6].reduce(([x, y], i) => i ? [x + Math.cos(b[i]) * b[i + 1], y + Math.sin(b[i]) * b[i + 1]] : [b[0], b[1]], [0, 0]), out = places[k];
+      [-Math.max(reach, arm.bones[7] + 8), reach].forEach((d, i) => { out[i * 3] = x + Math.cos(b[6]) * d; out[i * 3 + 1] = y + Math.sin(b[6]) * d; out[i * 3 + 2] = b[6]; });
+      return out;
+    });
+    ribbon(arm.alone, ...ends, 2, () => reach, () => seen, arm.right, place);
+    return;
+  }
+  const from = skeleton(arm.bones, reach, places[0]).subarray(CUFF * 3), to = skeleton(goal, reach, places[1], arm.bones).subarray(CUFF * 3);
+  ribbon(arm.part, from, to, STATIONS.length - CUFF, i => { const u = STATIONS[i + CUFF]; return u < 2 ? 9.5 : mix(10.5, reach, Math.min(1, (u - 2) * 2)); },
+    (i, v) => i === 0 || STATIONS[i + CUFF] < 1.9 && Math.abs(v) === 1 ? 0 : seen, arm.right, place);
 }
 function drawArm(arm, now, side, bend, seen) {
   if (seen <= .003) return;
+  const place = (x, y) => bend(side < 0 ? x : 2 * MIDDLE - x, y);
+  if (arm.hands) {
+    const { hands: [one, other], turn } = arm;
+    sleeves(now, seen, place);
+    drawHand(one, now, seen * clamp((1 - turn) * 2, 0, 1), place);
+    drawHand(other, now, seen * clamp(turn * 2, 0, 1), place);
+    return;
+  }
   const reach = room(arm.hand), cuff = Math.min(reach, 16), goal = arm.goal ??= new Float64Array(8);
   // Hands keep their size on the way. Only sleeves stretch.
   goal.set(now); goal[7] = arm.bones[7];
-  strip(arm.part, arm.bones, goal, reach, u => u < 1 ? mix(13.5, 14.5, clamp(u, 0, 1)) : u < 2 ? mix(14.5, cuff, u - 1) : mix(cuff, reach, Math.min(1, (u - 2) * 1.6)),
-    seen, 1.9, arm.right, (x, y) => bend(side < 0 ? x : 2 * MIDDLE - x, y));
+  strip(arm.part, arm.bones, goal, reach, u => u < 1 ? mix(13.5, 14.5, clamp(u, 0, 1)) : u < 2 ? mix(14.5, cuff, u - 1) : mix(cuff, reach, Math.min(1, (u - 2) * 1.6)), seen, 1.9, arm.right, place);
 }
 
 // Walking, seen from the side: how far the thigh is forward, how much the knee is bent and how far the
@@ -506,18 +574,23 @@ export function create(canvas, feel = () => null) {
     if (now[0] === to) return;
     face[slot] = [to, now[2] < .5 && now[1] ? now[1] : now[0], 0, time];
   }
+  /** The hand that an arm shows now. */
+  function held({ seen }, side) {
+    const now = seen.hands ? seen.hands[seen.turn > .5 ? 1 : 0] : seen;
+    return shows(now) ? now : limb(side, 'rest');
+  }
   /** Sends an arm to another gesture, by way of his back if it comes with an object or leaves one. */
   function send(side, to) {
     const next = limb(side, to), arm = arms[side];
     if (!arm || still) { arms[side] = { now: next.bones.slice(), from: next.bones, to: next, seen: next, old: null, t: 1, time: 1, via: 0, back: false }; return; }
     if (arm.to === next) return;
     // On his head they stay where they are, and only the hands go.
-    const was = arm.seen.name, worn = to === 'headphones' ? was === 'ears' : was === 'headphones' && to === 'ears';
+    const was = arm.seen.name || arm.to.name, worn = to === 'headphones' ? was === 'ears' : was === 'headphones' && to === 'ears';
     const thing = !worn && (objects.has(to) && (same[to] ?? to) !== (same[was] ?? was) || objects.has(was) && (same[was] ?? was) !== (same[to] ?? to));
     const start = arm.now.slice();
     const reach = b => [b[0] + Math.cos(b[2]) * b[3] + Math.cos(b[4]) * b[5] + Math.cos(b[6]) * b[7], b[1] + Math.sin(b[2]) * b[3] + Math.sin(b[4]) * b[5] + Math.sin(b[6]) * b[7]];
     const [x, y] = reach(start), [u, v] = reach(next.bones), way = Math.hypot(u - x, v - y);
-    arms[side] = { now: start, from: start, to: next, first: arm.seen, seen: arm.seen, old: null, mixed: 1, t: 0, time: (worn ? 90 : thing ? 620 : 250 + way * 3.4) / 1000 * between(.94, 1.08), via: thing ? 1 : 0, far: far(start, arm.seen, next), back: arm.back, wait: side === 'r' && Math.random() < .5 ? .05 : 0 };
+    arms[side] = { now: start, from: start, to: next, seen: arm.seen, old: null, mixed: 1, t: 0, time: (worn ? 90 : thing ? 620 : 250 + way * 3.4) / 1000 * between(.94, 1.08), via: thing ? 1 : 0, ...path(start, arm.seen, next), sleeves: { name: '', hands: [held(arm, side), shows(next) ? next : limb(side, 'rest')], turn: 0 }, back: arm.back, wait: side === 'r' && Math.random() < .5 ? .05 : 0 };
   }
   function pose(spec) {
     let left = spec, right;
@@ -672,25 +745,22 @@ export function create(canvas, feel = () => null) {
   function stepArm(arm, side, dt) {
     if (!arm) return;
     if (arm.wait > 0) { arm.wait -= dt; return; }
-    if (arm.mixed < 1) arm.mixed = Math.min(1, arm.mixed + dt / .085);
+    if (arm.mixed < 1) arm.mixed = Math.min(1, arm.mixed + dt / (arm.seen.hands ? .05 : .085));
     if (arm.t >= 1) return;
     arm.t = Math.min(1, arm.t + dt / arm.time);
     const change = to => { if (arm.seen !== to) { arm.old = arm.seen; arm.seen = to; arm.mixed = 0; } };
     if (!arm.via) {
       travel(arm.from, arm.to.bones, arm.t, arm.now);
-      // A hand in a pocket is not in its picture, so on its way in or out it is the one of the plain arm.
-      const out = hidden(arm.first), away = hidden(arm.to), plain = limb(side, 'rest');
-      if (out !== away) { if (arm.t > (out ? .5 : .78)) change(arm.to); else if (arm.t > (out ? .12 : .34)) change(plain); }
-      // A straight sleeve bends well, and a bent one tears when it is stretched. So a long way goes by the plain arm.
-      else if (!arm.far) { if (arm.t > .4) change(arm.to); }
-      else if (arm.t > (arm.to === plain ? .2 : .64)) change(arm.to);
-      else if (arm.t > .2) change(plain);
+      arm.sleeves.turn = clamp((arm.t - .4) / .2, 0, 1);
+      if (arm.t > arm.change) change(arm.to); else if (arm.t > arm.leave) change(arm.sleeves);
       if (arm.t > .3) arm.back = false;
     } else {
       // Behind his back it is only an arm. What it holds comes out in front of him.
       if (arm.t < .46) travel(arm.from, bones(BEHIND, false), arm.t / .46, arm.now, 0, .72);
       else travel(bones(BEHIND, false), arm.to.bones, (arm.t - .46) / .54, arm.now, .28, 1);
-      if (arm.t > .64) { change(arm.to); arm.back = false; } else if (arm.t > .22) { change(limb(side, 'rest')); arm.back = true; }
+      arm.sleeves.turn = clamp((arm.t - (objects.has(arm.to.name) ? .53 : .34)) / .06, 0, 1);
+      change(arm.t > (shows(arm.to) ? .92 : .64) ? arm.to : arm.sleeves);
+      arm.back = arm.t > .24 && arm.t < .64;
     }
   }
 
