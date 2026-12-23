@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import Link from "next/link";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { PICK } from "./CompanionBubble";
@@ -57,6 +57,15 @@ async function renderMarkdown(text: string): Promise<string> {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>");
   }
 }
+
+/** Room for him to stand beside the conversation, at the same width and height as in app/amr.css. */
+const WIDE = "(min-width: 760px) and (min-height: 560px)";
+const watchWide = (changed: () => void) => {
+  const media = window.matchMedia(WIDE);
+  media.addEventListener("change", changed);
+  return () => media.removeEventListener("change", changed);
+};
+const isWide = () => window.matchMedia(WIDE).matches;
 
 function articlePageContext(): string {
   if (!location.pathname.startsWith("/p/")) return "";
@@ -209,6 +218,8 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const request = useRef<AbortController | null>(null);
   const related = useRef<AbortController | null>(null);
+  // He faces the conversation: it is on his left there, and on his right where he stands above it.
+  const wide = useSyncExternalStore(watchWide, isWide, () => false);
   const welcome = !msgs.length;
   const reading = pathname.startsWith("/p/");
   const prompts = reading ? article : community;
@@ -302,13 +313,13 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
 
   useLayoutEffect(() => {
     if (!ready || !open || !mascot.current || !window.AmrSprite) return;
-    const sprite = window.AmrSprite.mount(mascot.current, { assets: "/amr/", site: "blog", inline: true });
+    const sprite = window.AmrSprite.mount(mascot.current, { assets: "/amr/", site: "blog", inline: true, side: wide ? "right" : "left" });
     inline.current = sprite;
     return () => {
       sprite.destroy();
       inline.current = null;
     };
-  }, [ready, open]);
+  }, [ready, open, wide]);
 
   useEffect(() => {
     if (!open) {
@@ -321,7 +332,7 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
     // While he answers, his voice below decides.
     const mood: Reaction | null = listening ? "listen" : answering ? null : streaming ? "ponder" : typing ? about ? `with-${about}` : "listen" : null;
     if (mood) inline.current?.react(mood);
-  }, [open, listening, streaming, answering, typing, about, ready]);
+  }, [open, listening, streaming, answering, typing, about, ready, wide]);
 
   // He says the answer while it arrives, with his mouth on the words and in his hand what they are about.
   const talker = useRef<Talker | null>(null);
