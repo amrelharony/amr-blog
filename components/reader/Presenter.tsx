@@ -3,6 +3,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import type { AmrController, Reaction } from "@/components/Mascot";
 import { gestureFor, meaning, type Gesture } from "@/lib/companion/gestures";
 import { onTellFirst } from "@/lib/companion/signals";
+import { thingFor, type Thing } from "@/lib/companion/things";
 import { clip } from "@/lib/reader/passages";
 import { termById } from "@/lib/reader/terms";
 import { Icon } from "./icons";
@@ -27,8 +28,9 @@ const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean).length;
  * his mouth on the words and his hands on what they mean. Otherwise he reads along: he turns
  * the page with the reader, and shows what the new one is about. Pressing him explains it.
  */
-export default function Presenter({ ref, kind, at, count, minutes, back, talking, saying, line, text, onAsk }: {
+export default function Presenter({ ref, title, kind, at, count, minutes, back, talking, saying, line, text, onAsk }: {
   ref: Ref<Speaker>;
+  title: string;
   kind: "cover" | "page" | "end";
   at: number;
   count: number;
@@ -45,6 +47,7 @@ export default function Presenter({ ref, kind, at, count, minutes, back, talking
   const host = useRef<HTMLSpanElement>(null);
   const amr = useRef<AmrController | null>(null);
   const hands = useRef<Gesture | undefined>(undefined);
+  const holds = useRef<{ thing: Thing; line: number } | null>(null);
   const turned = useRef<number[]>([]);
   const seen = useRef<string | null>(null);
   const offered = useRef(false);
@@ -78,7 +81,8 @@ export default function Presenter({ ref, kind, at, count, minutes, back, talking
     if (kind === "cover") {
       amr.current?.settle?.();
       amr.current?.react("wave");
-      later(2300, () => amr.current?.react("say-open"));
+      const about = thingFor(title);
+      later(2300, () => amr.current?.react(about ? `with-${about}` : "say-open"));
     } else if (kind === "end") {
       amr.current?.settle?.();
       amr.current?.react("applaud");
@@ -86,7 +90,7 @@ export default function Presenter({ ref, kind, at, count, minutes, back, talking
       later(4600, () => amr.current?.react("say-open"));
     }
     return still;
-  }, [kind, later, still]);
+  }, [kind, title, later, still]);
 
   // Without the voice he reads along.
   useEffect(() => {
@@ -105,11 +109,13 @@ export default function Presenter({ ref, kind, at, count, minutes, back, talking
       } else {
         sprite?.react(back ? "leafback" : "leaf");
         // How it begins tells what it is about.
-        const about = meaning((text.current?.textContent ?? "").slice(0, 160), hands.current);
-        if (about && !back) {
-          hands.current = about;
-          later(1500, () => amr.current?.react(`say-${about}`));
-          later(4300, () => amr.current?.react("follow"));
+        const start = (text.current?.textContent ?? "").slice(0, 160);
+        const thing = thingFor(start, holds.current?.thing), about = meaning(start, hands.current);
+        if ((thing || about) && !back) {
+          if (thing) holds.current = { thing, line: -9 };
+          else hands.current = about ?? undefined;
+          later(1300, () => amr.current?.react(thing ? `with-${thing}` : `say-${about!}`));
+          later(4700, () => amr.current?.react("follow"));
         }
       }
     }
@@ -143,9 +149,16 @@ export default function Presenter({ ref, kind, at, count, minutes, back, talking
     }
     seen.current = String(at);
     amr.current?.settle?.();
-    const next = gestureFor(saying, line, hands.current);
-    hands.current = next;
-    amr.current?.react(`say-${next}`);
+    // An object for what the sentence is about, but not one for every sentence.
+    const held = holds.current, rested = !held || Math.abs(line - held.line) > 1;
+    const thing = rested ? thingFor(saying, held?.thing) : null;
+    if (thing) {
+      holds.current = { thing, line };
+      amr.current?.react(`with-${thing}`);
+    } else {
+      hands.current = gestureFor(saying, line, hands.current);
+      amr.current?.react(`say-${hands.current}`);
+    }
     // A long sentence is not said with one gesture.
     let more = line;
     const timer = window.setInterval(() => {

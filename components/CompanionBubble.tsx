@@ -5,11 +5,13 @@ import type { Line } from "./useCompanion";
 
 /** Opens the walk through of the article on the page (components/reader/Reader.tsx). */
 export const WALK = "amr:walk";
+/** Has him draw an article (components/useCompanion.ts). */
+export const PICK = "amr:pick";
 
 /** What Amr says beside himself. It goes by itself, but not while it is being read. */
 export default function CompanionBubble({ line, onGone }: { line: Line; onGone: (closed?: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null);
-  const { text, act } = line;
+  const { text, act, other } = line;
   useEffect(() => {
     let left = act ? 14_000 : 5_500;
     const timer = window.setInterval(() => {
@@ -25,13 +27,14 @@ export default function CompanionBubble({ line, onGone }: { line: Line; onGone: 
       if (event.key === "Escape") onGone(true);
     }}>
       <p>{text}</p>
-      {act && ("href" in act
-        ? <Link className="amr-act" href={act.href} prefetch={false} onClick={() => onGone()}>{act.label}</Link>
-        : <button type="button" className="amr-act" onClick={() => {
+      {[act, other].map((choice) => choice && ("href" in choice
+        ? <Link key={choice.label} className="amr-act" href={choice.href} prefetch={false} onClick={() => onGone()}>{choice.label}</Link>
+        : <button key={choice.label} type="button" className="amr-act" onClick={() => {
           onGone();
-          if ("ask" in act) window._openMascotChat?.(act.ask);
+          if ("ask" in choice) window._openMascotChat?.(choice.ask);
+          else if ("pick" in choice) window.dispatchEvent(new Event(PICK));
           else window.dispatchEvent(new Event(WALK));
-        }}>{act.label}</button>)}
+        }}>{choice.label}</button>))}
       <button type="button" className="amr-hush" aria-label="Close" onClick={() => onGone(true)}>
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
       </button>

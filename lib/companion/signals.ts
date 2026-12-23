@@ -3,7 +3,7 @@
 
 export type Signal =
   /** A page was opened. The first one of a visit is a greeting. */
-  | { type: "arrived"; path: string; hour: number; first: boolean; holiday?: "islamic" | "festive"; unfinished?: { slug: string; title: string } }
+  | { type: "arrived"; path: string; title?: string; hour: number; first: boolean; holiday?: "islamic" | "festive"; unfinished?: { slug: string; title: string } }
   | { type: "lost" }
   | { type: "weather"; temp: number; code: number; isDay: boolean }
   | { type: "theme"; light: boolean }
@@ -32,7 +32,10 @@ export type Signal =
   | { type: "rereading" }
   /** Much longer on one paragraph than it takes to read. */
   | { type: "stuck"; slug: string; text: string }
-  | { type: "looking"; at: "card" }
+  /** Resting on an article in a list. `about` is its title, and whatever else is on it. */
+  | { type: "looking"; about: string }
+  /** Going through a list of articles for a while without opening one. */
+  | { type: "browsing" }
   | { type: "searching" }
   | { type: "searched"; query: string; hits: number }
   /** Half of an article went by. `pace` is the share of its reading time that was spent on it. */
@@ -48,11 +51,12 @@ export type Signal =
 type Listener = (signal: Signal) => void;
 let listener: Listener | null = null;
 /** Whoever stands in front of him, as in the walk through. It says whether it took the signal. */
-let front: ((signal: Signal) => boolean) | null = null;
+let front: ((signal: Signal) => boolean)[] = [];
 let waiting: Signal[] = [];
 
 export function tell(signal: Signal) {
-  if (front?.(signal)) return;
+  // The last to come is the closest to the visitor.
+  if (front.findLast((take) => take(signal))) return;
   if (listener) listener(signal);
   // He may still be loading. A page tells only one or two things before that.
   else waiting = [...waiting, signal].slice(-4);
@@ -69,8 +73,6 @@ export function onTell(next: Listener): () => void {
 }
 
 export function onTellFirst(next: (signal: Signal) => boolean): () => void {
-  front = next;
-  return () => {
-    if (front === next) front = null;
-  };
+  front = [...front, next];
+  return () => { front = front.filter((other) => other !== next); };
 }

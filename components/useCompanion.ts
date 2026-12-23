@@ -2,15 +2,24 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { AmrController } from "./Mascot";
 import { createDirector, fresh, type Act, type Director, type Memory } from "@/lib/companion/director";
+import { pickFor } from "@/lib/companion/pick";
 import { onTell, tell, type Signal } from "@/lib/companion/signals";
 import { READER_KEYS } from "@/lib/reader-data";
+import type { ArticleCard } from "@/lib/types";
+import { PICK } from "./CompanionBubble";
 
-export interface Line { text: string; act?: Act; id: number }
+/** `other` is a second way to go on. */
+export interface Line { text: string; act?: Act; other?: Act; id: number }
 
 const MEMORY = "amr-companion-v1";
 const LINES = "amr-lines-off";
 /** Seconds without any sign of the visitor before he looks around, has a coffee and dozes off. */
 const IDLE = [40, 95, 190];
+const CARDS = ".lb-card-v2, .lb-hero, .lb-search-hit, .lb-read-next-card, .lb-related-card";
+/** Going through this many screens of articles in at least this many seconds, and opening none. */
+const BROWSED = 2.5, BROWSING = 25;
+/** How long the cards are shuffled at least. */
+const SHUFFLE = 2300;
 
 function recall(): Memory {
   try {
@@ -125,7 +134,7 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
     if (!ready) return;
     const timer = window.setTimeout(() => {
       const now = new Date();
-      tell({ type: "arrived", path: pathname, hour: now.getHours(), first: firstTime("amr-greeting-v1"), holiday: holiday(now), unfinished: unfinished() });
+      tell({ type: "arrived", path: pathname, title: document.querySelector("h1")?.textContent ?? "", hour: now.getHours(), first: firstTime("amr-greeting-v1"), holiday: holiday(now), unfinished: unfinished() });
     }, 1100);
     return () => window.clearTimeout(timer);
   }, [ready, pathname]);
@@ -184,15 +193,32 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
       }
     }, passive);
 
-    // Resting on an article in a list.
+    // Resting on an article in a list, with a mouse or in the middle of a phone.
+    const look = (element: Element) => tell({ type: "looking", about: element.getAttribute("aria-label") || element.textContent || "" });
     let card: Element | null = null, dwell: number | undefined;
     document.addEventListener("pointerover", (event) => {
       if (event.pointerType !== "mouse") return;
-      const next = (event.target as Element).closest?.(".lb-card-v2, .lb-hero, .lb-search-hit, .lb-read-next-card, .lb-related-card") ?? null;
+      const next = (event.target as Element).closest?.(CARDS) ?? null;
       if (next === card) return;
       card = next;
       window.clearTimeout(dwell);
-      if (next) dwell = window.setTimeout(() => tell({ type: "looking", at: "card" }), 1500);
+      if (next) dwell = window.setTimeout(() => look(next), 900);
+    }, passive);
+    const began = performance.now();
+    let from = scrollY, way = 0;
+    window.addEventListener("scroll", () => {
+      way += Math.abs(scrollY - from);
+      from = scrollY;
+      if (!document.querySelector(".lb-card-v2")) return;
+      if (matchMedia("(hover: none)").matches) {
+        window.clearTimeout(dwell);
+        dwell = window.setTimeout(() => {
+          const next = document.elementFromPoint(innerWidth * 0.4, innerHeight * 0.4)?.closest(CARDS) ?? null;
+          if (next && next !== card) look(next);
+          card = next;
+        }, 700);
+      }
+      if (way > innerHeight * BROWSED && performance.now() - began > BROWSING * 1000 && firstTime("amr-browsed")) tell({ type: "browsing" });
     }, passive);
 
     let writing = 0, selection: number | undefined;
@@ -244,6 +270,53 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
       [dwell, selection, sky].forEach((timer) => window.clearTimeout(timer));
     };
   }, [ready, active]);
+
+  // He shuffles his cards and draws an article. Asked for, so it is no offer and has no limits.
+  const drawn = useRef<string[]>([]);
+  const pool = useRef<Promise<ArticleCard[]> | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    let turn = 0;
+    const pick = async () => {
+      const mine = ++turn;
+      setLine(null);
+      // Coming out of the chat he needs a moment to be back on the page.
+      const shuffle = (tries: number) => {
+        if (mine === turn && !actor.current?.perform?.("trick", true) && tries) window.setTimeout(() => shuffle(tries - 1), 120);
+      };
+      shuffle(6);
+      pool.current ??= fetch("/api/recommend").then(async (response) => {
+        if (!response.ok) throw new Error(`recommend HTTP ${response.status}`);
+        return ((await response.json()) as { articles: ArticleCard[] }).articles;
+      });
+      let articles: ArticleCard[] = [];
+      try {
+        [articles] = await Promise.all([pool.current, new Promise((done) => window.setTimeout(done, SHUFFLE))]);
+      } catch {
+        pool.current = null;
+      }
+      if (mine !== turn) return;
+      let history = {};
+      try { history = JSON.parse(localStorage.getItem(READER_KEYS.history) || "{}"); } catch {}
+      const here = location.pathname.replace(/^\/p\//, "");
+      const found = pickFor(articles, history, [...drawn.current, here]);
+      if (!found) {
+        actor.current?.perform?.("shrug", true);
+        setLine({ text: articles.length ? "You have seen all of my cards. The archive has many more." : "I could not get to the articles just now.",
+          act: { label: "Open the archive", href: "/archive" }, id: ++count.current });
+        return;
+      }
+      drawn.current = [...drawn.current, found.slug];
+      actor.current?.perform?.("drawn", true);
+      setLine({ text: `“${found.title}”. ${found.why}`, act: { label: "Read it", href: `/p/${found.slug}` },
+        other: { label: "Another one", pick: true }, id: ++count.current });
+    };
+    window.addEventListener(PICK, pick);
+    return () => {
+      turn = -1;
+      window.removeEventListener(PICK, pick);
+    };
+  }, [ready, actor]);
 
   return { line, hush, silent, toggleSilent };
 }

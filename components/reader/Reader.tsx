@@ -19,6 +19,7 @@ import Passages from "./Passages";
 import Settings from "./Settings";
 import { useHighlights } from "./useHighlights";
 import Terms from "./Terms";
+import Trail, { type Walker } from "./Trail";
 import { useNarration, type Narration } from "./useNarration";
 import { usePrefs } from "./usePrefs";
 import type { Upcoming } from "./Walk";
@@ -186,6 +187,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   const [resume, setResume] = useState<{ block: HTMLElement; label: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const bar = useRef<HTMLElement>(null);
+  const walker = useRef<Walker>(null);
   const knot = useRef<HTMLElement | null>(null);
   const thread = useCallback((element: HTMLElement | null) => { knot.current = element; }, []);
   const opener = useRef<HTMLElement | null>(null);
@@ -213,6 +215,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
       const { top } = content.getBoundingClientRect();
       const share = readShare(top, height, innerHeight);
       if (bar.current) bar.current.style.transform = `scaleX(${share})`;
+      walker.current?.move(share);
       rings.forEach((ring) => { ring.style.strokeDashoffset = String(1 - share); });
       setInText(share > 0 && share < 1);
       setBegun(share > 0);
@@ -447,6 +450,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
         )}
         <Tools place="bar" />
       </section>
+      <Trail ref={walker} inText={inText} section={section} items={items} parts={figures.length} listening={status === "playing"} onWalk={() => walk(false)} />
 
       {walking && <Walk title={title} points={points} slug={slug} items={items} figures={figures} minutes={minutes} narration={narration} next={next} top={walking === "top"} onClose={leave} />}
       <Terms />

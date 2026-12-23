@@ -19,9 +19,24 @@ describe("what Amr does", () => {
   test("keeps still for a while after a movement when nobody asked for one", () => {
     const director = createDirector();
     director.decide({ type: "copied" }, 0);
-    expect(director.decide({ type: "looking", at: "card" }, 5_000)).toBeNull();
+    expect(director.decide({ type: "looking", about: "It rained" }, 3_000)).toBeNull();
     expect(director.decide({ type: "saved" }, 5_000)?.pose).toBe("sign");
-    expect(director.decide({ type: "looking", at: "card" }, 20_000)?.pose).toBe("point");
+    expect(director.decide({ type: "looking", about: "It rained" }, 20_000)?.pose).toBe("point");
+  });
+
+  test("holds up what an article is about", () => {
+    const director = createDirector();
+    expect(director.decide({ type: "looking", about: "Stablecoins at the bank" }, 0)?.pose).toBe("with-chain");
+    expect(director.decide({ type: "looking", about: "A culture of trust" }, 4_000)?.pose).toBe("with-people");
+    expect(director.decide({ type: "arrived", path: "/p/a", title: "Why KYC takes days", hour: 14, first: false }, 30_000)?.pose).toBe("with-id");
+    expect(director.decide({ type: "arrived", path: "/p/b", title: "It rained", hour: 14, first: false }, 60_000)?.pose).toBe("read");
+  });
+
+  test("offers once to pick an article for someone who goes through many", () => {
+    const director = createDirector();
+    expect(director.decide({ type: "browsing" }, 0)).toMatchObject({ pose: "say-open", act: { pick: true } });
+    expect(director.decide({ type: "browsing" }, 600_000)).toBeNull();
+    expect(createDirector().decide({ type: "browsing" }, 0, false)).toBeNull();
   });
 
   test("does not start the same movement over with every press", () => {
@@ -129,6 +144,8 @@ test("every pose the director uses is a clip of the sprite", () => {
     ...source.matchAll(/return "([\w-]+)";/g)].map(([, name]) => name).concat("look-around", "coffee", "doze", "lantern", "celebrate", "shrug", "headphones", "unplug", "company", "glasses", "mini", "hush", "hurry", "easy"));
   expect(poses.size).toBeGreaterThan(20);
   for (const pose of poses) {
+    // What he says and what he holds up have tests of their own.
+    if (/^(say|with)-/.test(pose)) continue;
     expect(sprite.includes(`'${pose}': [`) || sprite.includes(` ${pose}: [`) || sprite.includes(`'${pose}'`), pose).toBe(true);
   }
 });

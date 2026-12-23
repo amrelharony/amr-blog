@@ -57,6 +57,8 @@ function resolve(name) {
     return own(sequenceTimes,key) ? key : null;
   }
   if (name.startsWith('say-')) return own(bodies,name.slice(4)) ? name : null;
+  // The open hand, for the object that amr-sprite.js puts over it.
+  if (name.startsWith('with-')) return 'say-open';
   if (/^79:(?:[1-9]|[1-6]\d|7\d)$/.test(name)) return Number(name.slice(3));
   if (name==='gaze'||gaze.includes(name.slice(5))&&name.startsWith('gaze-')) return 'gaze';
   if (own(portraits,name)) return portraits[name];

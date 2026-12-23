@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import CompanionBubble from "./CompanionBubble";
 import MascotChat from "./MascotChat";
 import type { Gesture } from "@/lib/companion/gestures";
+import type { Thing } from "@/lib/companion/things";
 import { useCompanion } from "./useCompanion";
 
 export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" | "caution" | "rest" | "write"
@@ -13,7 +14,7 @@ export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" |
   | "inform" | "lantern" | "look-around" | "night" | "point" | "rain" | "read" | "shrug" | "startle" | "sun"
   | "headphones" | "unplug" | "wake"
   | "company" | "standup" | "follow" | "leaf" | "leafback" | "gasp" | "glasses" | "turn" | "note" | "noted" | "quote" | "lens" | "explain"
-  | "present" | "pointdown" | "hush" | "hurry" | "easy" | "applaud" | "spin" | `say-${Gesture}`;
+  | "present" | "pointdown" | "hush" | "hurry" | "easy" | "applaud" | "spin" | "lookup" | "trick" | "drawn" | `say-${Gesture}` | `with-${Thing}`;
 export type Side = "left" | "right";
 export interface AmrController {
   setOpen(open: boolean): void;
@@ -114,11 +115,13 @@ function Assistant({ pathname }: { pathname: string }) {
       else localStorage.setItem(hiddenKey, "1");
     } catch {}
     setHidden(!hidden);
+    // The small one on a phone (components/reader/Trail.tsx) goes with him.
+    window.dispatchEvent(new Event("amr:hidden"));
   }
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=reader-5" strategy="afterInteractive" onReady={() => setReady(true)} />
+      <Script src="/amr-sprite.js?v=guide-6" strategy="afterInteractive" onReady={() => setReady(true)} />
       <button
         className="amr-launcher"
         ref={launcher}

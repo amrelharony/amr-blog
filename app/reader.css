@@ -469,6 +469,26 @@ body:has(.rd-walk[open]) .rd-page .fb-plate-article canvas.fb-scene { display: n
   body:has(.rd-page) .amr-bubble { bottom: calc(env(safe-area-inset-bottom) + 212px) }
   body[data-reading] :is(.amr-launcher, .amr-bubble) { opacity: 0; visibility: hidden }
 }
+/* On a phone he is small and walks along the lower edge. While someone reads on, only his head looks over it. */
+.rd-trail { position: fixed; z-index: 990; left: 0; right: 0; bottom: 0; height: 0; visibility: hidden; font: 500 14px/1.45 Inter, system-ui, sans-serif; color: var(--text); transition: bottom .28s cubic-bezier(.3, .8, .3, 1), visibility .2s }
+.rd-trail[data-on] { visibility: visible }
+.rd-dock:not([data-away]) + .rd-trail, .rd-dock:has(.rd-player) + .rd-trail { bottom: calc(env(safe-area-inset-bottom) + 66px) }
+.rd-dock:not([data-away]):has(.rd-player) + .rd-trail { bottom: calc(env(safe-area-inset-bottom) + 122px) }
+.rd-trail > button { position: absolute; left: 0; bottom: 0; width: 48px; height: 64px; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; pointer-events: none; will-change: transform }
+.rd-trail[data-on] > button { pointer-events: auto }
+.rd-trail i { position: absolute; inset: 0; background-size: 800% 400%; background-repeat: no-repeat; filter: drop-shadow(0 1px 1px #24191240); translate: 0 110%; transition: translate .3s cubic-bezier(.3, 1.3, .5, 1) }
+.rd-trail[data-on] i { translate: 0 calc(52% - env(safe-area-inset-bottom)) }
+.rd-dock:not([data-away]) + .rd-trail[data-on] i, .rd-dock:has(.rd-player) + .rd-trail[data-on] i, .rd-trail[data-up] i { translate: 0 0 !important }
+.rd-trail > button > span { position: absolute; left: 50%; bottom: 100%; translate: -50% 0; padding: 2px 9px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); font-size: 12px; font-weight: 600; white-space: nowrap; animation: amr-say .25s }
+.rd-trail > button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 12px }
+.rd-trail-says { position: absolute; left: 12px; right: 12px; bottom: 76px; max-width: 420px; margin-inline: auto; padding: 13px 40px 13px 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg2); box-shadow: 0 10px 28px #0a1e222e; font-weight: 400; font-size: 15px; animation: amr-say .25s cubic-bezier(.2, .9, .3, 1.2) }
+.rd-trail-says:not([data-on]) { display: none }
+.rd-trail-says p { margin: 0; overflow-wrap: anywhere }
+.rd-trail-says > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px }
+.rd-trail-says > div button { min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 22px; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer }
+.rd-trail-says > div .rd-primary { border-color: transparent; background: var(--accent); color: var(--fb-action-ink) }
+:is(.light-mode, .lb-sepia) .rd-trail-says > div .rd-primary { color: #fff }
+body:has(.rd-floating) .rd-trail, .rd-dock:has(.rd-panel, .rd-resume) + .rd-trail { visibility: hidden }
 /* Nothing drifts across the words while someone reads them. */
 body[data-reading] > [data-holiday] { visibility: hidden }
 @media (max-width: 740px) {
@@ -519,10 +539,11 @@ body[data-reading] > [data-holiday] { visibility: hidden }
 }
 @media (prefers-reduced-motion: reduce) {
   .rd-walk, .rd-walk-text, .rd-aside, .rd-walk-figure .fb-plate { animation: none !important }
+  .rd-trail, .rd-trail i, .rd-trail > button > span, .rd-trail-says { animation: none; transition: none }
   .rd-dock, .rd-said, .rd-time i, .rd-switch span, .rd-switch span::after, [data-rd-focus] .lb-content > * { transition: none !important }
 }
 @media print {
-  .rd-rail, .rd-dock, .rd-progress, .rd-floating, .rd-start, .rd-walk, .rd-after { display: none !important }
+  .rd-rail, .rd-dock, .rd-trail, .rd-progress, .rd-floating, .rd-start, .rd-walk, .rd-after { display: none !important }
   .rd-body, .lb-wrap.rd-page .lb-article-header { display: block; max-width: none }
   .rd-column > .lb-content > * { opacity: 1 !important }
 }

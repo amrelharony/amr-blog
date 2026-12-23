@@ -2,9 +2,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
+import { PICK } from "./CompanionBubble";
 import type { AmrController, Reaction } from "./Mascot";
 import { ensureAnonSession } from "@/lib/supabase/anon";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import { gestureFor, type Gesture } from "@/lib/companion/gestures";
+import { createTalker, type Talker } from "@/lib/companion/talker";
+import { thingFor, type Thing } from "@/lib/companion/things";
 
 const CAT_FOLLOW_UPS: Record<string, string[]> = {
   identity: ["career journey", "certifications", "the book", "mentoring"],
@@ -130,6 +134,7 @@ const paths = {
   mic: "M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3",
   stop: "M5 5h14v14H5z",
   book: "M12 6q-5-3-10-1v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+  cards: "M8 6l9-2.5a1.5 1.5 0 0 1 1.9 1L22 16a1.5 1.5 0 0 1-1 1.9L15 19.6M4 7h8a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 12 21H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 7zM8 11l2 3-2 3-2-3z",
   idea: "M9 18v-2a7 7 0 1 1 6 0v2H9m1 3h4",
   steps: "M10 6h11M10 12h11M10 18h11M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2",
   bank: "M2 9h20L12 3 2 9ZM5 12v6m5-6v6m4-6v6m5-6v6M3 21h18",
@@ -209,6 +214,8 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
   const prompts = reading ? article : community;
   const typing = Boolean(input);
   const answering = streaming && Boolean(msgs.at(-1)?.text);
+  // What the visitor is writing about, as soon as it can be told.
+  const about = typing ? thingFor(input) : null;
 
   useEffect(() => {
     const sw = window as SpeechWindow;
@@ -311,9 +318,43 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
       setMotionNote("");
       return;
     }
-    const mood: Reaction | null = listening ? "listen" : answering ? "talk" : streaming ? "think" : typing ? "write" : null;
+    // While he answers, his voice below decides.
+    const mood: Reaction | null = listening ? "listen" : answering ? null : streaming ? "lookup" : typing ? about ? `with-${about}` : "write" : null;
     if (mood) inline.current?.react(mood);
-  }, [open, listening, streaming, answering, typing, ready]);
+  }, [open, listening, streaming, answering, typing, about, ready]);
+
+  // He says the answer while it arrives, with his mouth on the words and in his hand what they are about.
+  const talker = useRef<Talker | null>(null);
+  const [talking, setTalking] = useState(false);
+  useEffect(() => {
+    if (!talking || !open) return;
+    let gesture: Gesture | undefined, thing: Thing | null = null, line = 0;
+    const timer = window.setInterval(() => {
+      const voice = talker.current, amr = inline.current;
+      const said = voice?.next();
+      if (said?.sentence) {
+        const next = thingFor(said.sentence, thing);
+        // One object for a while, and then his hands again.
+        if (next && line % 2 === 0) {
+          thing = next;
+          amr?.react(`with-${next}`);
+        } else {
+          gesture = gestureFor(said.sentence, line, gesture);
+          amr?.react(`say-${gesture}`);
+        }
+        line++;
+      }
+      if (said) amr?.speak?.(said.word);
+      else if (!voice || voice.done) {
+        amr?.speak?.();
+        setTalking(false);
+        if (voice && !inputEl.current?.value && !recognition.current) amr?.react(voice === talker.current && ending.current || "nod");
+      }
+    }, 210);
+    return () => window.clearInterval(timer);
+  }, [talking, open]);
+  /** How he ends the answer, by what was asked. */
+  const ending = useRef<Reaction | null>(null);
 
   useLayoutEffect(() => {
     const el = inputEl.current;
@@ -373,6 +414,7 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
     request.current.abort();
     request.current = null;
     setStreaming(false);
+    talker.current = null;
     setMsgs((all) => all.map((msg, i) => i === all.length - 1 ? { ...msg, stopped: true } : msg));
     inline.current?.react("rest");
   }
@@ -409,13 +451,18 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
     setMsgs((all) => [...(retry ? all.slice(0, -2) : all), { role: "user", text: q }, { role: "assistant", text: "" }]);
     setStreaming(true);
     inline.current?.prepareReply?.(q);
+    talker.current = createTalker();
+    ending.current = window.AmrSprite?.replyPose?.(q) ?? null;
     const ac = new AbortController();
     related.current?.abort();
     request.current = ac;
     const patch = (update: Partial<Msg>) => {
       if (ac.signal.aborted) return;
       setMsgs((all) => all.map((m, i) => i === all.length - 1 ? { ...m, ...update } : m));
-      if (update.error) inline.current?.react("caution");
+      if (update.error) {
+        talker.current = null;
+        inline.current?.react("caution");
+      }
     };
     try {
       const id = await ensureAnonSession();
@@ -452,6 +499,8 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
             if (typeof token === "string") {
               full += token;
               patch({ text: full });
+              talker.current?.hear(full);
+              setTalking(true);
             }
           } catch { /* malformed SSE chunk */ }
         }
@@ -461,8 +510,7 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
       const html = await renderMarkdown(full);
       if (ac.signal.aborted) return;
       patch({ text: full, html });
-      const gesture = window.AmrSprite?.replyPose?.(q);
-      if (gesture && !inputEl.current?.value && !recognition.current) inline.current?.react(gesture);
+      talker.current?.hear(full, true);
       history.current.push({ role: "user", content: q }, { role: "assistant", content: full });
       history.current = history.current.slice(-20);
       if (id && (!owner.current || owner.current === id)) {
@@ -547,7 +595,7 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
       onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="amr-sheet">
         <header className="amr-top">
-          <div ref={mascot} className="amr-host" aria-hidden="true" />
+          <div className="amr-tile" aria-hidden="true"><div ref={mascot} className="amr-host" /></div>
           <h2 id="amr-title"><span aria-hidden="true" />Ask Amr</h2>
           <div className="amr-actions" ref={menu} onBlur={(e) => {
             if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setSettings(false);
@@ -601,6 +649,13 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
                   <Icon name={icon} />{text}<Icon name="arrow" />
                 </button>
               ))}
+              {ready && !hidden && !reading && <button onClick={() => {
+                close();
+                // He is back on the page once the chat is gone.
+                window.setTimeout(() => window.dispatchEvent(new Event(PICK)), 160);
+              }}>
+                <Icon name="cards" />Pick an article for me<Icon name="arrow" />
+              </button>}
             </section>
           ) : (
             <div role="log" aria-label="Conversation" aria-busy={streaming}>

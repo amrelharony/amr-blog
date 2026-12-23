@@ -1,5 +1,6 @@
 import type { Reaction } from "@/components/Mascot";
 import type { Signal } from "./signals";
+import { thingFor } from "./things";
 
 // Decides how Amr answers what a visitor does: a movement, and now and then a few words.
 // It holds no timers and touches no page, so every rule here can be tested.
@@ -7,7 +8,9 @@ import type { Signal } from "./signals";
 export type Act =
   | { label: string; href: string }
   | { label: string; ask: string }
-  | { label: string; walk: true };
+  | { label: string; walk: true }
+  /** He draws an article from his cards. */
+  | { label: string; pick: true };
 
 export interface Reply {
   pose: Reaction;
@@ -30,6 +33,8 @@ export const fresh = (): Memory => ({ offers: 0, closed: 0, said: [], weathered:
 
 /** Between two movements nobody asked for. */
 const AMBIENT_GAP = 12_000;
+/** Between two articles he holds something up for. */
+const LOOKING_GAP = 3_500;
 /** Between two bubbles nobody asked for. */
 const OFFER_GAP = 45_000;
 const MAX_OFFERS = 3;
@@ -46,9 +51,15 @@ function clip(text: string, length: number) {
   return text.length <= length ? text : `${text.slice(0, length - 1).trimEnd()}…`;
 }
 
+/** The object for what something is about, in his hand. */
+function holding(text: string): Reaction | null {
+  const thing = thingFor(text);
+  return thing && `with-${thing}`;
+}
+
 /** What he does when a page opens and there is nothing to say. */
-function settle(path: string, hour: number): Reaction | null {
-  if (path.startsWith("/p/")) return "read";
+function settle(path: string, hour: number, title = ""): Reaction | null {
+  if (path.startsWith("/p/")) return holding(title) ?? "read";
   if (path.startsWith("/podcast")) return "listen";
   if (path.startsWith("/library")) return "sign";
   if (/^\/(archive|search|tags?|category)\b/.test(path)) return "search";
@@ -92,8 +103,8 @@ export function createDirector(memory: Memory = fresh()) {
   function answer(signal: Signal, now: number): Reply | null {
     switch (signal.type) {
       case "arrived": {
-        const { path, hour, first, holiday, unfinished } = signal;
-        if (!first) return ambient(settle(path, hour));
+        const { path, title, hour, first, holiday, unfinished } = signal;
+        if (!first) return ambient(settle(path, hour, title));
         const hello = holiday === "islamic" ? "lantern" : holiday === "festive" ? "celebrate" : "wave";
         return ambient(hello, path === "/" && unfinished
           ? offer("unfinished", now, `Welcome back. You were in the middle of “${clip(unfinished.title, 70)}”.`, { label: "Pick it up", href: `/p/${unfinished.slug}` })
@@ -132,7 +143,11 @@ export function createDirector(memory: Memory = fresh()) {
       case "stuck":
         return ambient("think", offer(`stuck:${signal.slug}`, now, "Is this part hard going? I can explain it in other words.",
           { label: "Explain it", ask: `Can you explain this part: “${clip(signal.text, 380)}”` }));
-      case "looking": return ambient("point");
+      case "looking": return ambient(holding(signal.about) ?? "point");
+      case "browsing": {
+        const words = offer("pick", now, "Can’t choose? I can pick one for you.", { label: "Pick one for me", pick: true });
+        return words.say ? direct("say-open", words) : null;
+      }
       case "searching": return ambient("search");
       case "searched":
         if (signal.hits) return ambient("approve");
@@ -165,7 +180,7 @@ export function createDirector(memory: Memory = fresh()) {
       if (signal.type === "reading") return answer(signal, now);
       // An offer is only made with a movement, so check that he may move before using one up.
       const quiet = ["arrived", "weather", "commenting", "selecting", "looking", "searching", "halfway", "leaving", "section", "rereading"].includes(signal.type);
-      if (quiet && now - moved < AMBIENT_GAP && !(signal.type === "arrived" && signal.first)) return null;
+      if (quiet && now - moved < (signal.type === "looking" ? LOOKING_GAP : AMBIENT_GAP) && !(signal.type === "arrived" && signal.first)) return null;
       const reply = answer(signal, now);
       if (!reply) return null;
       // Pressing the same button again and again is one conversation.

@@ -151,11 +151,16 @@
     follow: [film+'study','0120120120345',[760,700,760,720,700,780,740,700,820,420,130,130,160],1],
     leaf: [film+'study','3456',[120,130,140,900],6],
     leafback: [film+'study','5436',[120,130,140,700],6],
+    // Leafing on and on, for an answer that is still to come.
+    lookup: [film+'study','3456012',[110,110,130,240,430,430,380],1],
     gasp: [film+'study','7',[1300],7],
     glasses: [film+'study','616',[900,420,700],6],
     company: [film+'sit','01201260120340125',[800,760,820,780,760,820,130,800,740,780,140,150,420,760,780,820,1100],1],
     turn: [film+'sit','234015',[260,140,150,700,700,900],5],
     chuckle: [film+'sit','57',[500,1200],7],
+    // Picking an article: he shuffles, holds out the cards and draws one.
+    trick: [film+'cards','0121210343',[300,170,300,170,300,170,260,620,520,900],3],
+    drawn: [film+'cards','5676',[420,1300,2400,2800],6],
     // Notes, cards and words.
     note: [film+'note','0101231',[420,360,420,360,900,520,700],1],
     noted: [film+'note','454',[620,480,700],4],
@@ -173,16 +178,22 @@
   for (const gesture of 'open point up two three small grow care ask heart calm firm jacket clap easy down'.split(' ')) {
     clips['say-'+gesture]=['life/coach','012',[1000,1500,1600],1];
   }
+  // An object that floats over his hand: things/<name>.webp, twelve frames of it turning.
+  for (const thing of 'card phone coins bank chart shield chip chain scales gears king globe id rocket bulb people hourglass compass puzzle book'.split(' ')) {
+    clips['with-'+thing]=['life/coach','012',[1300,1500,1500],1];
+  }
+  // Drawn with a head of their own, so that he can speak.
+  const speaks = name => /^(?:say|with)-/.test(name ?? '');
   const filmed = name => Object.hasOwn(clips,name) && clips[name][0].startsWith(film);
   // These go on until something ends them, from the beat given here.
   const looping = new Map([['doze',2],['gust',0],['carried',1],['walk',0],['headphones',3],
-    ['follow',0],['company',0],...Object.keys(clips).filter(name=>name.startsWith('say-')).map(name=>[name,0])]);
+    ['follow',0],['company',0],['lookup',0],...Object.keys(clips).filter(name=>name.startsWith('say-')).map(name=>[name,0])]);
   // What he does for as long as something lasts, the more important first, and what ends it.
   const moods = {headphones:'unplug',company:'standup',follow:''};
   // Drawn without joints to breathe with, and not on his feet for a step or a fall.
-  const breathing = name => name.startsWith('say-') || filmed(name) && !/^(walk|carried|tumble|land)$/.test(name);
+  const breathing = name => speaks(name) || filmed(name) && !/^(walk|carried|tumble|land)$/.test(name);
   // Drawn toward the page from the right side of the screen.
-  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown',...Object.keys(clips).filter(name=>name.startsWith('say-'))]);
+  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn',...Object.keys(clips).filter(speaks)]);
   const sideKey = 'amr-side-v1';
 
   // Each row starts with a familiar response. Repeating a deliberate press
@@ -836,7 +847,7 @@
     // The original gaze sheet can paint immediately, even if this import fails.
     async function loadPortrait() {
       if (portrait || navigator.connection?.saveData || !live()) return;
-      library.art ||= import(new URL('../amr-279/renderer.js?v=reader-5',folder).href).catch(() => null);
+      library.art ||= import(new URL('../amr-279/renderer.js?v=guide-6',folder).href).catch(() => null);
       const api = await library.art;
       if (!api?.supports || !api.paint || !api.timing || disposed || navigator.connection?.saveData) return;
       portrait = api;
@@ -851,6 +862,7 @@
         ? options.concat(portrait.gallery) : options;
     }
     function preload(name) {
+      if (name.startsWith('with-')) load(film+'things/'+name.slice(5));
       if (supported(name)) portrait.prepare?.({name,inline});
       else if (Object.hasOwn(clips,name)) load(clips[name][0]);
     }
@@ -868,7 +880,7 @@
       if (!g) return false;
       const {name,slot,beat,timing,file}=state;
       // Beside a page he is large, and his face has to be sharp.
-      const size=name.startsWith('say-') && sprite.clientHeight*devicePixelRatio>300 ? 2 : 1;
+      const size=speaks(name) && sprite.clientHeight*devicePixelRatio>300 ? 2 : 1;
       if (canvas.width!==192*size) {canvas.width=192*size;canvas.height=256*size;}
       const id=sequence;
       const redraw=()=>{
@@ -885,7 +897,7 @@
       if (rig) {
         // Only the native clips have measured joints. Standalone
         // poses use their own silhouette without applying a different pose's mesh.
-        const skeleton = namedPose.test(name) || name.startsWith('say-') ? null : rig.AmrSkeleton.bind(cell,quiet());
+        const skeleton = namedPose.test(name) || speaks(name) ? null : rig.AmrSkeleton.bind(cell,quiet());
         rig.AmrSkeleton.draw(sprite,skeleton,portraitSurface,name,
           {timing,phase:name==='caution'?'invalid':undefined},beat,mirror);
       }
@@ -920,6 +932,7 @@
       sprite.dataset.pose = figure.dataset.pose = name;
       const mirror = name==='walk' ? heading<0 : side==='left' && sided.has(name);
       sprite.style.transform = 'translateX(-50%)'+(mirror?' scaleX(-1)':'');
+      present(name,mirror);
       try {
         if (drawPortrait(state,cell,mirror)) {
           clearTimeout(fallbackTimer);
@@ -952,6 +965,37 @@
       sprite.style.background = surface || drawStill(image,slot,cols,rows) ? '' :
         'url("'+image.src+'") '+position+' / '+cols*100+'% '+rows*100+'% no-repeat';
       return true;
+    }
+    let held;
+    // What he shows is a picture of its own beside him, so that it turns at its own speed.
+    function present(name,mirror) {
+      const thing=name.startsWith('with-') ? name.slice(5) : '';
+      if (held?.thing===thing && held.mirror===mirror) return;
+      if (held) {
+        const {stage}=held;
+        held=undefined;
+        if (!quiet()) stage.animate?.([{opacity:1},{opacity:0}],{duration:150,fill:'forwards'});
+        setTimeout(()=>stage.remove(),quiet()?0:150);
+      }
+      if (!thing) return;
+      const stage=document.createElement('span'),float=document.createElement('span'),picture=document.createElement('span');
+      stage.style.cssText='position:absolute;left:50%;bottom:0;transform:translateX(-50%);height:100%;aspect-ratio:3/4;pointer-events:none';
+      // Over the palm of the open hand, which is at (24, 100) of the 192 × 256 stage.
+      float.style.cssText='position:absolute;width:36%;aspect-ratio:1;top:12.5%;left:'+(mirror?68.5:-4.5)+'%';
+      picture.style.cssText='position:absolute;inset:0;background:0 0/400% 300% no-repeat;filter:drop-shadow(0 2px 2px #061e1e55)';
+      float.append(picture);
+      stage.append(float);
+      const mine=held={thing,mirror,stage};
+      load(film+'things/'+thing).then(image=>{
+        if (!image || held!==mine || disposed) return;
+        picture.style.backgroundImage='url("'+image.src+'")';
+        figure.append(stage);
+        if (quiet() || !picture.animate) return;
+        picture.animate(Array.from({length:13},(_,i)=>({backgroundPosition:i%4*100/3+'% '+(Math.floor(i/4)%3)*50+'%',easing:'steps(1)'})),{duration:1900,iterations:Infinity});
+        float.animate([{translate:'0 0'},{translate:'0 -7%'},{translate:'0 0'}],{duration:2600,iterations:Infinity,easing:'ease-in-out'});
+        stage.animate([{opacity:0,scale:'.4'},{opacity:1,scale:'1.06',offset:.7},{opacity:1,scale:'1'}],{duration:380,easing:'ease-out'});
+        stage.style.transformOrigin=(mirror?87:13)+'% 40%';
+      });
     }
     // A drawing without joints still takes a breath, and leans into a new gesture.
     function breathe(name,fresh) {
@@ -1122,6 +1166,8 @@
           if (id!==sequence || !live()) return;
           if (!quiet() && beat+1<order.length) paint(beat+1);
           else if (!quiet() && looping.has(name)) paint(looping.get(name));
+          // What he holds stays up while he talks about it.
+          else if (!quiet() && lip!==undefined && speaks(name)) paint(0);
           else if (name==='bird' && !quiet()) finishBird(id);
           else play('rest');
         }, quiet()?1600:timing[beat]);
@@ -1187,16 +1233,16 @@
       if (!word) {
         if (lip===undefined) return;
         lip=undefined;
-        if (live() && frame?.name.startsWith('say-')) render(frame);
+        if (live() && speaks(frame?.name)) render(frame);
         return;
       }
-      if (!live() || quiet() || !frame?.name.startsWith('say-') || !portrait?.mouths) return;
+      if (!live() || quiet() || !speaks(frame?.name) || !portrait?.mouths) return;
       const shapes=portrait.mouths(word);
       words++;
       let i=0;
       (function next() {
         lip=shapes[i++] || 'mouth-rest';
-        if (live() && frame?.name.startsWith('say-')) render(frame);
+        if (live() && speaks(frame?.name)) render(frame);
         if (i<=shapes.length) lipTimer=setTimeout(next,72);
       })();
     }
@@ -1561,6 +1607,8 @@
     let greeted=false, greetTimer, weatherTimer;
     function reset() {
       ++sequence;
+      held?.stage.remove();
+      held=undefined;
       clearTimeout(fallbackTimer);
       clearTimeout(lipTimer);
       clearDetail();
