@@ -9,7 +9,8 @@ import { useCompanion } from "./useCompanion";
 export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" | "caution" | "rest" | "write"
   | "birthday" | "compare" | "memo" | "watch" | "sign" | "mini" | "calculate" | "search"
   | "approve" | "bashful" | "celebrate" | "cheer" | "coffee" | "cold" | "doze" | "eureka" | "glance" | "high-five" | "highlight"
-  | "inform" | "lantern" | "look-around" | "night" | "point" | "rain" | "read" | "shrug" | "startle" | "sun";
+  | "inform" | "lantern" | "look-around" | "night" | "point" | "rain" | "read" | "shrug" | "startle" | "sun"
+  | "headphones" | "unplug" | "wake";
 export type Side = "left" | "right";
 export interface AmrController {
   setOpen(open: boolean): void;
@@ -110,7 +111,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=2" strategy="afterInteractive" onReady={() => setReady(true)} />
+      <Script src="/amr-sprite.js?v=motion-4" strategy="afterInteractive" onReady={() => setReady(true)} />
       <button
         className="amr-launcher"
         ref={launcher}

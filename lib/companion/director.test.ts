@@ -89,11 +89,18 @@ test("what was told before he was there is not lost", () => {
   expect(heard).toEqual(["lost", "saved"]);
 });
 
+test("he puts headphones on for the reading and takes them off after it", () => {
+  const director = createDirector();
+  expect(director.decide({ type: "listening", on: true }, 0)).toMatchObject({ pose: "headphones", direct: true });
+  expect(director.decide({ type: "listening", on: false }, 60_000)).toMatchObject({ pose: "unplug", direct: true });
+  expect(director.decide({ type: "woke" }, 120_000)).toMatchObject({ pose: "wake", direct: true });
+});
+
 test("every pose the director uses is a clip of the sprite", () => {
   const sprite = readFileSync(new URL("../../public/amr-sprite.js", import.meta.url), "utf8");
   const source = readFileSync(new URL("./director.ts", import.meta.url), "utf8");
   const poses = new Set([...source.matchAll(/(?:direct|ambient)\("([\w-]+)"/g), ...source.matchAll(/(?:heart|fire|bulb|clap|target): "([\w-]+)"/g),
-    ...source.matchAll(/return "([\w-]+)";/g)].map(([, name]) => name).concat("look-around", "coffee", "doze", "lantern", "celebrate", "shrug"));
+    ...source.matchAll(/return "([\w-]+)";/g)].map(([, name]) => name).concat("look-around", "coffee", "doze", "lantern", "celebrate", "shrug", "headphones", "unplug"));
   expect(poses.size).toBeGreaterThan(20);
   for (const pose of poses) {
     expect(sprite.includes(`'${pose}': [`) || sprite.includes(` ${pose}: [`) || sprite.includes(`'${pose}'`), pose).toBe(true);

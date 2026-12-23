@@ -355,6 +355,8 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
     if ((status === "playing") !== (heard.current === "playing")) tell({ type: "listening", on: status === "playing" });
     heard.current = status;
   }, [status]);
+  // Leaving the page ends the reading too.
+  useEffect(() => () => { if (heard.current === "playing") tell({ type: "listening", on: false }); }, []);
   const { list, remove } = highlights;
   const panel = open && (
     <div className="rd-panel" id="rd-panel" role="region" aria-labelledby="rd-panel-title">

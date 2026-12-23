@@ -122,7 +122,11 @@
   clips.peek = clips.listen;
   clips.offline = clips.caution;
   clips.online = clips.approve;
+  const namedPose = /^(?:79:(?:[1-9]|[1-6]\d|7\d)|200:[a-z][a-z0-9-]*)$/;
 
+  // Drawn frame by frame, in the same likeness as the portraits. These sheets come first,
+  // because one portrait can't show a step, a fall or someone waking up.
+  const film = '../amr-motion/';
   // Answers to what happens on the page around him.
   Object.assign(clips, {
     eureka: ['amr-motion-think','2456',[190,230,330,1150],6],
@@ -132,14 +136,21 @@
     point: ['life/coach','0223',[140,640,640,620],2],
     startle: ['amr-motion-startle','123467',[150,270,240,220,270,220],2],
     smooth: ['life/suit','567',[260,420,360],6],
-    doze: ['executive/expression','00',[2600,2600],0],
     gust: ['life/physical','4565',[170,200,210,200],5],
-    carried: ['amr-character','6',[900],6],
-    land: ['amr-character','7',[230],7],
-    walk: ['amr-character','45',[190,190],4]
+    // He yawns, his eyes close, and then he breathes and now and then nods.
+    doze: [film+'sleep','01232324',[900,1100,1700,1900,1700,1900,1700,1300],2],
+    wake: [film+'sleep','567',[420,620,900],7],
+    carried: [film+'carry','01232',[260,230,260,230,260],1],
+    tumble: [film+'carry','4',[600],4],
+    land: [film+'carry','567',[150,210,340],7],
+    walk: [film+'walk','01234567',[105,105,105,105,105,105,105,105],3],
+    // Headphones on, nodding along for as long as an article is read aloud.
+    headphones: [film+'headphones','012345434546',[420,420,520,560,480,560,480,560,480,560,480,900],3],
+    unplug: [film+'headphones','7',[1100],7]
   });
-  // These go on until something ends them.
-  const looping = new Set(['doze','gust','carried','walk']);
+  const filmed = name => Object.hasOwn(clips,name) && clips[name][0].startsWith(film);
+  // These go on until something ends them, from the beat given here.
+  const looping = new Map([['doze',2],['gust',0],['carried',1],['walk',0],['headphones',3]]);
   // Drawn toward the page from the right side of the screen.
   const sided = new Set(['point','inform']);
   const sideKey = 'amr-side-v1';
@@ -359,7 +370,7 @@
     if (name.startsWith('gyro-')) rotationSprite();
     else if (slot==='waiting') sketch();
     else if (name==='bird') bird();
-    else if (name==='doze') snore();
+    else if (name==='doze' && slot>1) snore();
     else if (name==='eureka' && slot===6) {gleam(43,36,.9);gleam(28,62,.55);}
     else if (name==='cheer' && slot===5) {gleam(24,58,.8);gleam(168,44,.95);gleam(150,18,.55);}
     else if (name==='startle' && slot===2) {strokes(52,24,40);strokes(140,24,140);}
@@ -729,6 +740,7 @@
     const cells = new Map();
     let rig, rigPending, frame, pose, beatTimer, sleepTimer, scrollTimer, selectionTimer, gazeTimer;
     let pendingReaction, gazeImage, detail, sketchTimer;
+    let portrait, portraitSurface, fallbackTimer;
     function clearDetail() {
       clearTimeout(sketchTimer);
       detail?.remove();
@@ -739,6 +751,7 @@
     let lastContact = '', lastRelease = -Infinity, nextHover = 0, contactIndex = 0;
     let nextAmbient=0, lastScroll=-Infinity, gazeSlot=4, offline=!navigator.onLine;
     let side = directed && saved('localStorage',sideKey)==='left' ? 'left' : 'right';
+    let mood=null; // What he goes back to instead of resting.
     let moving=false, trip=0, stride, after=null, drag=null, home=side, homeTimer;
     if (directed) {
       host.dataset.side=side;
@@ -758,7 +771,7 @@
     // Let a fresh glance replace that greeting, never an intentional gesture.
     let greetingSequence = -1;
     const canLook = () => available() || sequence===greetingSequence;
-    const url = file => new URL(file+'.webp',folder).href;
+    const url = file => new URL(file+'.webp?v=portrait-279',folder).href;
     function load(file) {
       if (!cache.has(file)) {
         const image = new Image();
@@ -785,6 +798,61 @@
         rig = engine;
         if (live() && frame) render(frame);
       }).catch(() => { rigPending = undefined; }); // the sheet is independently usable
+    }
+    // The launcher and the chat share one lazy module and decoded atlas cache.
+    // The original gaze sheet can paint immediately, even if this import fails.
+    async function loadPortrait() {
+      if (portrait || navigator.connection?.saveData || !live()) return;
+      library.art ||= import(new URL('../amr-279/renderer.js?v=motion-4',folder).href).catch(() => null);
+      const api = await library.art;
+      if (!api?.supports || !api.paint || !api.timing || disposed || navigator.connection?.saveData) return;
+      portrait = api;
+      if (live() && frame && pose===frame.name) render(frame);
+    }
+    const supported = name => !filmed(name) && !navigator.connection?.saveData && portrait?.supports(name);
+    // Preserve the familiar first few responses. Repeating the label gesture
+    // or its keyboard equivalent can then reach the full portrait collection.
+    function responses(zone) {
+      const options = sequences[zone];
+      return zone==='label' && supported('rest') && portrait.gallery
+        ? options.concat(portrait.gallery) : options;
+    }
+    function preload(name) {
+      if (supported(name)) portrait.prepare?.({name,inline});
+      else if (Object.hasOwn(clips,name)) load(clips[name][0]);
+    }
+    function drawPortrait(state,cell,mirror) {
+      if (!supported(state.name)) return false;
+      if (!portraitSurface) {
+        const canvas=document.createElement('canvas');
+        canvas.width=192; canvas.height=256;
+        canvas.className='amr-registration';
+        canvas.setAttribute('aria-hidden','true');
+        canvas.style.cssText='display:block;width:100%;height:100%;pointer-events:none';
+        portraitSurface={canvas,g:canvas.getContext('2d',{willReadFrequently:true})};
+      }
+      const {canvas,g}=portraitSurface;
+      if (!g) return false;
+      const {name,slot,beat,timing,file}=state;
+      const id=sequence;
+      const redraw=()=>{
+        if (live() && id===sequence && frame===state && pose===name) render(state);
+      };
+      if (!portrait.paint(canvas,{name,slot,beat,timing,file,quiet:quiet(),inline},redraw)) return false;
+      rig?.AmrProportions.clear(sprite);
+      if (stillCanvas) { stillCanvas.remove(); stillCanvas=undefined; }
+      if (canvas.parentElement!==sprite) sprite.replaceChildren(canvas);
+      sprite.style.background='';
+      sprite.dataset.registration='true';
+      sprite.dataset.art='279';
+      if (rig) {
+        // Only the native clips have measured joints. Standalone
+        // poses use their own silhouette without applying a different pose's mesh.
+        const skeleton = namedPose.test(name) ? null : rig.AmrSkeleton.bind(cell,quiet());
+        rig.AmrSkeleton.draw(sprite,skeleton,portraitSurface,name,
+          {timing,phase:name==='caution'?'invalid':undefined},beat,mirror);
+      }
+      return true;
     }
     // Reuse the decoded image while the motion engine is loading or disabled.
     // A CSS background can start another transfer on a cold or uncached page.
@@ -815,6 +883,20 @@
       sprite.dataset.pose = figure.dataset.pose = name;
       const mirror = name==='walk' ? heading<0 : side==='left' && sided.has(name);
       sprite.style.transform = 'translateX(-50%)'+(mirror?' scaleX(-1)':'');
+      try {
+        if (drawPortrait(state,cell,mirror)) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer=undefined;
+          if (hold?.active && hold.name===name) hold.painted=true;
+          return true;
+        }
+      } catch {
+        // A missing section or unsupported canvas must not break the launcher.
+        portrait=null;
+      }
+      if (!image) return false;
+      delete sprite.dataset.art;
+      portraitSurface?.canvas.remove();
       let surface;
       if (rig) {
         const {AmrProportions,AmrSkeleton} = rig;
@@ -832,6 +914,7 @@
       if (surface && stillCanvas) {stillCanvas.remove();stillCanvas=undefined;}
       sprite.style.background = surface || drawStill(image,slot,cols,rows) ? '' :
         'url("'+image.src+'") '+position+' / '+cols*100+'% '+rows*100+'% no-repeat';
+      return true;
     }
     function idle() {
       clearTimeout(sleepTimer);
@@ -854,18 +937,35 @@
     }
     async function play(name,slotOverride) {
       if (!live()) return;
+      let first=0;
+      if (name==='rest' && mood && !quiet()) {
+        name=mood;
+        first=looping.get(mood);
+      }
       if (name==='wink' && (quiet() || !(frame?.file==='amr-gaze' && frame.slot===4 ||
           frame?.file==='life/physical' && frame.slot===3))) return;
       const balance = name==='rest' && balancing();
+      const explicit=namedPose.test(name);
       let [file,order,timing,still] = balance ? ['life/physical','3',[],3] :
-        name==='gaze' ? clips.rest : clips[name];
+        name==='gaze' || explicit ? clips.rest : clips[name];
       const id = ++sequence;
       clearDetail();
       pose = name;
       clearTimeout(beatTimer);
       clearTimeout(sleepTimer);
+      clearTimeout(fallbackTimer);
+      fallbackTimer=undefined;
+      if (explicit) {
+        if (!portrait) await loadPortrait();
+        if (id!==sequence || !live()) return;
+        if (!supported(name)) return play('rest');
+        const steps=portrait.timing(name);
+        timing=steps?.length ? steps : [1600];
+        order=Array(timing.length).fill(4);
+      }
+      const usePortrait = supported(name);
       const contact = hold?.active && hold.name===name ? hold : null;
-      if (name.startsWith('gyro-') && !cache.has(file) && gazeImage) {
+      if (!usePortrait && name.startsWith('gyro-') && !cache.has(file) && gazeImage) {
         const slot=name.endsWith('left')?3:name.endsWith('right')?5:
           name.endsWith('forward')?7:name.endsWith('back')?1:4;
         frame={file:'amr-gaze',slot,name:'gaze',image:gazeImage,beat:0,timing:[]};
@@ -875,7 +975,7 @@
       }
       // While a new chat gesture downloads, already loaded eyes acknowledge
       // typing or thinking. A newer action owns the next frame immediately.
-      if (inline && !quiet() && gazeImage && !available()) {
+      if (!usePortrait && inline && !quiet() && gazeImage && !available()) {
         if (!cache.has(file)) {
           const slot=name==='write'?7:name==='think'?0:4;
           frame={file:'amr-gaze',slot,name:'gaze',image:gazeImage,beat:0,timing:[]};
@@ -892,18 +992,20 @@
       }
       // A slow first download should still acknowledge the finger immediately.
       // Use a glance from the resting atlas until the hand gesture is ready.
-      if (contact && gazeImage) {
+      if (contact && gazeImage && !usePortrait) {
         contact.glance = setTimeout(() => {
           if (hold!==contact || id!==sequence || !live()) return;
           frame={file:'amr-gaze',slot:contact.slot,name:'gaze',image:gazeImage,beat:0,timing:[]};
           render(frame);
         },45);
       }
-      let image = await load(file);
-      if (!image && balance && id===sequence) {
+      let image = usePortrait ? (file==='amr-gaze' ? gazeImage : null) : await load(file);
+      if (!image && !usePortrait && balance && id===sequence) {
         [file,order,timing,still] = clips.rest;
         image = await load(file);
       }
+      // The older CDN path can be unavailable while the new module is cold.
+      if (!image && !portrait && id===sequence) await loadPortrait();
       if (id===sequence && name.startsWith('gyro-')) clearTimeout(beatTimer);
       if (contact) clearTimeout(contact.glance);
       if (!live()) return;
@@ -919,7 +1021,7 @@
         }
         return;
       }
-      if (!image) {
+      if (!image && !supported(name)) {
         if (name!=='rest') return play('rest');
         // An offline first load must still leave a keyboard/touch chat control.
         if (!frame) {
@@ -929,15 +1031,33 @@
         }
         return;
       }
-      if (file==='amr-gaze') gazeImage=image;
+      if (file==='amr-gaze' && image) gazeImage=image;
       if (name==='bird' && rig && !quiet()) load('amr-character');
-      if (contact) contact.painted=true;
+      if (contact && image) contact.painted=true;
       if (!frame) sprite.textContent='';
+      // Give the new sheet a head start. If it stalls, paint the current beat
+      // from the old sheet without restarting the pose or overtaking a new one.
+      async function fallback() {
+        if (sequence!==id || !live()) return;
+        image=await load(file);
+        if (sequence!==id || !live()) return;
+        if (!image) {
+          if (name!=='rest') return play('rest');
+          if (!sprite.firstChild) sprite.textContent='Amr';
+          return;
+        }
+        if (file==='amr-gaze') gazeImage=image;
+        frame.image=image;
+        render(frame);
+        if (contact) contact.painted=true;
+      }
       function paint(beat) {
         if (!live() || sequence!==id) return;
         const slot = slotOverride ?? (quiet() ? still : Number(order[beat]));
         frame={file,slot,name,image,beat,timing};
-        render(frame);
+        if (!render(frame) && fallbackTimer===undefined) {
+          fallbackTimer=setTimeout(fallback,300);
+        }
         const rotation=name.startsWith('gyro-');
         if (!rotation || !beat) {
           clearDetail();
@@ -954,15 +1074,15 @@
         beatTimer=setTimeout(() => {
           if (id!==sequence || !live()) return;
           if (!quiet() && beat+1<order.length) paint(beat+1);
-          else if (!quiet() && looping.has(name)) paint(0);
+          else if (!quiet() && looping.has(name)) paint(looping.get(name));
           else if (name==='bird' && !quiet()) finishBird(id);
           else play('rest');
         }, quiet()?1600:timing[beat]);
       }
-      paint(0);
+      paint(quiet()?0:first);
     }
     function react(name) {
-      if (!Object.hasOwn(clips,name) || disposed) return;
+      if (disposed || !(Object.hasOwn(clips,name) || typeof name==='string' && namedPose.test(name))) return;
       // Chat can update before the first intersection callback. Do not let
       // a scheduled greeting interrupt a reply or a listening gesture.
       if (inline && !visible && !open && !document.hidden) {
@@ -984,6 +1104,13 @@
     // A direct answer replaces what he is doing. Anything else waits for a quiet moment,
     // and is dropped if there is none. Tells whether he does it.
     function perform(name,direct) {
+      if (name==='headphones') mood=name;
+      else if (name==='unplug') {
+        // Nothing to take off if he never got to put them on.
+        if (!mood) return false;
+        mood=null;
+        if (pose!=='headphones') return false;
+      } else if (name==='wake' && pose!=='doze') return false;
       if (!onStage() || hold || drag || moving) return false;
       if (!direct && (!available() || !calm(document.activeElement))) return false;
       react(name);
@@ -1040,6 +1167,7 @@
       figure.style.transformOrigin='50% 12%';
       figure.style.transition='rotate .16s ease-out';
       play('carried');
+      load(clips.walk[0]);
       const clampTo=(v,a,b)=>Math.min(b,Math.max(a,v));
       window.addEventListener('pointermove',e=>{
         if (!drag || e.pointerId!==down.pointerId) return;
@@ -1075,10 +1203,11 @@
       const fall=host.animate([{translate:x+'px '+y+'px'},{translate:x+'px 0'}],
         {duration:Math.min(430,Math.max(80,Math.sqrt(Math.abs(y))*19)),easing:'cubic-bezier(.45,0,.9,.55)',fill:'forwards'});
       stride=[fall];
+      if (y<-24) play('tumble');
       fall.onfinish=()=>{
         if (id!==trip) return;
         play('land');
-        setTimeout(()=>{ if (id===trip) walkTo(next,true); },y<-60?300:120);
+        setTimeout(()=>{ if (id===trip) walkTo(next,true); },y<-60?620:260);
       };
     }
     // Someone who types or tabs to something behind him gets it back.
@@ -1105,8 +1234,9 @@
       lastFast=now;
       if (now-gusty<240 || now<nextGust || quiet() || !available() || hold || drag || moving || !onStage()) return;
       nextGust=now+14000;
-      load(clips.gust[0]).then(image=>{
-        if (image && performance.now()-lastFast<260 && available() && !hold && !drag && !moving) play('gust');
+      const sheet=supported('gust') ? portrait.prepare({name:'gust'}) : load(clips.gust[0]);
+      sheet.then(ready=>{
+        if (ready && performance.now()-lastFast<260 && available() && !hold && !drag && !moving) play('gust');
       });
     }
     // A pointer that comes at him at full speed.
@@ -1191,22 +1321,25 @@
       releaseUntil=0;
       if (!live() || quiet() || inline || moving) return;
       clearHover();
+      // He may be picked up next.
+      if (directed) load(clips.carried[0]);
       const zone=targetAt(event);
       const repeat=zone===lastContact && performance.now()-lastRelease<5200;
-      const index=repeat?(contactIndex+1)%sequences[zone].length:0;
-      const name=sequences[zone][index];
+      const choices=responses(zone);
+      const index=repeat?(contactIndex+1)%choices.length:0;
+      const name=choices[index];
       figure.amrGyro=null;
       figure.amrTilt=null;
       delete figure.dataset.lean;
       const slot=zone==='pat'?1:zone==='balance'||zone==='label'?7:event.clientX<host.getBoundingClientRect().left+host.offsetWidth/2?3:5;
       clearTimeout(greetTimer);greeted=true;
       clearTimeout(gazeTimer);clearTimeout(trailingGaze);trailingGaze=undefined;
-      if (gazeImage) play('gaze',slot);
+      if (gazeImage || supported('gaze')) play('gaze',slot);
       const listeners=new AbortController();
       const options={signal:listeners.signal,passive:true,capture:true};
       hold={
-        listeners,name,zone,slot,index,freeze:clips[name][3],
-        preload:setTimeout(()=>load(clips[name][0]),240),
+        listeners,name,zone,slot,index,freeze:clips[name]?.[3] ?? -1,
+        preload:setTimeout(()=>preload(name),240),
         timer:setTimeout(()=>{
           if (!hold || !live()) return;
           hold.active=true;
@@ -1344,6 +1477,7 @@
     let greeted=false, greetTimer, weatherTimer;
     function reset() {
       ++sequence;
+      clearTimeout(fallbackTimer);
       clearDetail();
       if (!inline) {
         if (quiet()) host.removeAttribute('aria-keyshortcuts');
@@ -1363,6 +1497,7 @@
       rig?.AmrSkeleton.clear(sprite);
       syncMotion();
       if (!live()) return;
+      loadPortrait();
       if (pendingReaction) {
         const next=pendingReaction;
         pendingReaction=undefined;
@@ -1409,10 +1544,11 @@
         event.preventDefault();
         if (event.repeat || hold) return;
         clearTimeout(greetTimer); greeted=true;
+        const options=responses('label');
         const index=lastContact==='label' && performance.now()-lastRelease<5200
-          ? (contactIndex+1)%sequences.label.length : 0;
+          ? (contactIndex+1)%options.length : 0;
         lastContact='label'; lastRelease=performance.now(); contactIndex=index;
-        react(sequences.label[index]);
+        react(options[index]);
       },{signal:abort.signal});
       host.addEventListener('pointerdown',onDown,opts);
       host.addEventListener('click',e=>{
@@ -1482,7 +1618,7 @@
     function prepareReply(question) {
       if (!inline || !live() || quiet()) return;
       const name=replyPose(question);
-      if (name) load(clips[name][0]);
+      if (name) preload(name);
     }
     const controller={react,perform,moveTo:next=>walkTo(next,true),side:()=>side,
       prepareReply,setOpen,enableMotion,disableMotion,motionStatus,markOffered,destroy};

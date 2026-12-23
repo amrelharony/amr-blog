@@ -118,7 +118,7 @@ export function createDirector(memory: Memory = fresh()) {
       case "saved": return direct("sign");
       case "selecting": return ambient("glance");
       case "highlighted": return direct("highlight");
-      case "listening": return direct(signal.on ? "listen" : "rest");
+      case "listening": return direct(signal.on ? "headphones" : "unplug");
       case "looking": return ambient("point");
       case "searching": return ambient("search");
       case "searched":
@@ -139,7 +139,7 @@ export function createDirector(memory: Memory = fresh()) {
       case "leaving": return ambient("wave");
       case "returned": return ambient(signal.away >= 60_000 ? "wave" : null);
       case "idle": return { pose: (["look-around", "coffee", "doze"] as const)[signal.stage - 1], direct: false };
-      case "woke": return direct("startle");
+      case "woke": return direct("wake");
     }
   }
 
