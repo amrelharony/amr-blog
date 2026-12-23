@@ -329,7 +329,11 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
   useEffect(() => {
     if (!talking || !open) return;
     let gesture: Gesture | undefined, thing: Thing | null = null, line = 0;
+    // First his finger goes up: he has it. Then he begins.
+    let pause = 3;
+    inline.current?.react("idea");
     const timer = window.setInterval(() => {
+      if (pause-- > 0) return;
       const voice = talker.current, amr = inline.current;
       const said = voice?.next();
       if (said?.sentence) {

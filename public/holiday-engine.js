@@ -993,7 +993,7 @@
         deco.setAttribute('data-holiday', 'true');
         deco.textContent = treeStar[t];
         deco.style.cssText =
-          'position:fixed;bottom:' + (20 + t * 34) + 'px;right:20px;' +
+          'position:fixed;bottom:' + (20 + t * 34) + 'px;left:20px;' +
           'pointer-events:none;z-index:9997;font-size:28px;opacity:0;';
         document.body.appendChild(deco);
 
