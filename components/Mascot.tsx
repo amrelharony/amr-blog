@@ -2,13 +2,22 @@
 import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import CompanionBubble from "./CompanionBubble";
 import MascotChat from "./MascotChat";
+import { useCompanion } from "./useCompanion";
 
 export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" | "caution" | "rest" | "write"
-  | "birthday" | "compare" | "memo" | "watch" | "sign" | "mini" | "calculate" | "search";
+  | "birthday" | "compare" | "memo" | "watch" | "sign" | "mini" | "calculate" | "search"
+  | "approve" | "bashful" | "celebrate" | "cheer" | "coffee" | "cold" | "doze" | "eureka" | "glance" | "high-five" | "highlight"
+  | "inform" | "lantern" | "look-around" | "night" | "point" | "rain" | "read" | "shrug" | "startle" | "sun";
+export type Side = "left" | "right";
 export interface AmrController {
   setOpen(open: boolean): void;
   react(reaction: Reaction): void;
+  /** Plays a reaction if this is a moment for it, and tells whether it was. */
+  perform?(reaction: Reaction, direct: boolean): boolean;
+  moveTo?(side: Side): void;
+  side?(): Side;
   prepareReply?(question: string): void;
   enableMotion(): Promise<boolean>;
   disableMotion(): void;
@@ -20,7 +29,7 @@ declare global {
   interface Window {
     AmrSprite?: {
       replyPose?(question: string): Reaction | null;
-      mount(host: HTMLElement, options: { assets: string; site: "blog"; inline?: boolean }): AmrController;
+      mount(host: HTMLElement, options: { assets: string; site: "blog"; inline?: boolean; directed?: boolean }): AmrController;
     };
     _toggleMascotChat?: () => void;
     /** Opens the chat, with a question to look over and send if one is given. */
@@ -63,7 +72,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   useLayoutEffect(() => {
     if (!ready || !launcher.current || !window.AmrSprite) return;
-    const sprite = window.AmrSprite.mount(launcher.current, { assets: "/amr/", site: "blog" });
+    const sprite = window.AmrSprite.mount(launcher.current, { assets: "/amr/", site: "blog", directed: true });
     actor.current = sprite;
     return () => {
       sprite.destroy();
@@ -82,6 +91,15 @@ function Assistant({ pathname }: { pathname: string }) {
     wasOpen.current = open;
   }, [open, ready, hidden]);
 
+  const { line, hush, silent, toggleSilent } = useCompanion({ ready, pathname, active: ready && !open && !hidden, launcher, actor });
+  // He takes his words along by not saying them while he walks.
+  useEffect(() => {
+    const host = launcher.current;
+    const quiet = () => hush();
+    host?.addEventListener("amr:moved", quiet);
+    return () => host?.removeEventListener("amr:moved", quiet);
+  }, [hush]);
+
   function toggleHidden() {
     try {
       if (hidden) localStorage.removeItem(hiddenKey);
@@ -92,7 +110,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js" strategy="afterInteractive" onReady={() => setReady(true)} />
+      <Script src="/amr-sprite.js?v=2" strategy="afterInteractive" onReady={() => setReady(true)} />
       <button
         className="amr-launcher"
         ref={launcher}
@@ -105,6 +123,7 @@ function Assistant({ pathname }: { pathname: string }) {
       >
         <span className="amr-label">Ask Amr</span>
       </button>
+      {line && !open && !hidden && <CompanionBubble key={line.id} line={line} onGone={hush} />}
       <MascotChat
         open={open}
         draft={draft}
@@ -117,6 +136,8 @@ function Assistant({ pathname }: { pathname: string }) {
         ready={ready}
         hidden={hidden}
         toggleHidden={toggleHidden}
+        silent={silent}
+        toggleSilent={toggleSilent}
       />
     </>
   );

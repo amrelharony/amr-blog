@@ -7,8 +7,11 @@ import type { TocItem } from "@/lib/toc";
 import { clip, passagesMarkdown } from "@/lib/reader/passages";
 import { RATES } from "@/lib/reader/prefs";
 import { blockAt, readShare, worthResuming } from "@/lib/reader/progress";
+import { tell } from "@/lib/companion/signals";
 import type { ArticleRecording } from "@/lib/queries/recording";
 import { READER_KEYS } from "@/lib/reader-data";
+import { WALK } from "@/components/CompanionBubble";
+import { getReaderStats } from "@/lib/reader-stats";
 import { articleText, blocksOf, bring, copyText, marksOf } from "./dom";
 import { Icon } from "./icons";
 import Passages from "./Passages";
@@ -311,7 +314,47 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   }, []);
   const leave = useCallback(() => setWalking(null), []);
 
+  // Amr follows along: how much of the text went by, and whether there was time to read it.
+  const parts = figures.length, nextSlug = next?.slug, nextTitle = next?.title;
+  useEffect(() => {
+    let spent = 0, before = 0, half = false, done = false;
+    const timer = window.setInterval(() => {
+      const content = articleText();
+      if (document.hidden || !content) return;
+      const { top, height } = content.getBoundingClientRect();
+      const share = readShare(top, height, innerHeight);
+      if (share > 0 && share < 1) spent++;
+      // A walk through counts as reading, and so does a page that was opened at its end.
+      const pace = spent / (minutes * 60);
+      if (!half && before > 0 && share >= 0.5 && share < 1) {
+        half = true;
+        tell({ type: "halfway", slug, pace, parts });
+      }
+      if (!done && before > 0 && share >= 1) {
+        done = true;
+        // ReadingTracker may not have written this one down yet.
+        let mine = false;
+        try { mine = !!JSON.parse(localStorage.getItem(READER_KEYS.history) || "{}")[articleId]?.completed; } catch {}
+        const { completed, streak } = getReaderStats();
+        tell({ type: "finished", slug, pace, parts, completed: completed + (mine ? 0 : 1), streak,
+          next: nextSlug && nextTitle ? { slug: nextSlug, title: nextTitle } : undefined });
+      }
+      before = share;
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [articleId, slug, minutes, parts, nextSlug, nextTitle]);
+  useEffect(() => {
+    const open = () => walk(false);
+    window.addEventListener(WALK, open);
+    return () => window.removeEventListener(WALK, open);
+  }, [walk]);
+
   const { status } = narration;
+  const heard = useRef(status);
+  useEffect(() => {
+    if ((status === "playing") !== (heard.current === "playing")) tell({ type: "listening", on: status === "playing" });
+    heard.current = status;
+  }, [status]);
   const { list, remove } = highlights;
   const panel = open && (
     <div className="rd-panel" id="rd-panel" role="region" aria-labelledby="rd-panel-title">

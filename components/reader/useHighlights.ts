@@ -4,6 +4,7 @@ import { getBrowserClient } from "@/lib/supabase/browser";
 import { ensureAnonSession } from "@/lib/supabase/anon";
 import { locate } from "@/lib/reader/passages";
 import { READER_KEYS } from "@/lib/reader-data";
+import { tell } from "@/lib/companion/signals";
 import { articleText, mark, unmark } from "./dom";
 
 export const COLORS = ["yellow", "green", "blue", "pink"] as const;
@@ -104,6 +105,7 @@ export function useHighlights(articleId: string) {
     if (content) mark(content, item.start, item.end, item.id, color);
     keep([...kept.current, item]);
     push(item.id);
+    tell({ type: "highlighted" });
     return item;
   }, [keep, push]);
 

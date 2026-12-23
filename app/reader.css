@@ -442,7 +442,8 @@ body:has(.rd-walk[open]) .rd-page .fb-plate-article canvas.fb-scene { display: n
   .rd-dock[data-away] > .rd-player + .rd-tools { display: none }
   /* Amr stands above the bar, and leaves the text to the reader. */
   .rd-page ~ .amr-launcher, body:has(.rd-page) .amr-launcher { bottom: calc(env(safe-area-inset-bottom) + 100px); transition: opacity .25s, visibility .25s }
-  body[data-reading] .amr-launcher { opacity: 0; visibility: hidden }
+  body:has(.rd-page) .amr-bubble { bottom: calc(env(safe-area-inset-bottom) + 212px) }
+  body[data-reading] :is(.amr-launcher, .amr-bubble) { opacity: 0; visibility: hidden }
 }
 /* Nothing drifts across the words while someone reads them. */
 body[data-reading] > [data-holiday] { visibility: hidden }
@@ -489,7 +490,7 @@ body[data-reading] > [data-holiday] { visibility: hidden }
   .rd-color span { width: 24px; height: 24px }
   .rd-colors { flex: 1 1 100%; justify-content: space-around }
   .rd-note { width: auto }
-  body:has(.rd-floating) :is(.rd-dock, .amr-launcher) { visibility: hidden }
+  body:has(.rd-floating) :is(.rd-dock, .amr-launcher, .amr-bubble) { visibility: hidden }
 }
 @media (prefers-reduced-motion: reduce) {
   .rd-walk, .rd-walk-text, .rd-walk-figure .fb-plate { animation: none !important }

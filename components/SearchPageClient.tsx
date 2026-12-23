@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSearch, MIN_SEARCH_QUERY } from "@/lib/use-search";
+import { useTellSearch } from "./useTellSearch";
 import { queryTerms } from "@/lib/search";
 import { highlight } from "@/lib/highlight";
 import { CATEGORIES } from "@/lib/categories";
@@ -23,6 +24,7 @@ export default function SearchPageClient() {
 
   const extraQuery = category ? `&category=${encodeURIComponent(category)}` : "";
   const { res, loading, failed, retry } = useSearch(q, { extraQuery });
+  useTellSearch(q, res);
 
   // Keep the URL shareable without triggering server navigations.
   useEffect(() => {

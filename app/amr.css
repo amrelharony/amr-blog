@@ -1,5 +1,5 @@
 /* Shared 2D figure and Fintech Bilinguals chat */
-.amr-chat, .amr-launcher {
+.amr-chat, .amr-launcher, .amr-bubble {
   --amr-key: var(--accent);
   --amr-ink: var(--fb-action-ink);
   --amr-muted: var(--sub);
@@ -12,7 +12,7 @@
   font: 400 15px/1.5 Inter, system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
-.light-mode :is(.amr-chat, .amr-launcher) {
+.light-mode :is(.amr-chat, .amr-launcher, .amr-bubble) {
   --amr-key: var(--accent);
   --amr-ink: #fff;
   --amr-wash: #eef6f3;
@@ -22,7 +22,7 @@
   --amr-green: #098259;
   --amr-error: #af3321;
 }
-.lb-sepia :is(.amr-chat, .amr-launcher) {
+.lb-sepia :is(.amr-chat, .amr-launcher, .amr-bubble) {
   --amr-key: #266153;
   --amr-ink: #fff;
   --amr-wash: #e9e8d4;
@@ -79,6 +79,89 @@
 @media (max-height: 290px) {
   .amr-launcher { height: 74px }
 }
+/* He stands on the side the visitor left him, and can be carried. */
+.amr-launcher[data-side=left] { right: auto; left: max(18px, env(safe-area-inset-left)) }
+.amr-launcher[data-dragging] { cursor: grabbing; z-index: 1005 }
+.amr-launcher[data-dragging] :is(.amr-label, .amr-figure > :first-child) { opacity: 0 }
+.amr-label { transition: opacity .15s }
+.amr-bubble {
+  position: fixed;
+  z-index: 991;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: calc(190px + env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: min(272px, calc(100vw - 36px));
+  padding: 12px 34px 12px 15px;
+  border: 1px solid var(--amr-line);
+  border-radius: 16px 16px 5px 16px;
+  background: var(--amr-panel);
+  color: var(--text);
+  box-shadow: 0 10px 28px #0a1e222e;
+  font-size: 14px;
+  line-height: 1.45;
+  transform-origin: calc(100% - 38px) 100%;
+  animation: amr-say .28s cubic-bezier(.2, .9, .3, 1.25);
+}
+.amr-bubble::after {
+  content: "";
+  position: absolute;
+  right: 32px;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  border: solid var(--amr-line);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.amr-launcher[data-side=left] ~ .amr-bubble {
+  right: auto;
+  left: max(18px, env(safe-area-inset-left));
+  border-radius: 16px 16px 16px 5px;
+  transform-origin: 38px 100%;
+}
+.amr-launcher[data-side=left] ~ .amr-bubble::after { right: auto; left: 32px }
+.amr-bubble p { margin: 0; overflow-wrap: anywhere }
+.amr-act {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-top: 9px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--amr-key);
+  color: var(--amr-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.amr-hush {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--amr-muted);
+  cursor: pointer;
+}
+.amr-bubble :is(a, button):focus-visible { outline: 2px solid var(--amr-key); outline-offset: 2px }
+@keyframes amr-say { from { opacity: 0; transform: scale(.7) translateY(8px) } }
+@media (max-width: 768px), (max-height: 500px) {
+  .amr-launcher[data-side=left] { left: max(6px, env(safe-area-inset-left)) }
+  .amr-bubble { bottom: calc(146px + env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right)) }
+  .amr-bubble::after { right: 21px }
+  .amr-launcher[data-side=left] ~ .amr-bubble { left: max(10px, env(safe-area-inset-left)) }
+  .amr-launcher[data-side=left] ~ .amr-bubble::after { left: 21px }
+}
+@media (prefers-reduced-motion: reduce) { .amr-bubble { animation: none } }
 html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscroll-behavior: none }
 .amr-chat {
   position: fixed;
@@ -363,5 +446,5 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   .amr-figure { transition: none !important }
 }
 @media print {
-  .amr-chat, .amr-launcher { display: none !important }
+  .amr-chat, .amr-launcher, .amr-bubble { display: none !important }
 }

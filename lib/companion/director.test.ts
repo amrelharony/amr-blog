@@ -1,0 +1,101 @@
+import { describe, expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+import { createDirector, fresh } from "./director";
+import { onTell, tell, type Signal } from "./signals";
+
+const finished = (slug: string, pace = 0.8): Signal =>
+  ({ type: "finished", slug, pace, parts: 4, completed: 2, streak: 1, next: { slug: "next", title: "The next one" } });
+
+describe("what Amr does", () => {
+  test("answers what the visitor did, and tells reactions apart", () => {
+    const director = createDirector();
+    const pose = (signal: Signal, now: number) => director.decide(signal, now)?.pose;
+    expect(pose({ type: "reacted", key: "heart" }, 0)).toBe("thanks");
+    expect(pose({ type: "reacted", key: "bulb" }, 100)).toBe("eureka");
+    expect(pose({ type: "theme", light: false }, 200)).toBe("night");
+    expect(pose({ type: "reacted", key: "new-one" }, 300)).toBe("approve");
+  });
+
+  test("keeps still for a while after a movement when nobody asked for one", () => {
+    const director = createDirector();
+    director.decide({ type: "copied" }, 0);
+    expect(director.decide({ type: "looking", at: "card" }, 5_000)).toBeNull();
+    expect(director.decide({ type: "saved" }, 5_000)?.pose).toBe("sign");
+    expect(director.decide({ type: "looking", at: "card" }, 20_000)?.pose).toBe("point");
+  });
+
+  test("does not start the same movement over with every press", () => {
+    const director = createDirector();
+    expect(director.decide({ type: "liked" }, 0)).not.toBeNull();
+    expect(director.decide({ type: "liked" }, 500)).toBeNull();
+    expect(director.decide({ type: "liked" }, 2_500)).not.toBeNull();
+  });
+
+  test("dresses for the weather once in a visit", () => {
+    const director = createDirector();
+    const rain: Signal = { type: "weather", temp: 14, code: 61, isDay: true };
+    expect(director.decide(rain, 0)?.pose).toBe("rain");
+    expect(director.decide(rain, 60_000)).toBeNull();
+  });
+});
+
+describe("what Amr says", () => {
+  test("celebrates an article that was read, and offers help with one that was skipped", () => {
+    const read = createDirector().decide(finished("a"), 0);
+    expect(read).toMatchObject({ pose: "cheer", act: { href: "/p/next" } });
+    const skipped = createDirector().decide(finished("a", 0.05), 0);
+    expect(skipped).toMatchObject({ pose: "inform", act: { walk: true } });
+    expect(skipped?.say).toContain("4 parts");
+  });
+
+  test("offers three things in a visit at most, with time between them", () => {
+    const director = createDirector();
+    expect(director.decide(finished("a"), 0)?.say).toBeTruthy();
+    expect(director.decide(finished("b"), 10_000)?.say).toBeUndefined();
+    expect(director.decide(finished("b"), 60_000)?.say).toBeTruthy();
+    expect(director.decide(finished("b"), 120_000)?.say).toBeUndefined();
+    expect(director.decide(finished("c"), 180_000)?.say).toBeTruthy();
+    expect(director.decide(finished("d"), 240_000)).toMatchObject({ pose: "cheer" });
+    expect(director.memory.offers).toBe(3);
+  });
+
+  test("goes quiet once two bubbles were closed, also on the next page", () => {
+    const director = createDirector();
+    director.closed();
+    director.closed();
+    expect(director.decide(finished("a"), 0)?.say).toBeUndefined();
+    expect(createDirector({ ...fresh(), closed: 2 }).decide({ type: "commented" }, 0)).toEqual({ pose: "thanks", direct: true });
+  });
+
+  test("keeps an offer for later when nobody would see it", () => {
+    const director = createDirector();
+    const halfway: Signal = { type: "halfway", slug: "a", pace: 0.02, parts: 4 };
+    expect(director.decide(halfway, 0, false)?.say).toBeUndefined();
+    expect(director.decide(finished("a", 0.05), 30_000, true)?.act).toMatchObject({ walk: true });
+  });
+
+  test("suggests asking him when a search finds nothing", () => {
+    const reply = createDirector().decide({ type: "searched", query: "zzz", hits: 0 }, 0);
+    expect(reply).toMatchObject({ pose: "shrug", act: { ask: "What can you tell me about zzz?" } });
+  });
+});
+
+test("what was told before he was there is not lost", () => {
+  const heard: string[] = [];
+  tell({ type: "lost" });
+  const stop = onTell(({ type }) => heard.push(type));
+  tell({ type: "saved" });
+  stop();
+  expect(heard).toEqual(["lost", "saved"]);
+});
+
+test("every pose the director uses is a clip of the sprite", () => {
+  const sprite = readFileSync(new URL("../../public/amr-sprite.js", import.meta.url), "utf8");
+  const source = readFileSync(new URL("./director.ts", import.meta.url), "utf8");
+  const poses = new Set([...source.matchAll(/(?:direct|ambient)\("([\w-]+)"/g), ...source.matchAll(/(?:heart|fire|bulb|clap|target): "([\w-]+)"/g),
+    ...source.matchAll(/return "([\w-]+)";/g)].map(([, name]) => name).concat("look-around", "coffee", "doze", "lantern", "celebrate", "shrug"));
+  expect(poses.size).toBeGreaterThan(20);
+  for (const pose of poses) {
+    expect(sprite.includes(`'${pose}': [`) || sprite.includes(` ${pose}: [`) || sprite.includes(`'${pose}'`), pose).toBe(true);
+  }
+});

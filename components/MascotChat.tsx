@@ -171,9 +171,12 @@ interface Props {
   ready: boolean;
   hidden: boolean;
   toggleHidden(): void;
+  /** He moves, but says nothing on the page. */
+  silent: boolean;
+  toggleSilent(): void;
 }
 
-export default function MascotChat({ open, draft, close, pathname, actor, ready, hidden, toggleHidden }: Props) {
+export default function MascotChat({ open, draft, close, pathname, actor, ready, hidden, toggleHidden, silent, toggleSilent }: Props) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
@@ -561,8 +564,19 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
                 <button onClick={toggleHidden} aria-pressed={!hidden}>
                   <Icon name="user" />Show Amr on page<span>{hidden ? "Off" : "On"}</span>
                 </button>
+                {!hidden && <button onClick={toggleSilent} aria-pressed={!silent}>
+                  <Icon name="idea" />Tips from Amr<span>{silent ? "Off" : "On"}</span>
+                </button>}
+                {!hidden && <button onClick={() => {
+                  const side = actor.current?.side?.() === "left" ? "right" : "left";
+                  close();
+                  // He walks once the chat is out of the way.
+                  window.setTimeout(() => actor.current?.moveTo?.(side), 120);
+                }}>
+                  <Icon name="arrow" />Move Amr to the other side
+                </button>}
                 {hidden ? <p>Open Ask Amr again from Quick actions in the top menu.</p> :
-                  <p className="amr-gestures">Hold the Ask Amr label on the page to meet a little bird, or focus it and press Shift+Enter. Try holding his hand or shoes twice.</p>}
+                  <p className="amr-gestures">Drag him to carry him around. Hold the Ask Amr label on the page to meet a little bird, or focus it and press Shift+Enter. Try holding his hand or shoes twice.</p>}
               </section>
             )}
           </div>

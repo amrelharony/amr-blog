@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { ensureAnonSession } from "@/lib/supabase/anon";
+import { tell } from "@/lib/companion/signals";
 import Engraving from "./Engraving";
 
 // Reactions + threaded comments + bookmark, ported from Js/blog-social.js.
@@ -153,6 +154,7 @@ export default function ArticleEngagement({
     setMyRx(all[articleId]);
     setReactions((prev) => ({ ...prev, [rk]: Math.max(0, (prev[rk] || 0) + (was ? -1 : 1)) }));
     setPickerOpen(false);
+    if (!was) tell({ type: "reacted", key: rk });
     try {
       const { data } = await sb.rpc("update_article_reactions", {
         p_article_id: articleId,
@@ -193,7 +195,11 @@ export default function ArticleEngagement({
     if (error && /post_article_comment/i.test(error.message || "")) {
       ({ data, error } = await sb.rpc("post_article_comment", base));
     }
-    if (error) return error.message;
+    if (error) {
+      tell({ type: "refused" });
+      return error.message;
+    }
+    tell({ type: "commented" });
     // A reply may owe the parent commenter an email — the server decides
     // (subscription check + send-once claim); fire-and-forget.
     if (parentId && typeof data === "string") {
@@ -213,6 +219,7 @@ export default function ArticleEngagement({
     const next = was ? liked.filter((i) => i !== cid) : [...liked, cid];
     lsSet("_lb_comment_likes", next);
     setLikedIds(next);
+    if (!was) tell({ type: "liked" });
     setComments((prev) =>
       prev.map((c) => (c.id === cid ? { ...c, likes: Math.max(0, (c.likes || 0) + (was ? -1 : 1)) } : c)),
     );
