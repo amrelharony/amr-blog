@@ -26,6 +26,28 @@ const portraits = {
   inform:56, smooth:17, gust:35,
   medal:74,watch:75,stop:76,sunglasses:77,flashlight:78,memo:79,highlight:79
 };
+// Someone who explains. The bodies are cells of ../amr-motion/bodies.webp, four in a row, and
+// the head is put on them here, so that his mouth can follow the words that are read.
+const bodies = {open:0,point:1,up:2,two:3,three:4,small:5,grow:6,care:7,ask:8,heart:9,calm:10,firm:11,jacket:12,clap:13,easy:14,down:15};
+// Each beat: eyes, brows, tilt of the head, and the mouth when nothing is read.
+const looks = {
+  open:['bright happy -2 smile','smile soft 1 smile','up-left up 2 smile'],
+  point:['left up -3 smile','bright happy 0 smile','left soft -2 smile'],
+  up:['wide surprise -2 ah','bright high 1 grin','bright up -1 smile'],
+  two:['bright up 2 smile','left up -3 smile','smile happy 0 smile'],
+  three:['bright up 2 smile','left up -3 smile','smile happy 0 smile'],
+  small:['focus down -3 think','focus doubt-left -2 think','smile soft 1 smile'],
+  grow:['wide high 0 grin','bright happy -2 grin','smile happy 2 grin'],
+  care:['worry worry 0 rest','focus frown -2 rest','worry worry 2 sigh'],
+  ask:['up-right doubt-right 4 think','up-left doubt-left -4 think','bright high 0 smile'],
+  heart:['moved soft 3 smile','smile happy -2 smile','moved soft 1 smile'],
+  calm:['smile soft 1 smile','up-right up -2 smile','bright soft 0 smile'],
+  firm:['focus determined 0 rest','proud determined -2 proud','bright up 1 smile'],
+  jacket:['proud determined 2 proud','bright happy -1 smile','smile soft 0 smile'],
+  clap:['laugh happy -3 laugh','bright happy 3 grin','smile happy 0 grin'],
+  easy:['bright soft 2 smile','left up -2 smile','smile soft 0 smile'],
+  down:['down-left up -4 smile','bright happy 0 smile','down-left soft -3 smile']
+};
 const gaze = ['up-left','up','up-right','left','center','right','down-left','down','down-right'];
 const own = (obj,k) => Object.prototype.hasOwnProperty.call(obj,k);
 function resolve(name) {
@@ -34,6 +56,7 @@ function resolve(name) {
     const key = name.slice(4);
     return own(sequenceTimes,key) ? key : null;
   }
+  if (name.startsWith('say-')) return own(bodies,name.slice(4)) ? name : null;
   if (/^79:(?:[1-9]|[1-6]\d|7\d)$/.test(name)) return Number(name.slice(3));
   if (name==='gaze'||gaze.includes(name.slice(5))&&name.startsWith('gaze-')) return 'gaze';
   if (own(portraits,name)) return portraits[name];
@@ -53,6 +76,7 @@ export function timing(name) {
   if (key===null) return null;
   if (Array.isArray(key)) return key.map(()=> name==='dance'?320:180);
   if (typeof key==='number') return [1600];
+  if (typeof key==='string' && key.startsWith('say-')) return [900,1500,1500];
   if (key==='gaze'||name==='rest') return [];
   return sequenceTimes[key].slice();
 }
@@ -73,7 +97,8 @@ function request(key) {
     } else {
       const img=new Image();
       img.decoding='async';
-      img.src=new URL(typeof key==='number'?data.poses[key-1]:data.files[key].name,import.meta.url).href;
+      const file=key==='bodies'?'../amr-motion/bodies.webp':typeof key==='number'?data.poses[key-1]:data.files[key].name;
+      img.src=new URL(file,import.meta.url).href;
       await img.decode();
       ready.set(key,img);
       // Only a handful of 1024 × 1536 portraits should stay decoded on a phone.
@@ -161,6 +186,21 @@ function draw(context, state, [left, top, width], pixels) {
   ['left', 'right'].filter(side => !behind.includes(side)).forEach(limb);
 }
 
+function drawSpeaker(context, {cell, eyes, brows, mouth, tilt}, pixels) {
+  const zoom = pixels / 192, face = ready.get('face');
+  context.setTransform(zoom, 0, 0, zoom, 0, 0);
+  context.drawImage(ready.get('bodies'), cell % 4 * 384, (cell >> 2) * 512, 384, 512, 0, 0, 192, 256);
+  // The heads of the portraits are smaller than the one of the parts.
+  context.translate(93, 92);
+  context.rotate(tilt * Math.PI / 180);
+  context.translate(-93, -82.5);
+  context.scale(.89, .89);
+  context.translate(11.5, -9.46);
+  for (const name of ['head-front', mouth, eyes, brows]) {
+    const part = data.sprites[name];
+    context.drawImage(face, ...part.at, ...part.stage);
+  }
+}
 
 function plan(input) {
   let {name,slot=4,beat=0,quiet=false,timing:times}=input;
@@ -171,6 +211,13 @@ function plan(input) {
     return {pose:key[i],needs:[key[i]]};
   }
   if(typeof key==='number') return {pose:key,needs:[key]};
+  if (typeof key==='string' && key.startsWith('say-')) {
+    const pose=key.slice(4),beats=looks[pose];
+    const [eyes,brows,tilt,mouth]=beats[quiet?1:Math.max(0,beat|0)%beats.length].split(' ');
+    const lip=typeof input.mouth==='string' && input.mouth.startsWith('mouth-') && own(data.sprites,input.mouth);
+    return {speaker:{cell:bodies[pose],eyes:input.blink?'eyes-closed':'eyes-'+eyes,brows:'brows-'+brows,
+      mouth:lip?input.mouth:'mouth-'+mouth,tilt:Number(tilt)},needs:['face','bodies']};
+  }
   let state=REST;
   if (key==='gaze') {
     const direction = name==='gaze'?gaze[slot]:name.slice(5);
@@ -197,6 +244,20 @@ function plan(input) {
     }
   }
   return {state,needs:state.react?[data.sprites[state.react].file]:['face','limbs']};
+}
+/** The shapes his mouth takes for a word, one after the other. */
+export function mouths(word) {
+  if(!data) return [];
+  const shapes=[],letters=word.toLowerCase();
+  for(let i=0;i<letters.length;) {
+    let found='',size=1;
+    for(const [mouth,signs] of Object.entries(data.speech)) for(const sign of signs.split(' ')) {
+      if(letters.startsWith(sign,i) && (!found || sign.length>size)) {found=mouth;size=sign.length;}
+    }
+    if(found && shapes.at(-1)!==found) shapes.push(found);
+    i+=size;
+  }
+  return shapes;
 }
 export async function catalog() {
   return await request('manifest') ? {poses:data.poses,reactions:data.reactions} : null;
@@ -233,7 +294,8 @@ export function paint(canvas, input, redraw) {
     ctx.globalCompositeOperation='source-over';
     ctx.imageSmoothingEnabled=true;
     ctx.imageSmoothingQuality='high';
-    if(frame.pose) {
+    if(frame.speaker) drawSpeaker(ctx,frame.speaker,canvas.width);
+    else if(frame.pose) {
       // Fit the portrait to the modular figure's crown and sole, allowing for wide arms.
       const image=ready.get(frame.pose);
       const zoom=Math.min(canvas.width/192,canvas.height/256);

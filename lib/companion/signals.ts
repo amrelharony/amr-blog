@@ -19,6 +19,19 @@ export type Signal =
   | { type: "selecting" }
   | { type: "highlighted" }
   | { type: "listening"; on: boolean }
+  /** Someone settled down to read, or stopped. */
+  | { type: "reading"; on: boolean }
+  | { type: "term"; name: string }
+  | { type: "noting" }
+  | { type: "noted" }
+  | { type: "quoting" }
+  | { type: "sized"; larger: boolean }
+  | { type: "focused"; on: boolean }
+  | { type: "paced"; faster: boolean }
+  | { type: "section" }
+  | { type: "rereading" }
+  /** Much longer on one paragraph than it takes to read. */
+  | { type: "stuck"; slug: string; text: string }
   | { type: "looking"; at: "card" }
   | { type: "searching" }
   | { type: "searched"; query: string; hits: number }
@@ -34,9 +47,12 @@ export type Signal =
 
 type Listener = (signal: Signal) => void;
 let listener: Listener | null = null;
+/** Whoever stands in front of him, as in the walk through. It says whether it took the signal. */
+let front: ((signal: Signal) => boolean) | null = null;
 let waiting: Signal[] = [];
 
 export function tell(signal: Signal) {
+  if (front?.(signal)) return;
   if (listener) listener(signal);
   // He may still be loading. A page tells only one or two things before that.
   else waiting = [...waiting, signal].slice(-4);
@@ -49,5 +65,12 @@ export function onTell(next: Listener): () => void {
   missed.forEach(next);
   return () => {
     if (listener === next) listener = null;
+  };
+}
+
+export function onTellFirst(next: (signal: Signal) => boolean): () => void {
+  front = next;
+  return () => {
+    if (front === next) front = null;
   };
 }

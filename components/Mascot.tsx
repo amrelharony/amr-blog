@@ -4,19 +4,26 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import CompanionBubble from "./CompanionBubble";
 import MascotChat from "./MascotChat";
+import type { Gesture } from "@/lib/companion/gestures";
 import { useCompanion } from "./useCompanion";
 
 export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" | "caution" | "rest" | "write"
   | "birthday" | "compare" | "memo" | "watch" | "sign" | "mini" | "calculate" | "search"
   | "approve" | "bashful" | "celebrate" | "cheer" | "coffee" | "cold" | "doze" | "eureka" | "glance" | "high-five" | "highlight"
   | "inform" | "lantern" | "look-around" | "night" | "point" | "rain" | "read" | "shrug" | "startle" | "sun"
-  | "headphones" | "unplug" | "wake";
+  | "headphones" | "unplug" | "wake"
+  | "company" | "standup" | "follow" | "leaf" | "leafback" | "gasp" | "glasses" | "turn" | "note" | "noted" | "quote" | "lens" | "explain"
+  | "present" | "pointdown" | "hush" | "hurry" | "easy" | "applaud" | "spin" | `say-${Gesture}`;
 export type Side = "left" | "right";
 export interface AmrController {
   setOpen(open: boolean): void;
   react(reaction: Reaction): void;
   /** Plays a reaction if this is a moment for it, and tells whether it was. */
   perform?(reaction: Reaction, direct: boolean): boolean;
+  /** Something he does for as long as it lasts, between his answers. Nothing ends it. */
+  settle?(lasting?: Reaction): void;
+  /** Moves his mouth through a word that is read aloud. Nothing stops it. */
+  speak?(word?: string): void;
   moveTo?(side: Side): void;
   side?(): Side;
   prepareReply?(question: string): void;
@@ -30,7 +37,7 @@ declare global {
   interface Window {
     AmrSprite?: {
       replyPose?(question: string): Reaction | null;
-      mount(host: HTMLElement, options: { assets: string; site: "blog"; inline?: boolean; directed?: boolean }): AmrController;
+      mount(host: HTMLElement, options: { assets: string; site: "blog"; inline?: boolean; directed?: boolean; side?: Side }): AmrController;
     };
     _toggleMascotChat?: () => void;
     /** Opens the chat, with a question to look over and send if one is given. */
@@ -111,7 +118,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=motion-4" strategy="afterInteractive" onReady={() => setReady(true)} />
+      <Script src="/amr-sprite.js?v=reader-5" strategy="afterInteractive" onReady={() => setReady(true)} />
       <button
         className="amr-launcher"
         ref={launcher}

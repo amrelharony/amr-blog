@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Motif } from "@/lib/engraving";
 import type { TocItem } from "@/lib/toc";
 import { clip, passagesMarkdown } from "@/lib/reader/passages";
-import { RATES } from "@/lib/reader/prefs";
+import { RATES, type Prefs } from "@/lib/reader/prefs";
 import { blockAt, readShare, worthResuming } from "@/lib/reader/progress";
 import { tell } from "@/lib/companion/signals";
 import type { ArticleRecording } from "@/lib/queries/recording";
@@ -13,6 +13,7 @@ import { READER_KEYS } from "@/lib/reader-data";
 import { WALK } from "@/components/CompanionBubble";
 import { getReaderStats } from "@/lib/reader-stats";
 import { articleText, blocksOf, bring, copyText, marksOf } from "./dom";
+import { keepCompany } from "./company";
 import { Icon } from "./icons";
 import Passages from "./Passages";
 import Settings from "./Settings";
@@ -165,7 +166,14 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   recording: ArticleRecording | null;
   children: ReactNode;
 }) {
-  const [prefs, update] = usePrefs();
+  const [prefs, save] = usePrefs();
+  const update = useCallback((patch: Prefs) => {
+    const { fontSize, focus, rate } = patch;
+    if (fontSize && fontSize !== prefs.fontSize) tell({ type: "sized", larger: parseFloat(fontSize) > parseFloat(prefs.fontSize ?? "19") });
+    else if ("focus" in patch && !!focus !== !!prefs.focus) tell({ type: "focused", on: !!focus });
+    else if (rate && rate !== (prefs.rate ?? 1)) tell({ type: "paced", faster: rate > (prefs.rate ?? 1) });
+    save(patch);
+  }, [prefs, save]);
   const narration = useNarration(prefs, title, recording);
   const highlights = useHighlights(articleId);
   const [open, setOpen] = useState<{ panel: Panel; place: Place } | null>(null);
@@ -318,12 +326,14 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   const parts = figures.length, nextSlug = next?.slug, nextTitle = next?.title;
   useEffect(() => {
     let spent = 0, before = 0, half = false, done = false;
+    const company = keepCompany(slug);
     const timer = window.setInterval(() => {
       const content = articleText();
       if (document.hidden || !content) return;
       const { top, height } = content.getBoundingClientRect();
       const share = readShare(top, height, innerHeight);
       if (share > 0 && share < 1) spent++;
+      company.look(share);
       // A walk through counts as reading, and so does a page that was opened at its end.
       const pace = spent / (minutes * 60);
       if (!half && before > 0 && share >= 0.5 && share < 1) {
@@ -341,7 +351,10 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
       }
       before = share;
     }, 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      company.leave();
+    };
   }, [articleId, slug, minutes, parts, nextSlug, nextTitle]);
   useEffect(() => {
     const open = () => walk(false);
@@ -435,7 +448,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
         <Tools place="bar" />
       </section>
 
-      {walking && <Walk title={title} points={points} slug={slug} items={items} figures={figures} narration={narration} next={next} top={walking === "top"} onClose={leave} />}
+      {walking && <Walk title={title} points={points} slug={slug} items={items} figures={figures} minutes={minutes} narration={narration} next={next} top={walking === "top"} onClose={leave} />}
       <Terms />
       <Passages highlights={highlights} title={title} url={url} slug={slug} />
     </Shared.Provider>

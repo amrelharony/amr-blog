@@ -119,6 +119,19 @@ export function createDirector(memory: Memory = fresh()) {
       case "selecting": return ambient("glance");
       case "highlighted": return direct("highlight");
       case "listening": return direct(signal.on ? "headphones" : "unplug");
+      case "reading": return direct(signal.on ? "company" : "standup");
+      case "term": return direct("lens");
+      case "noting": return direct("note");
+      case "noted": return direct("noted");
+      case "quoting": return direct("quote");
+      case "sized": return direct(signal.larger ? "glasses" : "mini");
+      case "focused": return direct(signal.on ? "hush" : "easy");
+      case "paced": return direct(signal.faster ? "hurry" : "easy");
+      case "section": return ambient("turn");
+      case "rereading": return ambient("think");
+      case "stuck":
+        return ambient("think", offer(`stuck:${signal.slug}`, now, "Is this part hard going? I can explain it in other words.",
+          { label: "Explain it", ask: `Can you explain this part: “${clip(signal.text, 380)}”` }));
       case "looking": return ambient("point");
       case "searching": return ambient("search");
       case "searched":
@@ -148,8 +161,10 @@ export function createDirector(memory: Memory = fresh()) {
     /** `speech` is false when nothing he says would be seen. It is then kept for later. */
     decide(signal: Signal, now: number, speech = true): Reply | null {
       mute = !speech;
+      // Sitting down beside a reader is no answer to anything, and takes no turn.
+      if (signal.type === "reading") return answer(signal, now);
       // An offer is only made with a movement, so check that he may move before using one up.
-      const quiet = ["arrived", "weather", "commenting", "selecting", "looking", "searching", "halfway", "leaving"].includes(signal.type);
+      const quiet = ["arrived", "weather", "commenting", "selecting", "looking", "searching", "halfway", "leaving", "section", "rereading"].includes(signal.type);
       if (quiet && now - moved < AMBIENT_GAP && !(signal.type === "arrived" && signal.first)) return null;
       const reply = answer(signal, now);
       if (!reply) return null;

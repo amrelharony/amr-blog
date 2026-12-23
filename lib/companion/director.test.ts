@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { createDirector, fresh } from "./director";
-import { onTell, tell, type Signal } from "./signals";
+import { onTell, onTellFirst, tell, type Signal } from "./signals";
 
 const finished = (slug: string, pace = 0.8): Signal =>
   ({ type: "finished", slug, pace, parts: 4, completed: 2, streak: 1, next: { slug: "next", title: "The next one" } });
@@ -96,11 +96,37 @@ test("he puts headphones on for the reading and takes them off after it", () => 
   expect(director.decide({ type: "woke" }, 120_000)).toMatchObject({ pose: "wake", direct: true });
 });
 
+test("he keeps a reader company, and asks once whether a hard paragraph needs explaining", () => {
+  const director = createDirector();
+  expect(director.decide({ type: "reading", on: true }, 0)).toMatchObject({ pose: "company" });
+  // Sitting down is no turn, so the section that follows right after gets its page.
+  expect(director.decide({ type: "section" }, 100)).toMatchObject({ pose: "turn", direct: false });
+  expect(director.decide({ type: "rereading" }, 200)).toBeNull();
+  expect(director.decide({ type: "term", name: "KYC" }, 300)).toMatchObject({ pose: "lens", direct: true });
+  const stuck = { type: "stuck", slug: "a", text: "A long sentence about ledgers." } as const;
+  expect(director.decide(stuck, 90_000)).toMatchObject({ pose: "think", act: { ask: "Can you explain this part: “A long sentence about ledgers.”" } });
+  expect(director.decide(stuck, 200_000)?.say).toBeUndefined();
+  expect(director.decide({ type: "reading", on: false }, 200_100)).toMatchObject({ pose: "standup" });
+});
+
+test("in the walk through he answers there, and hands on the rest", () => {
+  const behind: string[] = [], front: string[] = [];
+  const stop = onTell(({ type }) => behind.push(type));
+  const leave = onTellFirst(({ type }) => { front.push(type); return type === "term"; });
+  tell({ type: "term", name: "KYC" });
+  tell({ type: "saved" });
+  leave();
+  tell({ type: "noted" });
+  stop();
+  expect(front).toEqual(["term", "saved"]);
+  expect(behind).toEqual(["saved", "noted"]);
+});
+
 test("every pose the director uses is a clip of the sprite", () => {
   const sprite = readFileSync(new URL("../../public/amr-sprite.js", import.meta.url), "utf8");
   const source = readFileSync(new URL("./director.ts", import.meta.url), "utf8");
   const poses = new Set([...source.matchAll(/(?:direct|ambient)\("([\w-]+)"/g), ...source.matchAll(/(?:heart|fire|bulb|clap|target): "([\w-]+)"/g),
-    ...source.matchAll(/return "([\w-]+)";/g)].map(([, name]) => name).concat("look-around", "coffee", "doze", "lantern", "celebrate", "shrug", "headphones", "unplug"));
+    ...source.matchAll(/return "([\w-]+)";/g)].map(([, name]) => name).concat("look-around", "coffee", "doze", "lantern", "celebrate", "shrug", "headphones", "unplug", "company", "glasses", "mini", "hush", "hurry", "easy"));
   expect(poses.size).toBeGreaterThan(20);
   for (const pose of poses) {
     expect(sprite.includes(`'${pose}': [`) || sprite.includes(` ${pose}: [`) || sprite.includes(`'${pose}'`), pose).toBe(true);

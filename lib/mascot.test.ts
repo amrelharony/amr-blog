@@ -42,13 +42,15 @@ test("the registered figure resolves all 200 parts and 79 full-body poses", () =
 test("each clip drawn frame by frame uses the eight cells of a transparent sheet", () => {
   const rows = [...script.matchAll(/^ +(\w+): \[film\+'(\w+)','(\d+)',\[([\d,]+)\],(\d)\]/gm)];
   assert.deepEqual(rows.map(row => row[1]).sort(),
-    ["carried", "doze", "headphones", "land", "tumble", "unplug", "wake", "walk"]);
+    ["applaud", "carried", "chuckle", "company", "doze", "easy", "explain", "follow", "gasp", "glasses", "headphones", "hurry", "hush", "land",
+      "leaf", "leafback", "lens", "note", "noted", "pointdown", "present", "quote", "tumble", "turn", "unplug", "wake", "walk"]);
   const used = new Map<string, Set<string>>();
   for (const [, name, sheet, order, times, still] of rows) {
     assert.equal(times.split(",").length, order.length, name);
     assert.match(order + still, /^[0-7]+$/, name);
     used.set(sheet, new Set([...used.get(sheet) ?? [], ...order]));
   }
+  assert.equal(used.size, 9);
   for (const [sheet, cells] of used) {
     const data = readFileSync(new URL(`../public/amr-motion/${sheet}.webp`, import.meta.url));
     assert.equal(data.toString("ascii", 8, 16), "WEBPVP8X", sheet);

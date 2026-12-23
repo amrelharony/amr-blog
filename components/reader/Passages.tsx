@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { tell } from "@/lib/companion/signals";
 import { clip, passageUrl } from "@/lib/reader/passages";
 import { articleText, copyText, marksOf, offsetOf } from "./dom";
 import { Floating, boxOf, type Box } from "./Floating";
@@ -121,12 +122,20 @@ export default function Passages({ highlights, title, url, slug }: { highlights:
     setPicked(null);
   }, []);
   const shut = useCallback(() => {
-    if (open && note.current) change(open.id, { note: note.current.value.trim() || null });
+    if (open && note.current) {
+      const words = note.current.value.trim() || null;
+      if (words && words !== item?.note) tell({ type: "noted" });
+      change(open.id, { note: words });
+    }
     setOpen(null);
-  }, [open, change]);
+  }, [open, item?.note, change]);
 
   async function copy(text: string) {
     say(await copyText(text) ? "Copied" : "Select the text to copy it");
+  }
+  function quoteOf(text: string) {
+    setQuote(text);
+    tell({ type: "quoting" });
   }
   function ask(text: string) {
     window._openMascotChat?.(`Can you explain this part: “${clip(text, 380)}”`);
@@ -149,7 +158,7 @@ export default function Passages({ highlights, title, url, slug }: { highlights:
               setOpen({ id, box: picked.box });
               done();
             }}><Icon name="note" size={18} />Note</button>
-            <TextActions onAsk={() => { ask(picked.passage.text); done(); }} onShare={() => { setQuote(picked.passage.text); done(); }}
+            <TextActions onAsk={() => { ask(picked.passage.text); done(); }} onShare={() => { quoteOf(picked.passage.text); done(); }}
               onCopy={() => { void copy(picked.passage.text); done(); }} />
           </div>
         </Floating>
@@ -158,10 +167,12 @@ export default function Passages({ highlights, title, url, slug }: { highlights:
         <Floating box={open.box} label="Highlight" onClose={shut}>
           <div className="rd-note">
             <textarea key={item.id} ref={note} defaultValue={item.note ?? ""} rows={3} maxLength={2000} aria-label="Your note"
-              placeholder="Add a note for yourself" data-focus={item.note ? undefined : ""} />
+              placeholder="Add a note for yourself" onInput={(event) => {
+                if (event.currentTarget.value.length % 40 === 1) tell({ type: "noting" });
+              }} data-focus={item.note ? undefined : ""} />
             <div className="rd-actions">
               <span className="rd-colors"><Colors value={item.color} onPick={(color) => change(item.id, { color })} /></span>
-              <TextActions onAsk={() => { ask(item.text); shut(); }} onShare={() => { setQuote(item.text); shut(); }}
+              <TextActions onAsk={() => { ask(item.text); shut(); }} onShare={() => { quoteOf(item.text); shut(); }}
                 onCopy={() => { void copy(item.text); shut(); }} />
               <button type="button" onClick={() => { setOpen(null); remove(item.id); }}><Icon name="bin" size={18} />Remove</button>
               <button type="button" className="rd-done" onClick={shut}>Done</button>

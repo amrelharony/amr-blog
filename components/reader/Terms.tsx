@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { tell } from "@/lib/companion/signals";
 import { termById, type Term } from "@/lib/reader/terms";
 import { Floating, boxOf, type Box } from "./Floating";
 import { Icon } from "./icons";
@@ -19,6 +20,7 @@ export default function Terms() {
         event.preventDefault();
       } else if (!getSelection()?.isCollapsed) return;
       from.current = element;
+      tell({ type: "term", name: term.name });
       setOpen({ term, box: boxOf(element.getBoundingClientRect()) });
     };
     document.addEventListener("click", show);

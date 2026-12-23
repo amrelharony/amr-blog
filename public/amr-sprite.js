@@ -146,13 +146,43 @@
     walk: [film+'walk','01234567',[105,105,105,105,105,105,105,105],3],
     // Headphones on, nodding along for as long as an article is read aloud.
     headphones: [film+'headphones','012345434546',[420,420,520,560,480,560,480,560,480,560,480,900],3],
-    unplug: [film+'headphones','7',[1100],7]
+    unplug: [film+'headphones','7',[1100],7],
+    // Reading along: standing beside a page, or on the floor beside an article.
+    follow: [film+'study','0120120120345',[760,700,760,720,700,780,740,700,820,420,130,130,160],1],
+    leaf: [film+'study','3456',[120,130,140,900],6],
+    leafback: [film+'study','5436',[120,130,140,700],6],
+    gasp: [film+'study','7',[1300],7],
+    glasses: [film+'study','616',[900,420,700],6],
+    company: [film+'sit','01201260120340125',[800,760,820,780,760,820,130,800,740,780,140,150,420,760,780,820,1100],1],
+    turn: [film+'sit','234015',[260,140,150,700,700,900],5],
+    chuckle: [film+'sit','57',[500,1200],7],
+    // Notes, cards and words.
+    note: [film+'note','0101231',[420,360,420,360,900,520,700],1],
+    noted: [film+'note','454',[620,480,700],4],
+    quote: [film+'note','67',[620,1100],7],
+    lens: [film+'lens','0123',[620,760,520,900],3],
+    explain: [film+'lens','454',[900,700,900],5],
+    present: [film+'lens','7',[2200],7],
+    pointdown: [film+'lens','6',[1500],6],
+    hush: [film+'calm','0121',[520,600,420,600],1],
+    hurry: [film+'calm','34',[700,900],4],
+    easy: [film+'calm','56',[1300,900],6],
+    applaud: [film+'calm','7676',[260,200,260,900],7]
   });
+  // Explaining, one gesture for each sentence. The mouth is moved by speak().
+  for (const gesture of 'open point up two three small grow care ask heart calm firm jacket clap easy down'.split(' ')) {
+    clips['say-'+gesture]=['life/coach','012',[1000,1500,1600],1];
+  }
   const filmed = name => Object.hasOwn(clips,name) && clips[name][0].startsWith(film);
   // These go on until something ends them, from the beat given here.
-  const looping = new Map([['doze',2],['gust',0],['carried',1],['walk',0],['headphones',3]]);
+  const looping = new Map([['doze',2],['gust',0],['carried',1],['walk',0],['headphones',3],
+    ['follow',0],['company',0],...Object.keys(clips).filter(name=>name.startsWith('say-')).map(name=>[name,0])]);
+  // What he does for as long as something lasts, the more important first, and what ends it.
+  const moods = {headphones:'unplug',company:'standup',follow:''};
+  // Drawn without joints to breathe with, and not on his feet for a step or a fall.
+  const breathing = name => name.startsWith('say-') || filmed(name) && !/^(walk|carried|tumble|land)$/.test(name);
   // Drawn toward the page from the right side of the screen.
-  const sided = new Set(['point','inform']);
+  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown',...Object.keys(clips).filter(name=>name.startsWith('say-'))]);
   const sideKey = 'amr-side-v1';
 
   // Each row starts with a familiar response. Repeating a deliberate press
@@ -716,7 +746,7 @@
 
   // With `directed`, the page decides what he reacts to (components/useCompanion.ts) and
   // he can be carried and walk along the bottom of the window. Without it he guesses.
-  function mount(host, {assets,site,inline=false,directed=false}) {
+  function mount(host, {assets,site,inline=false,directed=false,side:given='right'}) {
     mounted.get(host)?.destroy();
     const folder = new URL(assets, document.baseURI);
     const figure = document.createElement('span');
@@ -750,8 +780,10 @@
     let stopSensors, hoverTimer, hoverZone, trailingGaze, pendingPoint;
     let lastContact = '', lastRelease = -Infinity, nextHover = 0, contactIndex = 0;
     let nextAmbient=0, lastScroll=-Infinity, gazeSlot=4, offline=!navigator.onLine;
-    let side = directed && saved('localStorage',sideKey)==='left' ? 'left' : 'right';
+    let side = directed && saved('localStorage',sideKey)==='left' ? 'left' : given;
     let mood=null; // What he goes back to instead of resting.
+    const lasting=new Set();
+    let lip, lipTimer, words=0, breath;
     let moving=false, trip=0, stride, after=null, drag=null, home=side, homeTimer;
     if (directed) {
       host.dataset.side=side;
@@ -764,13 +796,14 @@
       !Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]:not([hidden]):not([aria-hidden=true])'))
         .some(el=>el.getClientRects().length && getComputedStyle(el).visibility==='visible') &&
       (document.activeElement===allowedField || !document.activeElement?.matches('input,textarea,select,[contenteditable=true]'));
-    const available = () => !pose || pose==='rest' || pose==='gaze' || pose==='blink';
+    const available = () => !pose || pose==='rest' || pose==='gaze' || pose==='blink' ||
+      pose===mood && mood!=='headphones';
     const balancing = () => !inline && !!stopSensors && !quiet();
     const tracking = () => figure.amrGyro && performance.now()-figure.amrGyro.at<450;
     // The greeting may still be downloading when the visitor looks around.
     // Let a fresh glance replace that greeting, never an intentional gesture.
     let greetingSequence = -1;
-    const canLook = () => available() || sequence===greetingSequence;
+    const canLook = () => available() && pose!==mood || sequence===greetingSequence;
     const url = file => new URL(file+'.webp?v=portrait-279',folder).href;
     function load(file) {
       if (!cache.has(file)) {
@@ -803,7 +836,7 @@
     // The original gaze sheet can paint immediately, even if this import fails.
     async function loadPortrait() {
       if (portrait || navigator.connection?.saveData || !live()) return;
-      library.art ||= import(new URL('../amr-279/renderer.js?v=motion-4',folder).href).catch(() => null);
+      library.art ||= import(new URL('../amr-279/renderer.js?v=reader-5',folder).href).catch(() => null);
       const api = await library.art;
       if (!api?.supports || !api.paint || !api.timing || disposed || navigator.connection?.saveData) return;
       portrait = api;
@@ -834,11 +867,15 @@
       const {canvas,g}=portraitSurface;
       if (!g) return false;
       const {name,slot,beat,timing,file}=state;
+      // Beside a page he is large, and his face has to be sharp.
+      const size=name.startsWith('say-') && sprite.clientHeight*devicePixelRatio>300 ? 2 : 1;
+      if (canvas.width!==192*size) {canvas.width=192*size;canvas.height=256*size;}
       const id=sequence;
       const redraw=()=>{
         if (live() && id===sequence && frame===state && pose===name) render(state);
       };
-      if (!portrait.paint(canvas,{name,slot,beat,timing,file,quiet:quiet(),inline},redraw)) return false;
+      if (!portrait.paint(canvas,{name,slot,beat,timing,file,quiet:quiet(),inline,
+        mouth:lip,blink:!!lip && words%13===0},redraw)) return false;
       rig?.AmrProportions.clear(sprite);
       if (stillCanvas) { stillCanvas.remove(); stillCanvas=undefined; }
       if (canvas.parentElement!==sprite) sprite.replaceChildren(canvas);
@@ -848,7 +885,7 @@
       if (rig) {
         // Only the native clips have measured joints. Standalone
         // poses use their own silhouette without applying a different pose's mesh.
-        const skeleton = namedPose.test(name) ? null : rig.AmrSkeleton.bind(cell,quiet());
+        const skeleton = namedPose.test(name) || name.startsWith('say-') ? null : rig.AmrSkeleton.bind(cell,quiet());
         rig.AmrSkeleton.draw(sprite,skeleton,portraitSurface,name,
           {timing,phase:name==='caution'?'invalid':undefined},beat,mirror);
       }
@@ -915,6 +952,15 @@
       sprite.style.background = surface || drawStill(image,slot,cols,rows) ? '' :
         'url("'+image.src+'") '+position+' / '+cols*100+'% '+rows*100+'% no-repeat';
       return true;
+    }
+    // A drawing without joints still takes a breath, and leans into a new gesture.
+    function breathe(name,fresh) {
+      const wanted=!quiet() && breathing(name);
+      if (!wanted) { breath?.cancel(); breath=undefined; return; }
+      sprite.style.transformOrigin='50% 100%';
+      breath ||= sprite.animate?.([{scale:'1 1'},{scale:'1.004 1.011'},{scale:'1 1'}],{duration:3400,iterations:Infinity,easing:'ease-in-out'});
+      if (fresh && name!=='doze') sprite.animate?.([{rotate:'0deg',scale:'1.012 .972'},{rotate:(side==='left'?1:-1)*1.1+'deg',scale:'.996 1.016'},{rotate:'0deg',scale:'1 1'}],
+        {duration:300,easing:'ease-out'});
     }
     function idle() {
       clearTimeout(sleepTimer);
@@ -1055,6 +1101,7 @@
         if (!live() || sequence!==id) return;
         const slot = slotOverride ?? (quiet() ? still : Number(order[beat]));
         frame={file,slot,name,image,beat,timing};
+        breathe(name,beat===first);
         if (!render(frame) && fallbackTimer===undefined) {
           fallbackTimer=setTimeout(fallback,300);
         }
@@ -1104,17 +1151,54 @@
     // A direct answer replaces what he is doing. Anything else waits for a quiet moment,
     // and is dropped if there is none. Tells whether he does it.
     function perform(name,direct) {
-      if (name==='headphones') mood=name;
-      else if (name==='unplug') {
-        // Nothing to take off if he never got to put them on.
-        if (!mood) return false;
-        mood=null;
-        if (pose!=='headphones') return false;
-      } else if (name==='wake' && pose!=='doze') return false;
+      if (Object.hasOwn(moods,name)) {
+        settle(name);
+        return true;
+      }
+      const ended=Object.keys(moods).find(key=>moods[key]===name);
+      if (ended) {
+        const doing=pose===ended;
+        if (!lasting.delete(ended)) return false;
+        mood=Object.keys(moods).find(key=>lasting.has(key)) ?? null;
+        // Nothing to take off or put away if something else came between.
+        if (!doing || !onStage()) return false;
+        react(Object.hasOwn(clips,name)?name:'rest');
+        return true;
+      }
+      if (name==='wake' && pose!=='doze') return false;
       if (!onStage() || hold || drag || moving) return false;
       if (!direct && (!available() || !calm(document.activeElement))) return false;
       react(name);
       return true;
+    }
+
+    /** Something he goes on doing between his answers. Without a name he stops all of it. */
+    function settle(name) {
+      const before=mood;
+      if (name) lasting.add(name);
+      else lasting.clear();
+      mood=Object.keys(moods).find(key=>lasting.has(key)) ?? null;
+      if (mood===before || !onStage() || hold || drag || moving) return;
+      if (!pose || available() || pose===before || mood==='headphones') react(mood || 'rest');
+    }
+    /** Moves his mouth through a word that is being read. Without one he stops talking. */
+    function speak(word) {
+      clearTimeout(lipTimer);
+      if (!word) {
+        if (lip===undefined) return;
+        lip=undefined;
+        if (live() && frame?.name.startsWith('say-')) render(frame);
+        return;
+      }
+      if (!live() || quiet() || !frame?.name.startsWith('say-') || !portrait?.mouths) return;
+      const shapes=portrait.mouths(word);
+      words++;
+      let i=0;
+      (function next() {
+        lip=shapes[i++] || 'mouth-rest';
+        if (live() && frame?.name.startsWith('say-')) render(frame);
+        if (i<=shapes.length) lipTimer=setTimeout(next,72);
+      })();
     }
 
     let heading=1;
@@ -1478,6 +1562,7 @@
     function reset() {
       ++sequence;
       clearTimeout(fallbackTimer);
+      clearTimeout(lipTimer);
       clearDetail();
       if (!inline) {
         if (quiet()) host.removeAttribute('aria-keyshortcuts');
@@ -1620,7 +1705,7 @@
       const name=replyPose(question);
       if (name) preload(name);
     }
-    const controller={react,perform,moveTo:next=>walkTo(next,true),side:()=>side,
+    const controller={react,perform,settle,speak,moveTo:next=>walkTo(next,true),side:()=>side,
       prepareReply,setOpen,enableMotion,disableMotion,motionStatus,markOffered,destroy};
     mounted.set(host,controller);
     if (!inline) announceMotion();
