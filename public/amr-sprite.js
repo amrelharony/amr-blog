@@ -1735,7 +1735,7 @@
       },options);
     }
     // The ground moves under his feet when the window gets another size.
-    let wideness=innerWidth, resizeTimer, nextSlip=0;
+    let wideness=window.innerWidth, resizeTimer, nextSlip=0;
     function feelSize() {
       clearTimeout(resizeTimer);
       const now=performance.now();

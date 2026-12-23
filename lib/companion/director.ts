@@ -198,7 +198,8 @@ export function createDirector(memory: Memory = fresh()) {
       case "clattered": return direct("ears");
       case "circled": return direct("dizzy");
       case "pressed": return ambient(MEANINGS.find(([words]) => words.test(signal.label))?.[1] ?? null);
-      case "leaving": return ambient("goodbye");
+      // Whoever reads is only looking something up, and he keeps his seat.
+      case "leaving": return seated ? null : direct("goodbye");
       case "returned": return ambient(signal.away >= 60_000 ? "wave" : null);
       // Someone who reads often moves nothing for a while, and is not left for that.
       case "idle": {
@@ -221,7 +222,7 @@ export function createDirector(memory: Memory = fresh()) {
       // Sitting down beside a reader is no answer to anything, and takes no turn.
       if (signal.type === "reading") return answer(signal, now);
       // An offer is only made with a movement, so check that he may move before using one up.
-      const quiet = ["arrived", "weather", "selecting", "looking", "pressed", "searching", "halfway", "leaving", "section", "rereading"].includes(signal.type);
+      const quiet = ["arrived", "weather", "selecting", "looking", "pressed", "searching", "halfway", "section", "rereading"].includes(signal.type);
       if (quiet && now - moved < (signal.type === "looking" || signal.type === "pressed" ? LOOKING_GAP : AMBIENT_GAP) && !(signal.type === "arrived" && signal.first)) return null;
       const reply = answer(signal, now);
       if (!reply) return null;
