@@ -832,7 +832,7 @@
     async function loadFigure() {
       if (navigator.connection?.saveData || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=live-3',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=live-4',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || navigator.connection?.saveData) return;
@@ -879,7 +879,7 @@
     // The original gaze sheet can paint immediately, even if this import fails.
     async function loadPortrait() {
       if (portrait || navigator.connection?.saveData || !live()) return;
-      library.art ||= import(new URL('../amr-279/renderer.js?v=live-3',folder).href).catch(() => null);
+      library.art ||= import(new URL('../amr-279/renderer.js?v=live-4',folder).href).catch(() => null);
       const api = await library.art;
       if (!api?.supports || !api.paint || !api.timing || disposed || navigator.connection?.saveData) return;
       portrait = api;
@@ -1357,7 +1357,7 @@
         const {STRIDE:reach,OFF:start,HALT:end}=joints;
         const size=sprite.getBoundingClientRect().height/256 || .5, steps=Math.abs(gap)/size/reach;
         const duration=Math.min(4400,Math.max(560,steps/1.7*1000)), kept=Math.min(1,2.4/(steps/duration*1000));
-        // He stops with his feet side by side.
+        // He stops on a whole step, and then draws the other foot up.
         const full=Math.max(.5,Math.round((steps*kept+start-end)*2)/2)+end-start;
         const way=host.animate([{translate:gap+'px 0'},{translate:'0 0'}],{duration,delay,fill:'backwards',easing:'cubic-bezier(.3,.1,.7,.95)'});
         stride=[way];

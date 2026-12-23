@@ -539,8 +539,8 @@ function drawArm(arm, now, side, bend, seen) {
 const GAIT = { thigh: [24, 19, 8, -3, -13, -22, -16, 4, 20, 27], knee: [3, 14, 10, 5, 6, 14, 40, 60, 48, 16], toes: [18, 1, 0, 0, -3, -20, -50, -44, -12, 12] };
 /** How far two steps take him. */
 export const STRIDE = 134;
-/** How far into them he is when he sets off, and when he stops with his feet side by side. */
-export const OFF = .3, HALT = .22;
+/** How far into them he is when he sets off, and when he stops: in both his front foot is about to come down. */
+export const OFF = .88, HALT = .85;
 function gait(curve, phase) {
   const at = (phase % 1 + 1) % 1 * 10, i = Math.floor(at), t = at - i, [a, b, c, d] = [-1, 0, 1, 2].map(j => curve[(i + j + 10) % 10]);
   return b + t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))) / 2;

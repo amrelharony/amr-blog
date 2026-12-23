@@ -58,8 +58,8 @@ export const takes = {
   shift: ['shift#1 160', 'shift#2 1500 620', 'shift#3 900 520', 'shift#4 2200 560', 'shift#5 1900 560', 'shift#6 2300 600', 'shift#7 2100 620', 'shift#8 700 560'],
   setoff: ['setoff#1 80', 'setoff#2 100 100', 'setoff#3 100 100', 'setoff#4 110 110', 'setoff#5 110 110'],
   'setoff-left': ['setoff#6 110', 'setoff#7 120 120', 'setoff#8 120 120'],
-  'arrive-left': ['setoff#6 160'],
-  arrive: ['setoff#3 140', 'setoff#2 170 170', 'setoff#1 170 170']
+  'arrive-left': ['setoff#7 120', 'setoff#6 180 160'],
+  arrive: ['setoff#4 120', 'setoff#3 160 150', 'setoff#2 170 170', 'setoff#1 170 170']
 };
 /** The beat a long press keeps, and the one a lasting movement starts again from. */
 export const keeps = { laugh: 3, celebrate: 4, cheer: 3, jump: 3, peek: 3, 'pickup-book': 4, watch: 1, hush: 1, microphone: 1 };
