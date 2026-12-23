@@ -13,7 +13,7 @@ export type ToolEvent =
   | { tool: "cases"; did: "first" | "exception" | "answer" }
   | { tool: "quote"; did: "opened" | "light" | "dark" | "saved" | "shared" | "linked" | "failed" }
   | { tool: "palette"; did: "typing" | "found" | "nothing" | "light" | "dark" | "auto"; query?: string }
-  | { tool: "settings"; did: "light" | "dark" | "sepia" | "font" | "spacing" | "width" | "figures" | "voice" | "reset" }
+  | { tool: "settings"; did: "light" | "dark" | "sepia" | "font" | "spacing" | "wider" | "narrower" | "figures" | "voice" | "reset" }
   | { tool: "term"; name: string }
   | { tool: "library"; did: "exported" | "imported" | "failed" | "removed" | "cleared" }
   | { tool: "pdf"; did: "opened" | "next" | "back" | "saved" | "failed" };
@@ -32,7 +32,8 @@ function month({ month, year, count, days, rank, before }: Extract<ToolEvent, { 
   if (count <= 2) return { pose: "mini", say: `A quiet month: ${many(count)}.` };
   if (before && before.count !== count) {
     const more = count - before.count;
-    return { pose: "compare", say: `${Math.abs(more).toLocaleString("en-US")} ${more > 0 ? "more" : "fewer"} than ${before.name}.` };
+    // The fuller month is the heavier one, and the later one is on the right.
+    return { pose: more > 0 ? "weigh-right" : "weigh-left", say: `${Math.abs(more).toLocaleString("en-US")} ${more > 0 ? "more" : "fewer"} than ${before.name}.` };
   }
   return { pose: "present", say: `${many(count)} in ${name}. Each window is one.` };
 }
@@ -48,26 +49,39 @@ function topic({ topic, count, rank, friend }: Extract<ToolEvent, { tool: "topic
 
 const CASES: Record<string, ToolAnswer> = {
   first: { pose: "watch", say: "A first check takes 3 minutes." },
-  exception: { pose: "with-hourglass", say: "An exception takes 11: the check, and 8 minutes more." },
-  answer: { pose: "applaud", say: "Did you get 15 too?" },
+  exception: { pose: "unsure", say: "An exception takes 11: the check, and 8 minutes more." },
+  answer: { pose: "result", say: "Did you get 15 too?" },
 };
 const QUOTE: Record<string, ToolAnswer> = {
   opened: { pose: "quote" }, light: { pose: "sun" }, dark: { pose: "night" }, saved: { pose: "approve" },
-  shared: { pose: "high-five" }, linked: { pose: "nod" }, failed: { pose: "shrug" },
+  shared: { pose: "sent" }, linked: { pose: "nod" }, failed: { pose: "puzzled" },
 };
 const PALETTE: Record<string, ToolAnswer> = {
-  typing: { pose: "search" }, found: { pose: "approve" }, nothing: { pose: "shrug" },
+  typing: { pose: "search" }, found: { pose: "eureka" }, nothing: { pose: "puzzled" },
   light: { pose: "sun" }, dark: { pose: "night" }, auto: { pose: "nod" },
 };
 const SETTINGS: Record<string, ToolAnswer> = {
   light: { pose: "sun" }, dark: { pose: "night" }, sepia: { pose: "coffee" }, font: { pose: "write" }, spacing: { pose: "say-grow" },
-  width: { pose: "say-open" }, figures: { pose: "drawn" }, voice: { pose: "listen" }, reset: { pose: "easy" },
+  wider: { pose: "pull-right" }, narrower: { pose: "pull-left" }, figures: { pose: "drawn" }, voice: { pose: "listen" }, reset: { pose: "easy" },
 };
 const LIBRARY: Record<string, ToolAnswer> = {
-  exported: { pose: "approve" }, imported: { pose: "sign" }, failed: { pose: "caution" }, removed: { pose: "nod" }, cleared: { pose: "easy" },
+  exported: { pose: "sent" }, imported: { pose: "pickup-book" }, failed: { pose: "wobble" }, removed: { pose: "nod" }, cleared: { pose: "easy" },
 };
 const PDF: Record<string, ToolAnswer> = {
-  opened: { pose: "glasses" }, next: { pose: "leaf" }, back: { pose: "leafback" }, saved: { pose: "approve" }, failed: { pose: "shrug" },
+  opened: { pose: "glasses" }, next: { pose: "leaf" }, back: { pose: "leafback" }, saved: { pose: "sign" }, failed: { pose: "puzzled" },
+};
+
+/** What a tool will probably ask him for once it is in use, so that his drawings are there in time. */
+export const NEXT: Record<ToolEvent["tool"], Reaction[]> = {
+  archive: ["weigh-right", "cheer", "gasp"],
+  topics: ["cheer"],
+  cases: ["unsure", "watch"],
+  quote: ["quote", "sent"],
+  palette: ["search"],
+  settings: ["pull-right", "drawn"],
+  term: ["explain"],
+  library: ["sent", "pickup-book"],
+  pdf: ["leaf"],
 };
 
 export function answerTool(event: ToolEvent): ToolAnswer {

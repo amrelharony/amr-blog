@@ -61,7 +61,7 @@ function holding(text: string): Reaction | null {
 /** What he does when a page opens and there is nothing to say. */
 function settle(path: string, hour: number, title = ""): Reaction | null {
   if (path.startsWith("/p/")) return holding(title) ?? "read";
-  if (path.startsWith("/podcast")) return "listen";
+  if (path.startsWith("/podcast")) return "microphone";
   if (path.startsWith("/library")) return "sign";
   if (/^\/(archive|search|tags?|category)\b/.test(path)) return "search";
   if (path.startsWith("/review")) return "memo";
@@ -78,6 +78,9 @@ function weather({ temp, code, isDay }: { temp: number; code: number; isDay: boo
 
 export function createDirector(memory: Memory = fresh()) {
   let moved = -Infinity, offered = -Infinity;
+  let sections = 0, hammered = 0;
+  /** He sits beside someone who reads. */
+  let seated = false;
   let mute = false;
   let last: { pose: Reaction; at: number } | null = null;
 
@@ -112,7 +115,7 @@ export function createDirector(memory: Memory = fresh()) {
           : {});
       }
       case "lost":
-        return direct("shrug", offer("lost", now, "This page is gone. Let’s find what you were after.", { label: "Search", href: "/search" }));
+        return direct("puzzled", offer("lost", now, "This page is gone. Let’s find what you were after.", { label: "Search", href: "/search" }));
       case "weather": {
         const pose = memory.weathered ? null : weather(signal);
         if (pose) memory.weathered = true;
@@ -121,17 +124,19 @@ export function createDirector(memory: Memory = fresh()) {
       case "theme": return direct(signal.light ? "sun" : "night");
       case "reacted": return direct(REACTIONS[signal.key] ?? "approve");
       case "liked": return direct("approve");
-      case "commenting": return ambient("listen");
-      case "commented": return direct("thanks", word("commented", "Thank you for joining the discussion."));
+      case "commenting": return ambient("typing");
+      case "commented": return direct("sent", word("commented", "Thank you for joining the discussion."));
       case "subscribed": return direct("celebrate", word("subscribed", "One more step: confirm it from your inbox."));
       case "refused": return direct("caution");
       case "copied": return direct("nod");
       case "shared": return direct("high-five", word("shared", "Thanks for passing it on."));
-      case "saved": return direct("sign");
+      case "saved": return direct("pickup-book");
       case "selecting": return ambient("glance");
       case "highlighted": return direct("highlight");
       case "listening": return direct(signal.on ? "headphones" : "unplug");
-      case "reading": return direct(signal.on ? "company" : "standup");
+      case "reading":
+        seated = signal.on;
+        return direct(seated ? "company" : "standup");
       case "term": return direct("lens");
       case "noting": return direct("note");
       case "noted": return direct("noted");
@@ -139,12 +144,12 @@ export function createDirector(memory: Memory = fresh()) {
       case "sized": return direct(signal.larger ? "lens" : "mini");
       case "focused": return direct(signal.on ? "hush" : "easy");
       case "paced": return direct(signal.faster ? "hurry" : "easy");
-      case "section": return ambient("turn");
+      case "section": return ambient(sections++ % 3 === 2 ? "chuckle" : "turn");
       case "rereading": return ambient("think");
       case "stuck":
         return ambient("think", offer(`stuck:${signal.slug}`, now, "Is this part hard going? I can explain it in other words.",
           { label: "Explain it", ask: `Can you explain this part: “${clip(signal.text, 380)}”` }));
-      case "looking": return ambient(holding(signal.about) ?? "point");
+      case "looking": return ambient(holding(signal.about) ?? "peek");
       case "browsing": {
         const words = offer("pick", now, "Can’t choose? I can pick one for you.", { label: "Pick one for me", pick: true });
         return words.say ? direct("say-open", words) : null;
@@ -152,7 +157,7 @@ export function createDirector(memory: Memory = fresh()) {
       case "searching": return ambient("search");
       case "searched":
         if (signal.hits) return ambient("approve");
-        return direct("shrug", offer(`none:${signal.query.toLowerCase()}`, now, `Nothing here for “${clip(signal.query, 40)}”. Ask me instead?`,
+        return direct("puzzled", offer(`none:${signal.query.toLowerCase()}`, now, `Nothing here for “${clip(signal.query, 40)}”. Ask me instead?`,
           { label: "Ask Amr", ask: `What can you tell me about ${clip(signal.query, 120)}?` }));
       case "halfway":
         return signal.pace < SKIMMED / 2 ? direct("inform", walk(signal.slug, signal.parts, now)) : ambient("nod");
@@ -164,10 +169,11 @@ export function createDirector(memory: Memory = fresh()) {
         return direct("cheer", offer(`finished:${slug}`, now, next ? `${count} Next: “${clip(next.title, 70)}”` : count,
           next && { label: "Read next", href: `/p/${next.slug}` }));
       }
-      case "hammered": return direct("startle");
+      case "hammered": return direct(hammered++ % 2 ? "laugh" : "startle");
       case "leaving": return ambient("wave");
       case "returned": return ambient(signal.away >= 60_000 ? "wave" : null);
-      case "idle": return { pose: (["look-around", "coffee", "doze"] as const)[signal.stage - 1], direct: false };
+      // Someone who reads often moves nothing for a while, and is not left for that.
+      case "idle": return { pose: (seated ? ["turn", "chuckle", "doze"] as const : ["look-around", "coffee", "doze"] as const)[signal.stage - 1], direct: false };
       case "woke": return direct("wake");
       case "tool": return direct(answerTool(signal.event).pose);
     }
@@ -181,7 +187,7 @@ export function createDirector(memory: Memory = fresh()) {
       // Sitting down beside a reader is no answer to anything, and takes no turn.
       if (signal.type === "reading") return answer(signal, now);
       // An offer is only made with a movement, so check that he may move before using one up.
-      const quiet = ["arrived", "weather", "commenting", "selecting", "looking", "searching", "halfway", "leaving", "section", "rereading"].includes(signal.type);
+      const quiet = ["arrived", "weather", "selecting", "looking", "searching", "halfway", "leaving", "section", "rereading"].includes(signal.type);
       if (quiet && now - moved < (signal.type === "looking" ? LOOKING_GAP : AMBIENT_GAP) && !(signal.type === "arrived" && signal.first)) return null;
       const reply = answer(signal, now);
       if (!reply) return null;

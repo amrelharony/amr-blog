@@ -505,7 +505,9 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
 /* Beside the title of a panel, as in the chat. */
 .amr-guide[data-fit=tile] { flex: none; width: 84px; height: 63px; margin: 4px 12px 4px 0 }
 .amr-guide[data-fit=tile] .amr-guide-window { overflow: hidden; border-radius: 14px; background: radial-gradient(circle at 54% 30%, var(--bg2), transparent 75%), var(--glow) }
-.amr-guide[data-fit=tile] .amr-guide-host { inset: 4px auto auto 4px; width: 94px; height: 125px }
+.amr-guide[data-fit=tile] .amr-guide-host { inset: 4px auto auto 4px; width: 94px; height: 125px; transform-origin: 50% 0; transition: scale .4s cubic-bezier(.3, .1, .3, 1) }
+/* Close to his face while he waits, and further off when he does something, so that his hands are in the picture. */
+.amr-guide[data-fit=tile] .amr-guide-host:has(.amr-figure[data-pose]:not([data-pose=rest], [data-pose=gaze], [data-pose=blink])) { scale: .74 }
 @keyframes amr-guide-in { from { opacity: 0; translate: 0 18% } }
 @keyframes amr-guide-up { from { translate: 0 60%; opacity: 0 } }
 @media (max-width: 600px) {
@@ -513,6 +515,6 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   .amr-guide-says { font-size: 13px }
 }
 @media (prefers-reduced-motion: reduce) {
-  .amr-guide, .amr-guide-says, .amr-launcher .amr-figure { animation: none !important; transition: none }
+  .amr-guide, .amr-guide-says, .amr-guide .amr-guide-host, .amr-launcher .amr-figure { animation: none !important; transition: none }
 }
 @media print { .amr-guide { display: none !important } }

@@ -11,6 +11,7 @@ export type Signal =
   | { type: "theme"; light: boolean }
   | { type: "reacted"; key: string }
   | { type: "liked" }
+  /** Writing a comment, or an address for the newsletter. */
   | { type: "commenting" }
   | { type: "commented" }
   | { type: "subscribed" }

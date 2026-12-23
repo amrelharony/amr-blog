@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Motif } from "@/lib/engraving";
 import type { TocItem } from "@/lib/toc";
 import { clip, passagesMarkdown } from "@/lib/reader/passages";
-import { RATES, type Prefs } from "@/lib/reader/prefs";
+import { RATES, WIDTHS, type Prefs } from "@/lib/reader/prefs";
 import { blockAt, readShare, worthResuming } from "@/lib/reader/progress";
 import { tell } from "@/lib/companion/signals";
 import ToolGuide from "@/components/ToolGuide";
@@ -177,7 +177,8 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
     else if (Object.values(patch).every((value) => value === undefined) && !("voice" in patch && Object.keys(patch).length === 1)) tell({ type: "tool", event: { tool: "settings", did: "reset" } });
     else if ("theme" in patch) tell({ type: "tool", event: { tool: "settings", did: (["light", "dark", "sepia"] as const).find((name) => name === patch.theme) ?? "reset" } });
     else {
-      const did = (["font", "spacing", "width", "figures", "voice"] as const).find((name) => (name === "font" ? "fontFamily" : name) in patch);
+      const did = patch.width ? patch.width > (prefs.width ?? WIDTHS[1][1]) ? "wider" : "narrower"
+        : (["font", "spacing", "figures", "voice"] as const).find((name) => (name === "font" ? "fontFamily" : name) in patch);
       if (did) tell({ type: "tool", event: { tool: "settings", did } });
     }
     save(patch);

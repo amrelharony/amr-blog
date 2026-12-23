@@ -11,19 +11,24 @@ export interface Walker { move: (share: number) => void }
 
 /** What there is of public/amr-live/live.js, the figure that public/amr-sprite.js moves too. */
 interface Puppet {
-  show(name: string, beat: number, how: { still: boolean }): void;
+  show(name: string, beat: number, how: { still: boolean; take?: boolean }): void;
   walk(speed: number, distance: number): void;
+  leftward(on: boolean): void;
   look(x: number, y: number, time?: number): void;
   run(on: boolean): void;
   destroy(): void;
 }
 interface Engine {
   open(): Promise<boolean>;
-  timing(name: string): { times: number[]; hold: number; loop: number } | null;
+  timing(name: string): { times: number[]; hold: number; loop: number; take?: boolean } | null;
+  /** Whether a movement has drawings of its own, whether they are here, and how to get them. */
+  played(name: string): boolean;
+  ready(name: string): boolean;
+  prepare(name: string): Promise<boolean>;
   create(canvas: HTMLCanvasElement, feel: () => null): Puppet;
   STRIDE: number;
 }
-const ENGINE = "/amr-live/live.js?v=live-2", POSTER = "/amr-live/poster.webp?v=live-2";
+const ENGINE = "/amr-live/live.js?v=live-3", POSTER = "/amr-live/poster.webp?v=live-3";
 
 /** What he does with the text, by what is done with it. */
 const ANSWERS: Record<string, string> = { term: "lens", highlighted: "highlight", noting: "note", noted: "noted", quoting: "quote", copied: "nod", shared: "cheer" };
@@ -31,6 +36,8 @@ const ANSWERS: Record<string, string> = { term: "lens", highlighted: "highlight"
 const PACE = 190, LEAP = 0.16;
 /** Pixels a millisecond from which he runs. */
 const RUN = 1.7;
+/** How long he waits for the drawings of a movement. Without them he does something alike on his joints. */
+const PATIENCE = 260;
 const WIDTH = 48, MARGIN = 10;
 const LINES = "amr-lines-off";
 
@@ -87,25 +94,30 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
     window.clearTimeout(timers.current.clip);
     const { engine, figure } = puppet.current ?? {}, { current: his } = state;
     his.does = name;
-    const act = engine?.timing(name);
-    if (!act || !figure) return;
-    (function next(beat: number) {
-      figure.show(name, his.still ? act.hold : beat, { still: his.still });
-      const after = beat + 1 < act.times.length ? beat + 1 : act.loop;
-      timers.current.clip = window.setTimeout(() => {
-        if (after >= 0 && !his.still) next(after);
-        else if (name !== rest.current) play(rest.current);
-      }, his.still ? 1800 : act.times[beat]);
-    })(0);
+    if (!engine || !figure) return;
+    const start = () => {
+      const act = engine.timing(name);
+      if (!act) return;
+      (function next(beat: number) {
+        figure.show(name, his.still ? act.hold : beat, { still: his.still, take: act.take });
+        const after = beat + 1 < act.times.length ? beat + 1 : act.loop;
+        timers.current.clip = window.setTimeout(() => {
+          if (after >= 0 && !his.still) next(after);
+          else if (name !== rest.current) play(rest.current);
+        }, his.still ? 1800 : act.times[beat]);
+      })(0);
+    };
+    // What he does all the time is mostly out of sight, so it is not worth a download on a phone.
+    if (name === rest.current || his.still || !engine.played(name) || engine.ready(name)) start();
+    else void Promise.race([engine.prepare(name), new Promise((done) => setTimeout(done, PATIENCE))]).then(() => {
+      if (his.does === name && !his.moving && puppet.current?.figure === figure) start();
+    });
   }, []);
   /** Stands up for a moment. */
   const rise = useCallback((time: number) => {
     setUp(true);
     window.clearTimeout(timers.current.down);
     timers.current.down = window.setTimeout(() => setUp(false), time);
-  }, []);
-  const face = useCallback((direction: 1 | -1) => {
-    if (picture.current) picture.current.style.scale = `${direction} 1`;
   }, []);
 
   // One small picture of him until he can move, or for good where the browser can't do it.
@@ -161,22 +173,21 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
       window.clearTimeout(timers.current.clip);
       setSays(null);
       if (puppet.current) {
+        puppet.current.figure.leftward(moved < 0);
         if (!his.moving) puppet.current.figure.show("walk", 0, { still: false });
         puppet.current.figure.walk(0, his.way * puppet.current.engine.STRIDE);
       }
       his.moving = true;
-      face(moved > 0 ? 1 : -1);
       window.clearTimeout(timers.current.stop);
       timers.current.stop = window.setTimeout(() => {
         const ran = his.fast > 8;
         his.fast = 0;
         his.moving = false;
-        face(1);
         if (ran) rise(1700);
         play(ran ? "hot" : rest.current);
       }, 170);
     },
-  }), [face, play, rise]);
+  }), [play, rise]);
 
   useEffect(() => {
     if (!here || !inText) return;
@@ -249,6 +260,9 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
   }, [says, play]);
 
   function press() {
+    // Someone who stops the page with a finger on him wants an answer, and not a walk that ends.
+    window.clearTimeout(timers.current.stop);
+    state.current.moving = false;
     if (says) {
       setSays(null);
       setUp(false);

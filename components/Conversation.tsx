@@ -28,7 +28,7 @@ function bars(voice: 0 | 1): string {
  */
 export default function Conversation({ className = "", host = false }: {
   className?: string;
-  /** Amr listens to it with his headphones on. */
+  /** Amr has the microphone, and passes it on. */
   host?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -40,7 +40,7 @@ export default function Conversation({ className = "", host = false }: {
         <path d={bars(0)} stroke="#80d7c6" />
         <path d={bars(1)} stroke="#e7b576" />
       </svg>
-      {host && <ToolGuide fit="scene" side="left" rest="headphones" ask="Which podcast episode should I start with?" />}
+      {host && <ToolGuide fit="scene" side="left" rest="host" ask="Which podcast episode should I start with?" />}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import type { AmrController, Reaction, Side } from "./Mascot";
 import { createDirector } from "@/lib/companion/director";
 import { goInside, HIDDEN, READY } from "@/lib/companion/place";
 import { onTellFirst } from "@/lib/companion/signals";
-import { answerTool, type ToolEvent } from "@/lib/companion/tools";
+import { answerTool, NEXT, type ToolEvent } from "@/lib/companion/tools";
 
 export interface Guide { look: (element: Element | null) => void }
 
@@ -98,8 +98,9 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
       return () => window.clearTimeout(timer);
     }
     const timer = window.setTimeout(() => {
-      const answer = answerTool(JSON.parse(key) as ToolEvent);
+      const event = JSON.parse(key) as ToolEvent, answer = answerTool(event);
       amr.current?.react(answer.pose);
+      amr.current?.rehearse?.(NEXT[event.tool]);
       // His lines are in English, and the Arabic pages are not.
       setSay(fit === "scene" && !read(LINES) && !location.pathname.startsWith("/ar/") ? answer.say ?? "" : "");
     }, fit === "scene" ? PASSING : 0);

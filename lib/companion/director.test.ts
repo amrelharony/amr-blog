@@ -21,8 +21,8 @@ describe("what Amr does", () => {
     const director = createDirector();
     director.decide({ type: "copied" }, 0);
     expect(director.decide({ type: "looking", about: "It rained" }, 3_000)).toBeNull();
-    expect(director.decide({ type: "saved" }, 5_000)?.pose).toBe("sign");
-    expect(director.decide({ type: "looking", about: "It rained" }, 20_000)?.pose).toBe("point");
+    expect(director.decide({ type: "saved" }, 5_000)?.pose).toBe("pickup-book");
+    expect(director.decide({ type: "looking", about: "It rained" }, 20_000)?.pose).toBe("peek");
   });
 
   test("holds up what an article is about", () => {
@@ -80,7 +80,7 @@ describe("what Amr says", () => {
     director.closed();
     director.closed();
     expect(director.decide(finished("a"), 0)?.say).toBeUndefined();
-    expect(createDirector({ ...fresh(), closed: 2 }).decide({ type: "commented" }, 0)).toEqual({ pose: "thanks", direct: true });
+    expect(createDirector({ ...fresh(), closed: 2 }).decide({ type: "commented" }, 0)).toEqual({ pose: "sent", direct: true });
   });
 
   test("keeps an offer for later when nobody would see it", () => {
@@ -92,7 +92,7 @@ describe("what Amr says", () => {
 
   test("suggests asking him when a search finds nothing", () => {
     const reply = createDirector().decide({ type: "searched", query: "zzz", hits: 0 }, 0);
-    expect(reply).toMatchObject({ pose: "shrug", act: { ask: "What can you tell me about zzz?" } });
+    expect(reply).toMatchObject({ pose: "puzzled", act: { ask: "What can you tell me about zzz?" } });
   });
 });
 
@@ -125,6 +125,30 @@ test("he keeps a reader company, and asks once whether a hard paragraph needs ex
   expect(director.decide({ type: "reading", on: false }, 200_100)).toMatchObject({ pose: "standup" });
 });
 
+test("beside a reader he stays seated: he turns a page, and laughs about one now and then", () => {
+  const director = createDirector();
+  const pose = (signal: Signal, now: number) => director.decide(signal, now)?.pose;
+  expect(pose({ type: "idle", stage: 1 }, 0)).toBe("look-around");
+  director.decide({ type: "reading", on: true }, 10_000);
+  expect([1, 2, 3].map((stage) => pose({ type: "idle", stage: stage as 1 | 2 | 3 }, stage * 60_000))).toEqual(["turn", "chuckle", "doze"]);
+  expect([4, 5, 6, 7].map((minute) => pose({ type: "section" }, minute * 60_000))).toEqual(["turn", "turn", "chuckle", "turn"]);
+  director.decide({ type: "reading", on: false }, 480_000);
+  expect(pose({ type: "idle", stage: 2 }, 540_000)).toBe("coffee");
+});
+
+test("he types along with a comment, and is done when it is sent", () => {
+  const director = createDirector();
+  expect(director.decide({ type: "commenting" }, 0)).toMatchObject({ pose: "typing", direct: false });
+  expect(director.decide({ type: "commenting" }, 9_000)?.pose).toBe("typing");
+  expect(director.decide({ type: "commented" }, 12_000)).toMatchObject({ pose: "sent", say: "Thank you for joining the discussion." });
+});
+
+test("someone who goes on pressing nothing makes him laugh", () => {
+  const director = createDirector();
+  expect(director.decide({ type: "hammered" }, 0)?.pose).toBe("startle");
+  expect(director.decide({ type: "hammered" }, 5_000)?.pose).toBe("laugh");
+});
+
 test("in the walk through he answers there, and hands on the rest", () => {
   const behind: string[] = [], front: string[] = [];
   const stop = onTell(({ type }) => behind.push(type));
@@ -141,13 +165,13 @@ test("in the walk through he answers there, and hands on the rest", () => {
 test("he can do everything the director asks for", () => {
   const source = readFileSync(new URL("./director.ts", import.meta.url), "utf8");
   const poses = new Set([...source.matchAll(/(?:direct|ambient)\("([\w-]+)"/g), ...source.matchAll(/(?:heart|fire|bulb|clap|target): "([\w-]+)"/g),
-    ...source.matchAll(/return "([\w-]+)";/g)].map(([, name]) => name).concat("look-around", "coffee", "doze", "lantern", "celebrate", "shrug", "headphones", "unplug", "company", "standup", "lens", "mini", "hush", "hurry", "easy"));
+    ...source.matchAll(/return "([\w-]+)";/g)].map(([, name]) => name).concat("look-around", "coffee", "doze", "turn", "chuckle", "laugh", "startle", "lantern", "celebrate", "shrug", "headphones", "unplug", "company", "standup", "lens", "mini", "hush", "hurry", "easy"));
   expect(poses.size).toBeGreaterThan(20);
   for (const pose of poses) expect(supports(pose), pose).toBe(true);
 });
 
 test("a tool that he does not stand in gets an answer at once", () => {
   const director = createDirector();
-  expect(director.decide({ type: "tool", event: { tool: "library", did: "exported" } }, 0)).toEqual({ pose: "approve", direct: true });
+  expect(director.decide({ type: "tool", event: { tool: "library", did: "exported" } }, 0)).toEqual({ pose: "sent", direct: true });
   expect(director.decide({ type: "tool", event: { tool: "pdf", did: "next" } }, 100)?.pose).toBe("leaf");
 });

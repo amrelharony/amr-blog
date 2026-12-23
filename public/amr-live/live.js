@@ -3,6 +3,9 @@
 // travels from one gesture to the next, the eyes lead the head, and he breathes between.
 // amr-sprite.js decides what he does and when; this file decides how it looks.
 // Measures are units of the 192 × 256 stage. Left and right are those of the screen.
+import { takes, keeps, again, alike, cue, sheet as drawn, ready, prepare, fetchAhead } from './takes.js';
+export { prepare, fetchAhead };
+
 const MIDDLE = 94, FLOOR = 248, NECK = [93, 88];
 const STAND = { k: .89, x: 10.235, y: 1.08 }, SIT = { k: .95, x: 3.65, y: 3.51 };
 const rad = Math.PI / 180;
@@ -186,6 +189,9 @@ const alias = {
   facepalm: 'facepalm', pockets: 'easy', clap: 'applaud', yes: 'cheer', startle: 'startle', fright: 'startle', shh: 'hush',
   books: 'sign', camera: 'selfie', magnifier: 'search', laptop: 'calculate', document: 'papers', envelope: 'gift', 'sticky-note': 'memo',
   'point-up': 'say-up', 'point-down': 'pointdown', two: 'say-two', three: 'say-three', phone: 'call', 'coffee-sip': 'coffee',
+  // What he plays from drawn sheets, for as long as those are not here.
+  tapping: 'calculate', unsure: 'think', result: 'approve', 'weigh-left': 'compare', 'weigh-right': 'compare', 'pull-left': 'present', 'pull-right': 'present',
+  host: 'microphone', puzzled: 'think', wobble: 'pickup-book', typing: 'write', sent: 'approve', shift: 'easy', setoff: 'easy', arrive: 'easy', 'setoff-left': 'easy', 'arrive-left': 'easy',
   'head-left': 'look-around', 'head-right': 'look-around', 'head-up-left': 'look-around', 'head-down-left': 'glance', lean: 'easy'
 };
 const objects = new Set(['note', 'write', 'read', 'coffee', 'sip', 'magnifier', 'document', 'envelope', 'medal', 'flashlight', 'camera', 'books', 'laptop', 'mic', 'sunglasses', 'headphones', 'phone', 'hold']);
@@ -226,12 +232,16 @@ function beat(line) {
 }
 /** For the tests, which look every beat up in the pictures. */
 export { acts, alias, beat, decks };
-export const supports = name => name === 'walk' || find(name) !== null;
+export const supports = name => name === 'walk' || find(name) !== null || ready(name);
+export { ready };
+/** Whether a movement is played from a drawn sheet, once that is loaded. */
+export const played = name => Object.hasOwn(takes, name);
 /** What someone finds who goes on pressing his name. */
 export const gallery = Object.freeze('snap dance laugh count strong joke whistle good-luck selfie jump sneeze gift microphone flashlight medal wow love meet ears eyes facepalm sunglasses phew goodbye'.split(' '));
 /** How long each beat lasts, the beat that a long press keeps and the one a lasting reaction repeats from. */
 export function timing(name) {
   if (name === 'walk') return { times: [900], hold: 0, loop: 0 };
+  if (ready(name)) return { times: takes[name].map(line => cue(line).time), hold: keeps[name] ?? takes[name].length - 1, loop: again[name] ?? -1, take: true };
   const act = find(name);
   return act && { times: act.map(line => beat(line).time), hold: holds[name] ?? 0, loop: loops[name] ?? (/^(say|with)-/.test(name) ? 0 : -1) };
 }
@@ -270,8 +280,8 @@ uniform sampler2D live, face, film; in vec2 uv; flat in float sheet; flat in vec
 void main() {
   if (uv.x < box.x || uv.y < box.y || uv.x > box.z || uv.y > box.w) discard; // the picture next to it
   color = (sheet < .5 ? texture(live, uv) : sheet < 1.5 ? texture(face, uv) : texture(film, uv)) * seen; }`;
-const FLOATS = 10, vertices = new Float32Array(FLOATS * 9000);
-let count = 0, textures = [], filmed;
+const FLOATS = 10, vertices = new Float32Array(FLOATS * 12000);
+let count = 0, textures = [];
 function start() {
   if (gl) return !broken;
   const canvas = document.createElement('canvas');
@@ -306,7 +316,7 @@ function build() {
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   ['live', 'face', 'film'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, name), i));
   textures = [];
-  filmed = undefined;
+  films.clear();
   return true;
 }
 function texture(unit, image) {
@@ -315,6 +325,20 @@ function texture(unit, image) {
   gl.bindTexture(gl.TEXTURE_2D, textures[unit]);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
   for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
+}
+// The last few pictures of whole figures stay with the graphics card.
+const films = new Map();
+function project(image) {
+  textures[2] = films.get(image);
+  if (!textures[2]) {
+    texture(2, image);
+    if (films.size > 5) { const [oldest, made] = films.entries().next().value; gl.deleteTexture(made); films.delete(oldest); }
+  } else {
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, textures[2]);
+    films.delete(image);
+  }
+  films.set(image, textures[2]);
 }
 function upload() {
   texture(0, art.sheet);
@@ -515,6 +539,8 @@ function drawArm(arm, now, side, bend, seen) {
 const GAIT = { thigh: [24, 19, 8, -3, -13, -22, -16, 4, 20, 27], knee: [3, 14, 10, 5, 6, 14, 40, 60, 48, 16], toes: [18, 1, 0, 0, -3, -20, -50, -44, -12, 12] };
 /** How far two steps take him. */
 export const STRIDE = 134;
+/** How far into them he is when he sets off, and when he stops with his feet side by side. */
+export const OFF = .3, HALT = .22;
 function gait(curve, phase) {
   const at = (phase % 1 + 1) % 1 * 10, i = Math.floor(at), t = at - i, [a, b, c, d] = [-1, 0, 1, 2].map(j => curve[(i + j + 10) % 10]);
   return b + t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))) / 2;
@@ -566,7 +592,7 @@ export function create(canvas, feel = () => null) {
   let name = 'rest', still = false, sitting = 0, clock = Math.random() * 60, hopping = 0, started = false;
   let move = '', moved = 0, lip = null, stress = 0, leaf = null, deck = null, prop = null;
   let worn = false, sway = 0, look = null, lookUntil = 0, wander = null, blinkAt = 1.5, blinking = -1, shiftAt = 2, fidgetAt = 9, glanceAt = 3, tilt = null;
-  let lookedAt = 0, hiddenNow = false, steps = 0, pace = 0, film = null, before = null, fade = 1, fadeTime = .14, shown = 'live';
+  let lookedAt = 0, hiddenNow = false, steps = 0, pace = 0, film = null, take = null, parting = null, flipped = false, musing = null, leftward = false, before = null, fade = 1, fadeTime = .14, shown = 'live';
   const ghost = document.createElement('canvas');
 
   function swap(slot, to, time = .1) {
@@ -610,16 +636,29 @@ export function create(canvas, feel = () => null) {
   function keep(time) {
     if (still || !canvas.width || !started) return;
     ghost.width = canvas.width; ghost.height = canvas.height;
-    ghost.getContext('2d').drawImage(canvas, 0, 0);
-    before = ghost; fade = 0; fadeTime = time;
+    const pen = ghost.getContext('2d');
+    if (flipped) { pen.translate(ghost.width, 0); pen.scale(-1, 1); }
+    pen.drawImage(canvas, 0, 0);
+    before = ghost; fade = 0; fadeTime = time; parting = null;
   }
   function show(next, index = 0, options = {}) {
-    if (next === 'walk') { name = next; walk(STRIDE); return true; }
+    musing = null;
+    if (next === 'walk') { name = next; walk(STRIDE); flipped = false; return true; }
+    if (options.take && ready(next)) { still = !!options.still; playTake(next, index); flipped = false; return true; }
     const act = find(next);
     if (!act) return false;
     const { more, ...now } = beat(act[Math.min(index, act.length - 1)]);
     still = !!options.still;
-    if (shown !== 'live') { keep(.16); shown = 'live'; film = null; if (!still) { arms.l = arms.r = null; body.crouch.x = 3; } }
+    if (shown === 'live' && flipped) keep(.2);
+    if (shown !== 'live') {
+      const way = shown === 'take' && !still && !flipped && act[0].split(' ')[1] !== 'sit' && take.t >= 1 && take.sheet.ways.get(take.cell + '-r');
+      if (way) before = null, parting = { sheet: take.sheet, cell: take.cell, way: way[0], t: 0, time: .3 };
+      else keep(.16);
+      shown = 'live'; film = null;
+      if (!still) { arms.l = arms.r = null; body.crouch.x = way ? 0 : 3; }
+      if (way) { send('l', 'rest'); send('r', 'pocket'); }
+    }
+    flipped = false;
     const fresh = name !== next || !started;
     name = next;
     if (next === 'gaze' && started) { paint(); return true; }
@@ -649,12 +688,40 @@ export function create(canvas, feel = () => null) {
     paint();
     return true;
   }
+  /** While he waits he now and then puts his weight on the other leg. */
+  function muse(from = 0) {
+    const lines = takes.shift;
+    if (from >= lines.length || look) { show('rest'); fidgetAt = clock + between(9, 18); return; }
+    playTake('shift', from);
+    name = 'rest'; musing = { at: clock + cue(lines[from]).time / 1000 * between(.8, 1.3), next: from + 1 };
+  }
+  /** One figure of a sheet after the other. */
+  function playTake(next, index) {
+    const { sheet: name_, cell, move: time } = cue(takes[next][Math.min(index, takes[next].length - 1)]), sheet = drawn(name_);
+    const flows = shown === 'take' && !still && !flipped && take.sheet === sheet, way = fromJoints(sheet, cell);
+    if (!way && !flows) keep(shown === 'take' && alike.has(`${take.sheet.name}#${take.cell + 1}>${name_}#${cell + 1}`) ? .3 : .17);
+    else if (flows && take.cell !== cell && !sheet.ways.has(take.cell + '-' + cell)) keep(Math.min(.2, time / 1000));
+    if (shown !== 'take') { shown = 'take'; film = null; arms.l = arms.r = null; prop = deck = leaf = null; worn = false; sitting = 0; move = ''; for (const s of Object.values(body)) s.to = 0; }
+    take = { sheet, from: way ? 'r' : flows ? take.cell : cell, cell, t: way || flows ? 0 : 1, time: way ? .28 : Math.max(.001, time / 1000) };
+    name = next; started = true;
+    paint();
+    return true;
+  }
   function walk(speed, at) {
     const first = shown !== 'walk';
-    if (first) { keep(.14); shown = 'walk'; started = true; film = null; arms.l = arms.r = null; prop = deck = leaf = null; steps = STRIDE * .05; }
+    if (first) { keep(.14); shown = 'walk'; started = true; film = null; arms.l = arms.r = null; prop = deck = leaf = null; worn = false; sitting = 0; steps = STRIDE * .05; }
     pace = speed;
     if (at !== undefined) steps = at;
     if (first) paint();
+  }
+  /** From his joints into a figure of a sheet: what he looks like now is the first picture. Tells whether there is a way. */
+  function fromJoints(sheet, cell) {
+    const way = !still && !flipped && started && shown === 'live' && !sitting && sheet.ways.get('r-' + cell);
+    if (!way) return false;
+    const image = document.createElement('canvas'); image.width = canvas.width; image.height = canvas.height;
+    image.getContext('2d').drawImage(canvas, 0, 0);
+    before = null; parting = { sheet: { image, size: [384, 512], cells: [[0, 0, 384, 512, 0, 0]], net: sheet.net }, cell: 0, way: way[0], t: 0, time: .28 };
+    return true;
   }
   /** A cell of a sheet that shows the whole of him. */
   function whole(image, cell, { fade: time = .1, still: quiet = false } = {}) {
@@ -694,6 +761,7 @@ export function create(canvas, feel = () => null) {
       if (Math.random() < .5) blinking = 0;
     }
     if (clock > fidgetAt) {
+      if (!look && ready('shift') && Math.random() < .45) { muse(); return; }
       const away = arms.l?.to.name !== 'rest' || arms.r?.to.name !== 'pocket';
       const next = away ? ['rest', 'pocket', 7, 15] : any([['pockets', 'pockets', 3.5, 7], ['calm', 'calm', 2.5, 5], ['jacket', 'jacket', 1.2, 2], ['rest', 'rest', 3, 6], ['pockets', 'rest', 3, 6], ['chin', 'pocket', 2, 3.2], ['watch', 'watch', 1.3, 1.8]]);
       send('l', next[0]); send('r', next[1]);
@@ -715,6 +783,7 @@ export function create(canvas, feel = () => null) {
       if (blinking < 0 && clock > blinkAt) { if (SHUT.has(base.eyes)) blinkAt = clock + 1; else blinking = 0; }
       if (look && clock > lookUntil) { look = null; glanceAt = clock + between(1, 3); }
       if (name === 'rest' || name === 'gaze' || name === 'blink') linger();
+      if (shown !== 'live') return;
       expression(.11);
       stress = Math.max(0, stress - dt * 2.2);
       moved += dt;
@@ -724,6 +793,9 @@ export function create(canvas, feel = () => null) {
       if (leaf && (leaf.t += dt / .6) >= 1) leaf = null;
       if (deck) deck.forEach((card, i) => card.forEach(s => pull(s, 150 - i * 6, 19, dt)));
     }
+    if (musing && (clock > musing.at || look)) muse(look ? Infinity : musing.next);
+    if (shown === 'take') take.t = Math.min(1, take.t + dt / take.time);
+    if (parting && (parting.t += dt / parting.time) >= 1) parting = null;
     if (shown === 'walk') steps += pace * dt;
     if (hopping && body.crouch.x > 2.2) { body.hop.v = hopping * 19; hopping = 0; body.crouch.to = 0; }
     // He is in the air for as long as gravity takes, and gives in the knees when he lands.
@@ -896,8 +968,9 @@ export function create(canvas, feel = () => null) {
     count = 0;
     settleBody();
     if (shown === 'walk') drawWalk();
+    else if (shown === 'take') drawTake();
     else if (shown === 'film') {
-      if (filmed !== film.image) { texture(2, film.image); filmed = film.image; }
+      project(film.image);
       const { naturalWidth: iw, naturalHeight: ih } = film.image;
       spread(2, [iw, ih], film.cell, [0, 0, 192, 256], 6, 10, bendFilm);
     } else {
@@ -919,20 +992,35 @@ export function create(canvas, feel = () => null) {
       if (deck) drawDeck();
       for (const side of ['r', 'l']) if (arms[side] && !arms[side].back) drawLimb(side);
     }
-    gl.viewport(0, 0, w, h);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices.subarray(0, count * FLOATS));
-    gl.drawArrays(gl.TRIANGLES, 0, count);
+    const develop = () => {
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices.subarray(0, count * FLOATS));
+      gl.drawArrays(gl.TRIANGLES, 0, count);
+      context.drawImage(gl.canvas, 0, gl.canvas.height - h, w, h, 0, 0, width, height);
+    };
+    // On his way into a sheet or out of it, the picture before goes along with the next one while it fades.
+    const s = parting ? along(parting.t) : 1, late = clamp((s - .3) / .4, 0, 1);
     context.setTransform(1, 0, 0, 1, 0, 0);
-    context.globalCompositeOperation = 'copy';
+    context.globalCompositeOperation = 'source-over';
+    context.clearRect(0, 0, width, height);
     context.imageSmoothingQuality = 'high';
-    context.globalAlpha = before ? ease(fade) : 1;
-    context.drawImage(gl.canvas, 0, gl.canvas.height - h, w, h, 0, 0, width, height);
+    // A strength a hair above one or below zero would be ignored, and both would shine at once.
+    const there = clamp(ease(fade), 0, 1);
+    context.globalAlpha = before ? there : clamp(late * 2, 0, 1);
+    develop();
     if (before) {
       context.globalCompositeOperation = 'lighter';
-      context.globalAlpha = 1 - ease(fade);
+      context.globalAlpha = 1 - there;
       context.drawImage(before, 0, 0, width, height);
+    } else if (late < 1) {
+      count = 0;
+      project(parting.sheet.image);
+      drawFigure(parting.sheet, parting.cell, parting.way, s, 1);
+      context.globalCompositeOperation = 'source-over';
+      context.globalAlpha = clamp((1 - late) * 2, 0, 1);
+      develop();
     }
     context.globalAlpha = 1;
   }
@@ -966,10 +1054,35 @@ export function create(canvas, feel = () => null) {
       slice(foot, 3, 3, (x, y) => { move(x, y); point[1] += drop; });
       strip(art.parts[leg], own, goal, 3, u => u < 1 ? mix(21, 17, clamp(u, 0, 1)) : 16, 1, -1, false, placed);
     }
-    slice('w-torso', 6, 10, torso);
+    slice(leftward ? 'wl-torso' : 'w-torso', 6, 10, torso);
     const nod = Math.sin(round * 2 - .9), roll = (-1.2 + .9 * nod) * rad;
-    slice('w-head', 6, 8, (x, y) => { torso(104, 84); const [nx, ny] = point, dx = x - 104, dy = y - 84; point[0] = nx + dx * Math.cos(roll) - dy * Math.sin(roll); point[1] = ny + .5 * nod + dx * Math.sin(roll) + dy * Math.cos(roll); });
+    slice(leftward ? 'wl-head' : 'w-head', 6, 8, (x, y) => { torso(104, 84); const [nx, ny] = point, dx = x - 104, dy = y - 84; point[0] = nx + dx * Math.cos(roll) - dy * Math.sin(roll); point[1] = ny + .5 * nod + dx * Math.sin(roll) + dy * Math.cos(roll); });
     arm(SWING[1]);
+    // To the left it is the same walk in a mirror, but for his head and his jacket, which have a left and a right.
+    if (leftward) for (let i = 0; i < count; i++) vertices[i * FLOATS] = 192 - vertices[i * FLOATS];
+  }
+  /** A figure of a sheet, as a net whose corners have gone a part of their way. */
+  function drawFigure(from, cell, way, s, seen) {
+    if (seen <= .003) return;
+    const [width, height] = from.size, [cols, rows] = from.net, [px, py, w, h, left, top] = from.cells[cell], square = 192 / cols, tall = 256 / rows;
+    within(width, height, px, py, w, h);
+    const corner = (i, j) => {
+      const at = (j * (cols + 1) + i) * 2, x = i * square, y = j * tall;
+      bendFilm(way ? x + way[at] * s : x, way ? y + way[at + 1] * s : y);
+      vertex(point[0], point[1], (px + x * 2 - left) / width, (py + y * 2 - top) / height, 2, seen);
+    };
+    for (let j = Math.floor(top / 2 / tall); j * tall * 2 < top + h && j < rows; j++) for (let i = Math.floor(left / 2 / square); i * square * 2 < left + w && i < cols; i++) {
+      corner(i, j); corner(i + 1, j); corner(i, j + 1); corner(i, j + 1); corner(i + 1, j); corner(i + 1, j + 1);
+    }
+  }
+  const along = t => ease(t) * .7 + t * .3;
+  function drawTake() {
+    const { sheet, from, cell, t } = take, way = from === cell ? null : sheet.ways.get(from + '-' + cell);
+    project(sheet.image);
+    if (!way || t >= 1) return drawFigure(sheet, cell, null, 0, 1);
+    const s = along(t), late = clamp((s - .3) / .4, 0, 1);
+    if (from !== 'r') drawFigure(sheet, from, way[0], s, clamp((1 - late) * 2, 0, 1));
+    drawFigure(sheet, cell, way[1], 1 - s, from === 'r' ? 1 : clamp(late * 2, 0, 1));
   }
   function bendFilm(x, y) {
     const up = clamp((FLOOR - y) / 150, 0, 1);
@@ -984,6 +1097,10 @@ export function create(canvas, feel = () => null) {
     show, paint,
     /** Walks at a speed in units a second, or puts him at a place of his stride, for a page that moves him. */
     walk,
+    /** The page is about to show him the other way round. What is on the screen turns with it, and he goes over from there. */
+    flip() { flipped = true; },
+    /** Whether he walks to the left. */
+    leftward(on) { leftward = on; },
     /** How far his legs swing out while he is carried, from -1 to 1. */
     sway(value) { swing.to = value; },
     picture: whole,

@@ -14,8 +14,11 @@ export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" |
   | "approve" | "bashful" | "celebrate" | "cheer" | "coffee" | "cold" | "doze" | "eureka" | "glance" | "high-five" | "highlight"
   | "inform" | "lantern" | "look-around" | "night" | "point" | "rain" | "read" | "shrug" | "startle" | "sun"
   | "headphones" | "unplug" | "wake"
-  | "company" | "standup" | "follow" | "leaf" | "leafback" | "gasp" | "glasses" | "turn" | "note" | "noted" | "quote" | "lens" | "explain"
-  | "present" | "pointdown" | "hush" | "hurry" | "easy" | "applaud" | "spin" | "lookup" | "trick" | "drawn" | `say-${Gesture}` | `with-${Thing}`;
+  | "company" | "standup" | "follow" | "leaf" | "leafback" | "gasp" | "glasses" | "turn" | "chuckle" | "note" | "noted" | "quote" | "lens" | "explain"
+  | "present" | "pointdown" | "hush" | "hurry" | "easy" | "applaud" | "spin" | "lookup" | "trick" | "drawn"
+  | "peek" | "laugh" | "pickup-book" | "wobble" | "microphone" | "host" | "puzzled" | "tapping" | "unsure" | "result"
+  | "weigh-left" | "weigh-right" | "pull-left" | "pull-right" | "typing" | "sent"
+  | `say-${Gesture}` | `with-${Thing}`;
 export type Side = "left" | "right";
 export interface AmrController {
   setOpen(open: boolean): void;
@@ -33,6 +36,8 @@ export interface AmrController {
   /** Turns his eyes to something on the page. */
   look?(element: Element | null): void;
   prepareReply?(question: string): void;
+  /** What he will probably be asked for next, so that it is there in time. */
+  rehearse?(reactions: Reaction[]): void;
   enableMotion(): Promise<boolean>;
   disableMotion(): void;
   motionStatus(): { enabled: boolean; available: boolean; offer: boolean };
@@ -127,7 +132,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=live-2" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
+      <Script src="/amr-sprite.js?v=live-3" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
       <button
         className="amr-launcher"
         ref={launcher}

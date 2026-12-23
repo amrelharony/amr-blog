@@ -147,6 +147,10 @@
   for (const name of 'doze wake headphones unplug follow leaf leafback lookup gasp glasses company turn chuckle trick drawn note noted quote lens explain present pointdown hush hurry easy applaud'.split(' ')) {
     clips[name]=['life/coach','012',[1000,1500,1600],1];
   }
+  // Drawn sheets that only the figure on joints can play. Without it something close to them.
+  const alike = {tapping:'calculate',unsure:'think',result:'approve','weigh-left':'compare','weigh-right':'compare',
+    'pull-left':'present','pull-right':'present',host:'talk',puzzled:'think',wobble:'pickup-book',typing:'write',sent:'approve'};
+  for (const name of Object.keys(alike)) clips[name]=clips[alike[name]];
   // Explaining, one gesture for each sentence. The mouth is moved by speak().
   for (const gesture of 'open point up two three small grow care ask heart calm firm jacket clap easy down'.split(' ')) {
     clips['say-'+gesture]=['life/coach','012',[1000,1500,1600],1];
@@ -160,11 +164,20 @@
   const filmed = name => Object.hasOwn(clips,name) && clips[name][0].startsWith(film);
   // These go on until something ends them, from the beat given here.
   const looping = new Map([['doze',0],['gust',0],['carried',1],['walk',0],['headphones',0],
-    ['follow',0],['company',0],['lookup',0],...Object.keys(clips).filter(name=>name.startsWith('say-')).map(name=>[name,0])]);
+    ['follow',0],['company',0],['host',0],['lookup',0],...Object.keys(clips).filter(name=>name.startsWith('say-')).map(name=>[name,0])]);
   // What he does for as long as something lasts, the more important first, and what ends it.
-  const moods = {headphones:'unplug',company:'standup',follow:''};
+  const moods = {headphones:'unplug',company:'standup',host:'',follow:''};
+  // He sits while he does these, and gets up before anything else.
+  const seated = new Set(['company','turn','chuckle']);
+  // What cannot wait for that.
+  const urgent = new Set(['standup','walk','carried','tumble','land','startle','hush']);
+  // The drawn sheets he always needs. They come once the page has nothing else to do. The others come when he is asked for them,
+  // and he waits this many milliseconds for one before he does something alike on his joints.
+  const sheets = ['setoff','shift'];
+  const PATIENCE = 260;
+  const whenIdle = work => window.requestIdleCallback ? requestIdleCallback(work,{timeout:6000}) : setTimeout(work,2500);
   // Drawn toward the page from the right side of the screen.
-  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn',...Object.keys(clips).filter(speaks)]);
+  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek',...Object.keys(clips).filter(speaks)]);
   const sideKey = 'amr-side-v1';
 
   // Each row starts with a familiar response. Repeating a deliberate press
@@ -819,7 +832,7 @@
     async function loadFigure() {
       if (navigator.connection?.saveData || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=live-2',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=live-3',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || navigator.connection?.saveData) return;
@@ -866,7 +879,7 @@
     // The original gaze sheet can paint immediately, even if this import fails.
     async function loadPortrait() {
       if (portrait || navigator.connection?.saveData || !live()) return;
-      library.art ||= import(new URL('../amr-279/renderer.js?v=live-2',folder).href).catch(() => null);
+      library.art ||= import(new URL('../amr-279/renderer.js?v=live-3',folder).href).catch(() => null);
       const api = await library.art;
       if (!api?.supports || !api.paint || !api.timing || disposed || navigator.connection?.saveData) return;
       portrait = api;
@@ -883,6 +896,7 @@
     }
     function preload(name) {
       if (name.startsWith('with-')) load(film+'things/'+name.slice(5));
+      if (puppet && joints.played(name)) joints.prepare(name);
       if (waiting() || living(name)) return;
       if (supported(name)) portrait.prepare?.({name,inline});
       else if (Object.hasOwn(clips,name)) load(clips[name][0]);
@@ -947,13 +961,15 @@
       const cell = cells.get(key);
       sprite.dataset.frame = key;
       sprite.dataset.pose = figure.dataset.pose = name;
-      const mirror = name==='walk' ? heading<0 : side==='left' && sided.has(name);
+      const mirror = name==='walk' ? heading<0 && !puppet : side==='left' && sided.has(name);
+      if (puppet && facing!==(mirror?-1:1)) puppet.flip();
       sprite.style.transform = 'translateX(-50%)'+(mirror?' scaleX(-1)':'');
       present(name,mirror);
       if (facing!==(facing=mirror?-1:1) && performance.now()-looked.at<2500) lookAt(looked.x,looked.y);
       if (file==='live') {
         step();
-        puppet.show(name,slot,{still:quiet()});
+        puppet.leftward(name==='walk' && heading<0);
+        puppet.show(name,slot,{still:quiet(),take:state.take});
         if (hold?.active && hold.name===name) hold.painted=true;
         return true;
       }
@@ -1047,6 +1063,8 @@
         if (sequence===id+1 && calm() && cache.has('amr-character')) react('wink');
       },180);
     }
+    /** What he does once he is on his feet, and whether the sheets he always needs were asked for. */
+    let rising='', stocked=false;
     async function play(name,slotOverride) {
       if (!live()) return;
       let first=0, resumed=false;
@@ -1057,18 +1075,43 @@
       }
       if (name==='wink' && (quiet() || !(frame?.file==='amr-gaze' && frame.slot===4 ||
           frame?.file==='life/physical' && frame.slot===3))) return;
+      // He looks up from where he sits.
+      if (name==='gaze' && puppet && seated.has(frame?.name)) return;
+      // These two are for someone who sits.
+      if (puppet && !seated.has(frame?.name)) name={turn:'leaf',chuckle:'laugh'}[name] ?? name;
+      if (puppet && seated.has(frame?.name) && !seated.has(name) && !urgent.has(name) && !quiet() && !hold && !moving && joints.ready('standup')) {
+        rising=name;
+        name='standup';
+      } else if (name!=='standup') rising='';
       const balance = name==='rest' && balancing();
       const explicit=namedPose.test(name);
       let [file,order,timing,still] = balance ? ['life/physical','3',[],3] :
-        name==='gaze' || explicit ? clips.rest : clips[name];
+        name==='gaze' || explicit ? clips.rest : clips[name] ?? clips.rest; // Many are only known to the figure on joints.
       const id = ++sequence;
       clearDetail();
       pose = name;
       if (waiting() || navigator.connection?.saveData) { wait(); return; }
+      if (!puppet && Object.hasOwn(alike,name)) return play(alike[name]);
+      if (name==='rest' && directed && puppet && !stocked && !quiet() && !/2g|3g/.test(navigator.connection?.effectiveType) && onStage()) {
+        stocked=true;
+        // On a phone he is often gone again soon, because an article has a small one of him beside the text.
+        setTimeout(()=>{
+          if (disposed) return;
+          if (onStage()) whenIdle(()=>{ if (!disposed) joints.fetchAhead(sheets); });
+          else stocked=false;
+        },innerWidth<600?6000:0);
+      }
+      if (puppet && !quiet() && joints.played(name) && !joints.ready(name)) {
+        // His drawn sheet for this is still on its way. Without it he does something alike on his joints.
+        await Promise.race([joints.prepare(name),new Promise(done=>setTimeout(done,PATIENCE))]);
+        if (id!==sequence || !live()) return;
+      }
       const act = living(name) ? joints.timing(name) : null;
       if (act) {
         file='live'; timing=act.times; order=timing.map((_,i)=>i); still=act.hold;
         if (resumed) first=Math.max(0,act.loop);
+        // Someone who stood up in between sits down again, and someone who sits does not.
+        if (act.take && name==='company') first=seated.has(frame?.name) ? act.loop : 0;
       } else if (puppet && name==='carried') { order='02'; timing=[420,2000]; } // The rest is his weight.
       else if (puppet && name==='land') { order='56'; timing=[170,230]; }
       const again = act ? act.loop : looping.has(name) ? looping.get(name) : -1;
@@ -1087,6 +1130,7 @@
       }
       const usePortrait = !!act || supported(name);
       const contact = hold?.active && hold.name===name ? hold : null;
+      if (contact) contact.freeze=act ? act.hold : clips[name]?.[3] ?? -1;
       if (!usePortrait && name.startsWith('gyro-') && !cache.has(file) && gazeImage) {
         const slot=name.endsWith('left')?3:name.endsWith('right')?5:
           name.endsWith('forward')?7:name.endsWith('back')?1:4;
@@ -1176,7 +1220,7 @@
       function paint(beat) {
         if (!live() || sequence!==id) return;
         const slot = slotOverride ?? (quiet() ? still : Number(order[beat]));
-        frame={file,slot,name,image,beat,timing};
+        frame={file,slot,name,image,beat,timing,take:!!act?.take};
         if (!render(frame) && fallbackTimer===undefined) {
           fallbackTimer=setTimeout(fallback,300);
         }
@@ -1196,12 +1240,14 @@
         beatTimer=setTimeout(() => {
           if (id!==sequence || !live()) return;
           if (!quiet() && beat+1<order.length) paint(beat+1);
+          else if (!quiet() && again>=0 && !act?.take && puppet && joints.ready(name)) play(name);
           else if (!quiet() && again>=0) paint(again);
           // What he holds stays up while he talks about it.
           else if (!quiet() && lip!==undefined && speaks(name)) paint(0);
           else if (name==='bird' && !act && !quiet()) finishBird(id);
           // Down again, he puts his jacket straight.
           else if (name==='land' && puppet && !quiet()) play('lapels');
+          else if (name==='standup' && rising) play(rising);
           else play('rest');
         }, quiet()?1600:timing[beat]);
       }
@@ -1302,21 +1348,44 @@
       clearTimeout(gazeTimer); clearTimeout(trailingGaze); trailingGaze=undefined;
       moving=true;
       host.dispatchEvent(new CustomEvent('amr:moved'));
-      play('walk');
       if (puppet) {
         // At his own pace, and each foot stays where he puts it. Over a long way he hurries.
-        const size=sprite.getBoundingClientRect().height/256 || .5, steps=Math.abs(gap)/size/joints.STRIDE;
+        // Someone who sits gets up first. Then he turns to where he goes, and at the end to the front again.
+        const lasts=name=>joints.timing(name).times.reduce((a,b)=>a+b,0);
+        const [off,back]=heading<0 ? ['setoff-left','arrive-left'] : ['setoff','arrive'], turns=joints.ready(off);
+        const up=seated.has(frame?.name) && joints.ready('standup') ? lasts('standup') : 0, delay=up+(turns ? lasts(off) : 0);
+        const {STRIDE:reach,OFF:start,HALT:end}=joints;
+        const size=sprite.getBoundingClientRect().height/256 || .5, steps=Math.abs(gap)/size/reach;
         const duration=Math.min(4400,Math.max(560,steps/1.7*1000)), kept=Math.min(1,2.4/(steps/duration*1000));
-        const way=host.animate([{translate:gap+'px 0'},{translate:'0 0'}],{duration,easing:'cubic-bezier(.3,.1,.7,.95)'});
+        // He stops with his feet side by side.
+        const full=Math.max(.5,Math.round((steps*kept+start-end)*2)/2)+end-start;
+        const way=host.animate([{translate:gap+'px 0'},{translate:'0 0'}],{duration,delay,fill:'backwards',easing:'cubic-bezier(.3,.1,.7,.95)'});
         stride=[way];
-        (function follow() {
-          if (id!==trip || disposed) return;
-          puppet.walk(0,(way.effect.getComputedTiming().progress ?? 1)*steps*kept*joints.STRIDE);
-          requestAnimationFrame(follow);
-        })();
-        way.onfinish=()=>{ if (id===trip) { stopWalking(); arrive(); } };
+        // Asked for before the movement ahead of it begins, `run` comes before what follows that one by itself.
+        const later=(ms,run)=>{ const mine=trip; setTimeout(()=>{ if (mine===trip && !disposed) run(); },ms); };
+        const go=()=>{
+          play('walk');
+          (function follow() {
+            if (id!==trip || disposed) return;
+            puppet.walk(0,(start+(way.effect.getComputedTiming().progress ?? 1)*full)*reach);
+            requestAnimationFrame(follow);
+          })();
+        };
+        if (delay) later(delay,go);
+        else go();
+        if (turns && up) later(up,()=>play(off));
+        if (delay) play(up ? 'standup' : off);
+        way.onfinish=()=>{
+          if (id!==trip) return;
+          stopWalking();
+          if (!turns) { arrive(); return; }
+          moving=true;
+          later(lasts(back),arrive);
+          play(back);
+        };
         return;
       }
+      play('walk');
       const duration=Math.min(3800,Math.max(420,Math.abs(gap)/.3));
       stride=[
         host.animate([{translate:gap+'px 0'},{translate:'0 0'}],{duration,easing:'cubic-bezier(.3,.1,.5,1)'}),
@@ -1537,7 +1606,7 @@
       const listeners=new AbortController();
       const options={signal:listeners.signal,passive:true,capture:true};
       hold={
-        listeners,name,zone,slot,index,freeze:living(name) ? joints.timing(name).hold : clips[name]?.[3] ?? -1,
+        listeners,name,zone,slot,index,freeze:-1,
         preload:setTimeout(()=>preload(name),240),
         timer:setTimeout(()=>{
           if (!hold || !live()) return;
@@ -1837,13 +1906,17 @@
     window.addEventListener('amr:tilt',syncMotion,opts);
     reduced.addEventListener?.('change',reset,opts);
     window.addEventListener('amr:data-mode',reset,opts);
+    /** What he will probably be asked for next. */
+    function rehearse(names) {
+      if (live() && !quiet() && puppet && !navigator.connection?.saveData) joints.fetchAhead(names.filter(joints.played));
+    }
     function prepareReply(question) {
       if (!inline || !live() || quiet()) return;
       const name=replyPose(question);
       if (name) preload(name);
     }
     const controller={react,perform,settle,speak,moveTo:next=>walkTo(next,true),side:()=>side,
-      prepareReply,setOpen,setAway,look:lookTo,enableMotion,disableMotion,motionStatus,markOffered,destroy};
+      prepareReply,rehearse,setOpen,setAway,look:lookTo,enableMotion,disableMotion,motionStatus,markOffered,destroy};
     mounted.set(host,controller);
     if (!inline) announceMotion();
     if(observer) observer.observe(host);

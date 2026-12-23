@@ -1,6 +1,7 @@
-import { expect, test } from "vitest";
-import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
 import { acts, alias, beat, decks, gallery, mouths, supports, timing } from "../public/amr-live/live.js";
+import { again, cue, keeps, ready, takes } from "../public/amr-live/takes.js";
 import { THINGS } from "./companion/things";
 
 const file = (path: string) => readFileSync(new URL(`../public/${path}`, import.meta.url));
@@ -69,6 +70,19 @@ test("no reaction falls back on his older drawings, except for being carried and
   expect(names.filter((name) => !supports(name)).sort()).toEqual(["carried", "land", "tumble"]);
 });
 
+test("what only the drawn sheets show is something close to it where he can't be drawn on joints", () => {
+  const script = file("amr-sprite.js").toString();
+  const table = script.match(/const alike = \{([^}]+)\}/)![1], known = script.slice(script.indexOf("const clips = {"), script.indexOf("const alike = {"));
+  const pairs = [...table.matchAll(/'?([\w-]+)'?:'([\w-]+)'/g)].map(([, name, other]) => [name, other]);
+  expect(pairs.length).toBeGreaterThan(10);
+  for (const [name, other] of pairs) {
+    expect(name in takes, name).toBe(true);
+expect(new RegExp(`\\b${other}\\b`).test(known), other).toBe(true);
+  }
+  // What he does on joints alone has no picture in that table, and must not be looked up there.
+  expect(script).toMatch(/clips\[name\] \?\? clips\.rest/);
+});
+
 test("every other name leads to a reaction, and so does everything he can hold up", () => {
   for (const name of [...Object.keys(alias), ...gallery, ...THINGS.map((thing) => `with-${thing}`), "walk"]) expect(supports(name), name).toBe(true);
   expect(supports("no-such-thing")).toBe(false);
@@ -86,4 +100,57 @@ test("a word gives his mouth something to do", () => {
   const shapes = mouths("Fintech", speech);
   expect(shapes.length).toBeGreaterThan(2);
   for (const shape of shapes) expect(shape in faces, shape).toBe(true);
+});
+
+describe("the drawn sheets", () => {
+  type Sheet = { size: [number, number]; cells: number[][]; net: [number, number]; ways: Record<string, [number, string]> };
+  const drawn = takes as Record<string, string[]>;
+  const sheets = new Map([...new Set(Object.values(drawn).flat().map((line) => cue(line).sheet))]
+    .map((name): [string, Sheet] => [name, JSON.parse(file(`amr-live/takes/${name}.json`).toString())]));
+
+  test("each has eight figures inside a transparent picture, and none is left over", () => {
+    const files = readdirSync(new URL("../public/amr-live/takes/", import.meta.url));
+    expect(files.sort()).toEqual([...sheets.keys()].flatMap((name) => [`${name}.json`, `${name}.webp`]).sort());
+    for (const [name, { size, cells }] of sheets) {
+      const data = file(`amr-live/takes/${name}.webp`);
+      expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1], name).toEqual(size);
+      expect(data[20] & 16, `${name} needs transparency`).toBeTruthy();
+      expect(cells, name).toHaveLength(8);
+      for (const [x, y, w, h, left, top] of cells) {
+        expect(x >= 0 && y >= 0 && x + w <= size[0] && y + h <= size[1] && left >= 0 && top >= 0 && left + w <= 384 && top + h <= 512, name).toBe(true);
+      }
+    }
+  });
+
+  test("each figure is in some movement", () => {
+    const shown = new Set(Object.values(drawn).flat().map((line) => line.split(" ")[0]));
+    for (const name of sheets.keys()) for (let figure = 1; figure <= 8; figure++) expect(shown.has(`${name}#${figure}`), `${name}#${figure}`).toBe(true);
+  });
+
+  test("every figure flows into the one that follows it", () => {
+    for (const [name, lines] of Object.entries(drawn)) {
+      const beats = lines.map(cue);
+      if (name in again) beats.push(beats[(again as Record<string, number>)[name]]);
+      for (const [i, { sheet, cell, time, move }] of beats.entries()) {
+        const { cells, ways, net } = sheets.get(sheet)!, before = beats[i - 1];
+        expect(cell in cells && time >= 80 && move <= time, `${name} ${i}`).toBe(true);
+        if (!before || before.sheet !== sheet || before.cell === cell) continue;
+        const way = ways[[before.cell, cell].sort().join("-")];
+        expect(way, `${name}: ${sheet}#${before.cell + 1} to ${sheet}#${cell + 1}`).toBeDefined();
+        // Two numbers for each corner of the net, there and back.
+        expect(Buffer.from(way[1], "base64").length).toBe((net[0] + 1) * (net[1] + 1) * 4);
+      }
+    }
+  });
+
+  test("a long press and what lasts find their beat", () => {
+    for (const [name, beat] of [...Object.entries(keeps), ...Object.entries(again)]) expect(drawn[name]?.[beat], name).toBeDefined();
+  });
+
+  test("he does something alike on his joints for as long as they are not here", () => {
+    for (const name of Object.keys(drawn)) {
+      expect(ready(name), name).toBe(false);
+      expect(timing(name)?.times.length, name).toBeGreaterThan(0);
+    }
+  });
 });

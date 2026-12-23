@@ -18,6 +18,8 @@ const IDLE = [40, 95, 190];
 const CARDS = ".lb-card-v2, .lb-hero, .lb-search-hit, .lb-read-next-card, .lb-related-card, .lb-trending-item, .lb-tag-chip";
 /** Going through this many screens of articles in at least this many seconds, and opening none. */
 const BROWSED = 2.5, BROWSING = 25;
+/** Someone who writes is told of again after this long, so that he types along for a while and then waits. */
+const WRITING = 9000;
 /** How long the cards are shuffled at least. */
 const SHUFFLE = 2300;
 
@@ -231,7 +233,7 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
     let writing = 0, selection: number | undefined;
     document.addEventListener("input", (event) => {
       const field = event.target as HTMLElement;
-      if (!field.matches?.(".lb-comment-textarea, .lb-comment-reply-input") || performance.now() - writing < 20_000) return;
+      if (!field.matches?.(".lb-comment-textarea, .lb-comment-reply-input, input[type=email]") || performance.now() - writing < WRITING) return;
       writing = performance.now();
       tell({ type: "commenting" });
     }, passive);
