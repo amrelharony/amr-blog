@@ -48,7 +48,7 @@ export default function ShareActions({
       ta.remove();
     }
     setCopied(true);
-    tell({ type: "copied" });
+    tell({ type: "copied", what: "link" });
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setCopied(false), 2000);
   }

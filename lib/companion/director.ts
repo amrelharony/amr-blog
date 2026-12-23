@@ -1,4 +1,4 @@
-import type { Reaction } from "@/components/Mascot";
+import type { Reaction, Thrown } from "@/components/Mascot";
 import type { Signal } from "./signals";
 import { thingFor } from "./things";
 import { answerTool } from "./tools";
@@ -17,6 +17,8 @@ export interface Reply {
   pose: Reaction;
   /** The visitor asked for something and this answers it. Otherwise he waits for a quiet moment. */
   direct: boolean;
+  /** This flies from the pointer into his hands. */
+  thrown?: Thrown;
   say?: string;
   act?: Act;
 }
@@ -34,13 +36,34 @@ export const fresh = (): Memory => ({ offers: 0, closed: 0, said: [], weathered:
 
 /** Between two movements nobody asked for. */
 const AMBIENT_GAP = 12_000;
-/** Between two articles he holds something up for. */
+/** Between two articles he holds something up for, or two presses that mean something to him. */
 const LOOKING_GAP = 3_500;
 /** Between two bubbles nobody asked for. */
 const OFFER_GAP = 45_000;
 const MAX_OFFERS = 3;
 /** Closing this many bubbles means: be quiet. */
 const ENOUGH = 2;
+/** What he does while nothing happens: after how many seconds, and the choices he takes in turn. Whoever sits beside a reader has his own. */
+export const IDLE: { after: number; alone: Reaction[]; reading?: Reaction }[] = [
+  { after: 9, alone: ["turned"] },
+  { after: 22, alone: ["lean", "folded"] },
+  { after: 40, alone: ["look-around"], reading: "turn" },
+  { after: 62, alone: ["stretch", "sneeze"] },
+  { after: 95, alone: ["coffee"], reading: "chuckle" },
+  { after: 135, alone: ["floor"] },
+  { after: 190, alone: ["doze"], reading: "doze" },
+];
+/** What he does when something is pressed, by what it says. The first one that fits counts. */
+const MEANINGS: [RegExp, Reaction][] = [
+  [/\b(play|pause|resume|episode)\b/i, "microphone"],
+  [/\b(filter|sort|compare|versus)\b/i, "compare"],
+  [/\b(calculat\w*|estimate)\b/i, "calculate"],
+  [/\b(menu|sections?|contents|topics|categor\w+|index)\b/i, "present"],
+  [/\b(more|expand|show all|details|open)\b/i, "lens"],
+  [/\b(next|forward|skip)\b/i, "point"],
+  [/\b(close|dismiss|back|less|cancel)\b/i, "easy"],
+  [/\b(try again|retry|reload|refresh)\b/i, "hurry"],
+];
 /** Someone who spent less than this share of the reading time on the text did not read it. */
 const SKIMMED = 0.3;
 
@@ -79,6 +102,7 @@ function weather({ temp, code, isDay }: { temp: number; code: number; isDay: boo
 export function createDirector(memory: Memory = fresh()) {
   let moved = -Infinity, offered = -Infinity;
   let sections = 0, hammered = 0;
+  const turns = new Map<number, number>();
   /** He sits beside someone who reads. */
   let seated = false;
   let mute = false;
@@ -128,7 +152,8 @@ export function createDirector(memory: Memory = fresh()) {
       case "commented": return direct("sent", word("commented", "Thank you for joining the discussion."));
       case "subscribed": return direct("celebrate", word("subscribed", "One more step: confirm it from your inbox."));
       case "refused": return direct("caution");
-      case "copied": return direct("nod");
+      case "copied": return { ...direct("catch"), thrown: signal.what ?? "paper" };
+      case "downloaded": return { ...direct("catch"), thrown: "book" };
       case "shared": return direct("high-five", word("shared", "Thanks for passing it on."));
       case "saved": return direct("pickup-book");
       case "selecting": return ambient("glance");
@@ -170,10 +195,19 @@ export function createDirector(memory: Memory = fresh()) {
           next && { label: "Read next", href: `/p/${next.slug}` }));
       }
       case "hammered": return direct(hammered++ % 2 ? "laugh" : "startle");
-      case "leaving": return ambient("wave");
+      case "clattered": return direct("ears");
+      case "circled": return direct("dizzy");
+      case "pressed": return ambient(MEANINGS.find(([words]) => words.test(signal.label))?.[1] ?? null);
+      case "leaving": return ambient("goodbye");
       case "returned": return ambient(signal.away >= 60_000 ? "wave" : null);
       // Someone who reads often moves nothing for a while, and is not left for that.
-      case "idle": return { pose: (seated ? ["turn", "chuckle", "doze"] as const : ["look-around", "coffee", "doze"] as const)[signal.stage - 1], direct: false };
+      case "idle": {
+        const { alone, reading } = IDLE[signal.stage - 1];
+        if (seated) return ambient(reading ?? null);
+        const turn = turns.get(signal.stage) ?? 0;
+        turns.set(signal.stage, turn + 1);
+        return ambient(alone[turn % alone.length]);
+      }
       case "woke": return direct("wake");
       case "tool": return direct(answerTool(signal.event).pose);
     }
@@ -187,8 +221,8 @@ export function createDirector(memory: Memory = fresh()) {
       // Sitting down beside a reader is no answer to anything, and takes no turn.
       if (signal.type === "reading") return answer(signal, now);
       // An offer is only made with a movement, so check that he may move before using one up.
-      const quiet = ["arrived", "weather", "selecting", "looking", "searching", "halfway", "leaving", "section", "rereading"].includes(signal.type);
-      if (quiet && now - moved < (signal.type === "looking" ? LOOKING_GAP : AMBIENT_GAP) && !(signal.type === "arrived" && signal.first)) return null;
+      const quiet = ["arrived", "weather", "selecting", "looking", "pressed", "searching", "halfway", "leaving", "section", "rereading"].includes(signal.type);
+      if (quiet && now - moved < (signal.type === "looking" || signal.type === "pressed" ? LOOKING_GAP : AMBIENT_GAP) && !(signal.type === "arrived" && signal.first)) return null;
       const reply = answer(signal, now);
       if (!reply) return null;
       // Pressing the same button again and again is one conversation.

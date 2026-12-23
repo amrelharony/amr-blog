@@ -16,7 +16,10 @@ export type Signal =
   | { type: "commented" }
   | { type: "subscribed" }
   | { type: "refused" }
-  | { type: "copied" }
+  /** Copied to the clipboard: words of the page, or its address. */
+  | { type: "copied"; what?: "link" }
+  /** A file was taken along. */
+  | { type: "downloaded" }
   | { type: "shared" }
   | { type: "saved" }
   | { type: "selecting" }
@@ -45,10 +48,16 @@ export type Signal =
   | { type: "halfway"; slug: string; pace: number; parts: number }
   | { type: "finished"; slug: string; pace: number; parts: number; completed: number; streak: number; next?: { slug: string; title: string } }
   | { type: "hammered" }
+  /** Many presses all over the page, one after the other. */
+  | { type: "clattered" }
+  /** The pointer goes round and round. */
+  | { type: "circled" }
+  /** Something without an answer of its own was pressed. `label` is what it says. */
+  | { type: "pressed"; label: string }
   | { type: "leaving" }
   | { type: "returned"; away: number }
-  /** Nothing has moved for a while. The stages come one after the other. */
-  | { type: "idle"; stage: 1 | 2 | 3 }
+  /** Nothing has moved for a while. The stages come one after the other (IDLE in director.ts). */
+  | { type: "idle"; stage: number }
   | { type: "woke" }
   /** Something was done with a tool that he does not stand in. */
   | { type: "tool"; event: ToolEvent };

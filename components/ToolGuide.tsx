@@ -61,14 +61,14 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
 
   useLayoutEffect(() => {
     if (!here || !host.current || !window.AmrSprite) return;
-    const sprite = window.AmrSprite.mount(host.current, { assets: "/amr/", site: "blog", inline: true, side });
+    const sprite = window.AmrSprite.mount(host.current, { assets: "/amr/", site: "blog", inline: true, helps: fit === "scene", side });
     amr.current = sprite;
     if (rest) sprite.settle?.(rest);
     return () => {
       sprite.destroy();
       amr.current = null;
     };
-  }, [here, side, rest]);
+  }, [here, side, rest, fit]);
 
   // A panel has him for as long as it is open, and a picture while it is on the screen.
   useEffect(() => {

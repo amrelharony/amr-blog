@@ -149,7 +149,8 @@
   }
   // Drawn sheets that only the figure on joints can play. Without it something close to them.
   const alike = {tapping:'calculate',unsure:'think',result:'approve','weigh-left':'compare','weigh-right':'compare',
-    'pull-left':'present','pull-right':'present',host:'talk',puzzled:'think',wobble:'pickup-book',typing:'write',sent:'approve'};
+    'pull-left':'present','pull-right':'present',host:'talk',puzzled:'think',wobble:'pickup-book',typing:'write',sent:'approve',
+    'lean-in':'attentive',tiptoe:'point',kneel:'pointdown',push:'present',haul:'present',lean:'lapels',folded:'lapels',stretch:'coffee',floor:'read',dizzy:'spin',slip:'balance',sneeze:'shake'};
   for (const name of Object.keys(alike)) clips[name]=clips[alike[name]];
   // Explaining, one gesture for each sentence. The mouth is moved by speak().
   for (const gesture of 'open point up two three small grow care ask heart calm firm jacket clap easy down'.split(' ')) {
@@ -177,8 +178,22 @@
   const PATIENCE = 260;
   const whenIdle = work => window.requestIdleCallback ? requestIdleCallback(work,{timeout:6000}) : setTimeout(work,2500);
   // Drawn toward the page from the right side of the screen.
-  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek',...Object.keys(clips).filter(speaks)]);
+  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek','aim','tiptoe','kneel','push','haul','let-go','let-go-haul',...Object.keys(clips).filter(speaks)]);
   const sideKey = 'amr-side-v1';
+  // What he goes on with after these, if nothing else happens.
+  const afterwards = {touchdown:'lapels'};
+  // The sheets for the wind of the page, in the order in which they are worth their download.
+  const stores = [['fall','touchdown'],['glide','soar'],['fly','rocket'],['run','run-back','breathless']];
+  const slow = () => navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType);
+  // What a finger can point at, and what can be dragged about.
+  const targets = 'a[href],button,summary,label,select,[role=button],[role=tab],input:not([type=range])';
+  const handles = 'canvas,input[type=range],[draggable=true],[role=slider]';
+  // What flies to him when it was copied or taken along.
+  const papers = {
+    paper: '<path d="M6 3h15l5 5v21H6Z" fill="#fff8e6"/><path d="M21 3v5h5" fill="#d9c79a"/><path d="M10 13h12M10 18h12M10 23h8" fill="none"/>',
+    link: '<path d="M13 19l6-6M11 15l-3 3a4.6 4.6 0 0 0 6.5 6.5l3-3M15 11l3-3a4.6 4.6 0 0 1 6.5 6.5l-3 3" fill="none" stroke-width="7" stroke="#0e3f3c"/><path d="M13 19l6-6M11 15l-3 3a4.6 4.6 0 0 0 6.5 6.5l3-3M15 11l3-3a4.6 4.6 0 0 1 6.5 6.5l-3 3" fill="none" stroke="#7de3ce" stroke-width="3.4"/>',
+    book: '<path d="M7 4h17v24H7Z" fill="#1d8f83"/><path d="M7 4h4v24H7Z" fill="#0e5a54"/><path d="M14 10h7M14 14h7" stroke="#fff1cf" fill="none"/>'
+  };
 
   // Each row starts with a familiar response. Repeating a deliberate press
   // on the same part continues its story, without changing short taps.
@@ -741,7 +756,8 @@
 
   // With `directed`, the page decides what he reacts to (components/useCompanion.ts) and
   // he can be carried and walk along the bottom of the window. Without it he guesses.
-  function mount(host, {assets,site,inline=false,directed=false,side:given='right'}) {
+  // One that `helps` stands in a picture that can be turned, and pushes along.
+  function mount(host, {assets,site,inline=false,directed=false,helps=false,side:given='right'}) {
     mounted.get(host)?.destroy();
     const folder = new URL(assets, document.baseURI);
     const figure = document.createElement('span');
@@ -781,6 +797,7 @@
     const lasting=new Set();
     let lip, lipTimer;
     let moving=false, trip=0, stride, after=null, drag=null, home=side, homeTimer;
+    let onward=null, gone=null, wind, windTimer, asked=-Infinity;
     if (directed) {
       host.dataset.side=side;
       // Sideways he can be carried. Up and down still scrolls the page.
@@ -792,7 +809,7 @@
       !Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]:not([hidden]):not([aria-hidden=true])'))
         .some(el=>el.getClientRects().length && getComputedStyle(el).visibility==='visible') &&
       (document.activeElement===allowedField || !document.activeElement?.matches('input,textarea,select,[contenteditable=true]'));
-    const available = () => !pose || pose==='rest' || pose==='gaze' || pose==='blink' ||
+    const available = () => !pose || pose==='rest' || pose==='gaze' || pose==='blink' || pose==='aim' ||
       pose===mood && mood!=='headphones';
     const balancing = () => !inline && !!stopSensors && !quiet();
     const tracking = () => figure.amrGyro && performance.now()-figure.amrGyro.at<450;
@@ -832,7 +849,7 @@
     async function loadFigure() {
       if (navigator.connection?.saveData || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=live-4',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=live-5',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || navigator.connection?.saveData) return;
@@ -841,7 +858,8 @@
         joints=engine;
         stage=document.createElement('canvas');
         stage.setAttribute('aria-hidden','true');
-        stage.style.cssText='display:block;width:100%;height:100%;pointer-events:none';
+        // live.js makes it larger while he needs room, as under an umbrella.
+        stage.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';
         // The tilt of a phone moves him while it lasts.
         puppet=engine.create(stage,()=>{
           const now=performance.now(),turn=figure.amrGyro ?? figure.amrTilt;
@@ -867,7 +885,7 @@
     /** Puts his canvas on the page, as sharp as the screen can show it. */
     function step() {
       const height=Math.min(768,Math.max(256,Math.round((sprite.clientHeight || 132)*Math.min(3,devicePixelRatio || 1))));
-      if (stage.height!==height) { stage.height=height; stage.width=Math.round(height*.75); }
+      puppet.size(height);
       if (stage.parentElement!==sprite) {
         stillCanvas=undefined;
         sprite.style.background='';
@@ -879,7 +897,7 @@
     // The original gaze sheet can paint immediately, even if this import fails.
     async function loadPortrait() {
       if (portrait || navigator.connection?.saveData || !live()) return;
-      library.art ||= import(new URL('../amr-279/renderer.js?v=live-4',folder).href).catch(() => null);
+      library.art ||= import(new URL('../amr-279/renderer.js?v=live-5',folder).href).catch(() => null);
       const api = await library.art;
       if (!api?.supports || !api.paint || !api.timing || disposed || navigator.connection?.saveData) return;
       portrait = api;
@@ -1075,6 +1093,10 @@
       }
       if (name==='wink' && (quiet() || !(frame?.file==='amr-gaze' && frame.slot===4 ||
           frame?.file==='life/physical' && frame.slot===3))) return;
+      // To the side where the page is.
+      if (name==='turned') name=side==='left'?'turned-right':'turned-left';
+      if (onward?.after!==name) onward=null;
+      raise(wind?.doing()===name ? joints.HEIGHTS[name] : 0);
       // He looks up from where he sits.
       if (name==='gaze' && puppet && seated.has(frame?.name)) return;
       // These two are for someone who sits.
@@ -1097,7 +1119,7 @@
         // On a phone he is often gone again soon, because an article has a small one of him beside the text.
         setTimeout(()=>{
           if (disposed) return;
-          if (onStage()) whenIdle(()=>{ if (!disposed) joints.fetchAhead(sheets); });
+          if (onStage()) whenIdle(async()=>{ if (disposed) return; await joints.turnHeads(); if (!disposed) joints.fetchAhead(sheets); });
           else stocked=false;
         },innerWidth<600?6000:0);
       }
@@ -1245,6 +1267,11 @@
           // What he holds stays up while he talks about it.
           else if (!quiet() && lip!==undefined && speaks(name)) paint(0);
           else if (name==='bird' && !act && !quiet()) finishBird(id);
+          else if (onward && !quiet()) {
+            const [next,...more]=onward.names;
+            onward=more.length ? {after:next,names:more} : null;
+            play(next);
+          }
           // Down again, he puts his jacket straight.
           else if (name==='land' && puppet && !quiet()) play('lapels');
           else if (name==='standup' && rising) play(rising);
@@ -1254,7 +1281,7 @@
       paint(quiet()?0:first);
     }
     function react(name) {
-      if (disposed || !(Object.hasOwn(clips,name) || typeof name==='string' && namedPose.test(name) || living(name))) return;
+      if (disposed || !(name==='turned' || Object.hasOwn(clips,name) || typeof name==='string' && namedPose.test(name) || living(name))) return;
       // Chat can update before the first intersection callback. Do not let
       // a scheduled greeting interrupt a reply or a listening gesture.
       if (inline && !visible && !open && !document.hidden) {
@@ -1275,7 +1302,7 @@
     const onStage = () => live() && getComputedStyle(host).visibility!=='hidden';
     // A direct answer replaces what he is doing. Anything else waits for a quiet moment,
     // and is dropped if there is none. Tells whether he does it.
-    function perform(name,direct) {
+    function perform(name,direct,thrown) {
       if (Object.hasOwn(moods,name)) {
         settle(name);
         return true;
@@ -1293,7 +1320,49 @@
       if (name==='wake' && pose!=='doze') return false;
       if (!onStage() || hold || drag || moving) return false;
       if (!direct && (!available() || !calm(document.activeElement))) return false;
+      if (direct) asked=performance.now();
+      if (thrown && toss(thrown)) return true;
       react(name);
+      return true;
+    }
+    /** How far he is above the ground, in hundredths of his height. */
+    let height=0, floating;
+    function raise(next) {
+      if (next===height) return;
+      const up=next>height;
+      height=next;
+      sprite.style.transition=up?'translate .55s cubic-bezier(.2,.75,.3,1)':'translate .2s cubic-bezier(.5,0,.9,.6)';
+      sprite.style.translate=next?'0 -'+next+'%':'';
+      shadow.style.transition='opacity .3s, scale .3s';
+      shadow.style.opacity=next?.45:'';
+      shadow.style.scale=next?'.7 1':'';
+      floating?.cancel();
+      floating=!next ? null : sprite.animate?.([{translate:'0 0',rotate:'-1.5deg'},{translate:'0 -3%',rotate:'1.5deg'},{translate:'0 0',rotate:'-1.5deg'}],
+        {duration:1700,iterations:Infinity,easing:'ease-in-out',composite:'add'});
+    }
+    /** What was copied or taken along flies from the pointer into his hands. */
+    function toss(kind) {
+      if (!puppet || quiet() || !papers[kind] || !dart.at || seated.has(frame?.name) || !host.animate) return false;
+      const r=sprite.getBoundingClientRect(), size=Math.max(20,r.height*.2), thing=document.createElement('span'), inner=document.createElement('span');
+      const from=[dart.x-size/2,dart.y-size/2], to=[r.left+r.width*.485-size/2,r.top+r.height*.42-size/2];
+      thing.setAttribute('aria-hidden','true');
+      thing.style.cssText='position:fixed;left:0;top:0;z-index:1006;pointer-events:none;width:'+size+'px;height:'+size+'px';
+      inner.style.cssText='display:block;width:100%;height:100%;filter:drop-shadow(0 2px 2px #0a1c1c66)';
+      inner.innerHTML='<svg viewBox="0 0 32 32" width="100%" height="100%" stroke="#16383a" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+papers[kind]+'</svg>';
+      thing.append(inner);
+      document.body.append(thing);
+      // Sideways it goes evenly. Up and down it is thrown.
+      const high=Math.min(from[1],to[1])-70-Math.abs(from[0]-to[0])*.08, time=640;
+      thing.animate([{translate:from[0]+'px 0'},{translate:to[0]+'px 0'}],{duration:time,fill:'forwards'});
+      inner.animate([{translate:'0 '+from[1]+'px',scale:.6,rotate:'0deg',easing:'cubic-bezier(.2,.7,.5,1)'},
+        {offset:.42,translate:'0 '+high+'px',scale:1.15,rotate:'200deg',easing:'cubic-bezier(.5,0,.8,.45)'},
+        {translate:'0 '+to[1]+'px',scale:.9,rotate:'366deg'}],{duration:time,fill:'forwards'})
+        .onfinish=()=>{
+          inner.animate([{opacity:1},{offset:.75,opacity:1,scale:1},{opacity:0,scale:.4}],{duration:900,fill:'forwards',composite:'add'}).onfinish=()=>thing.remove();
+        };
+      lookAt(dart.x,dart.y,.5);
+      setTimeout(()=>{ if (!disposed && !moving && !drag) react('catch'); },time-320);
+      setTimeout(()=>thing.remove(),2400);
       return true;
     }
 
@@ -1397,6 +1466,46 @@
       ++trip;
       stride?.forEach(animation=>animation.cancel());
       stride=undefined; moving=false;
+      clearTimeout(gone?.timer);
+      gone=null;
+    }
+    /** Another page is opened, and he leaves this one on his skateboard. */
+    function depart() {
+      if (!puppet || !directed || quiet() || !onStage() || hold || drag || moving || seated.has(frame?.name)) return false;
+      const name=side==='right'?'skate-right':'skate-left';
+      if (!joints.ready(name)) { if (!slow()) joints.prepare(name); return false; }
+      const r=host.getBoundingClientRect(), way=side==='right' ? innerWidth-r.left+r.width*.3 : -r.right-r.width*.3;
+      clearHover(); clearTimeout(greetTimer); greeted=true;
+      clearTimeout(gazeTimer); clearTimeout(trailingGaze); trailingGaze=undefined;
+      ++trip; after=null; moving=true;
+      host.dispatchEvent(new CustomEvent('amr:moved'));
+      play(name);
+      stride=[host.animate([{translate:'0 0'},{translate:way+'px 0'}],{duration:480,delay:260,easing:'cubic-bezier(.5,0,.9,.6)',fill:'both'})];
+      // Should the page not open, he comes back all the same.
+      gone={way,out:stride[0].finished.catch(()=>{}),timer:setTimeout(arrive,2800)};
+      return true;
+    }
+    /** The new page is there, and he rolls in on the same side. */
+    async function arrive() {
+      const mine=gone, id=trip;
+      if (!mine || mine.coming) return;
+      mine.coming=true;
+      clearTimeout(mine.timer);
+      await mine.out;
+      if (gone!==mine || id!==trip || disposed) return;
+      play(side==='right'?'roll-in-left':'roll-in-right');
+      const rolls=host.animate([{translate:mine.way+'px 0'},{translate:'0 0'}],{duration:1250,easing:'cubic-bezier(.2,.65,.4,1)',fill:'backwards'});
+      stride[0].cancel();
+      stride=[rolls];
+      await rolls.finished.catch(()=>{});
+      // He steps off it.
+      setTimeout(()=>{
+        if (gone!==mine || id!==trip || disposed) return;
+        stopWalking();
+        host.dispatchEvent(new CustomEvent('amr:moved'));
+        const then=after; after=null;
+        if (live()) react(then || 'rest');
+      },420);
     }
     function lift(down) {
       const r=host.getBoundingClientRect();
@@ -1413,6 +1522,7 @@
       figure.style.transition='rotate .16s ease-out';
       play('carried');
       if (!puppet) load(clips.walk[0]);
+      else if (!slow()) joints.fetchAhead(stores[0]);
       const clampTo=(v,a,b)=>Math.min(b,Math.max(a,v));
       const hang=swing=>{
         figure.style.rotate=(-swing*(puppet?.45:1)).toFixed(1)+'deg';
@@ -1456,10 +1566,12 @@
       const fall=host.animate([{translate:x+'px '+y+'px'},{translate:x+'px 0'}],
         {duration:Math.min(430,Math.max(80,Math.sqrt(Math.abs(y))*19)),easing:'cubic-bezier(.45,0,.9,.55)',fill:'forwards'});
       stride=[fall];
-      if (y<-24) play('tumble');
+      const soft=!!puppet && joints.ready('fall') && joints.ready('touchdown');
+      if (y<-24) play(soft?'fall':'tumble');
       fall.onfinish=()=>{
         if (id!==trip) return;
-        play('land');
+        if (soft) onward={after:'touchdown',names:['lapels']};
+        play(soft?'touchdown':'land');
         setTimeout(()=>{ if (id===trip) walkTo(next,true); },y<-60?(puppet?1300:620):260);
       };
     }
@@ -1477,16 +1589,47 @@
       clearTimeout(homeTimer);
       if (side!==home) homeTimer=setTimeout(()=>{ if (live() && side!==home && !drag && !moving) walkTo(home,false); },2600);
     }
+    // The page is the wind he stands in (amr-live/wind.js).
+    let stored=0;
+    function store() {
+      if (stored>=stores.length || slow()) return;
+      const next=stores[stored++];
+      whenIdle(()=>{ if (!disposed) joints.fetchAhead(next); });
+    }
+    function feelWind(now) {
+      if (quiet()) return;
+      wind ||= joints.createWind();
+      if (!stored) store();
+      const free=()=>onStage() && !hold && !drag && !moving && !seated.has(pose) && pose!=='headphones' && !speaks(pose) && now-asked>1400;
+      const next=wind.feel(window.scrollY,now,{high:innerHeight,reading:reading(),can:name=>joints.ready(name) && free()});
+      clearTimeout(windTimer);
+      windTimer=setTimeout(calmDown,joints.CALM);
+      if (wind.doing() && !next && pose!==wind.doing()) wind.leave();
+      if (!next) return;
+      clearTimeout(greetTimer); greeted=true;
+      play(next);
+      store();
+    }
+    function calmDown() {
+      const was=wind.doing(), names=wind.stop(performance.now()).filter(name=>!joints.played(name) || joints.ready(name));
+      if (!was || pose!==was || !live()) return;
+      if (!names.length) { react('rest'); return; }
+      if (names.at(-1)==='touchdown' && Math.random()<.4) names.push(afterwards.touchdown);
+      const [first,...more]=names;
+      onward=more.length ? {after:first,names:more} : null;
+      play(first);
+    }
     // The wind of a page that rushes past, and then his hair.
     let gustTimer, gustY=0, gustAt=0, gusty=0, nextGust=0, lastFast=-Infinity;
     function feelScroll(now) {
+      if (puppet) feelWind(now);
       const y=window.scrollY,gap=now-gustAt,speed=gap>0?Math.abs(y-gustY)/gap:0;
       if (puppet && !quiet() && gap<120 && speed>.25) puppet.look(0,y>gustY?.9:-.9,.45);
       gustY=y; gustAt=now;
       if (gap>120) { gusty=now; return; }
       if (speed<2.2) { if (now-lastFast>160) gusty=now; return; }
       lastFast=now;
-      if (now-gusty<240 || now<nextGust || quiet() || !available() || hold || drag || moving || !onStage()) return;
+      if (now-gusty<240 || now<nextGust || puppet || quiet() || !available() || hold || drag || moving || !onStage()) return;
       nextGust=now+14000;
       const sheet=living('gust') ? Promise.resolve(true) : supported('gust') ? portrait.prepare({name:'gust'}) : load(clips.gust[0]);
       sheet.then(ready=>{
@@ -1496,7 +1639,7 @@
     // A pointer that comes at him at full speed.
     let dart={x:0,y:0,at:0,speed:0}, nextFright=0;
     function feelPointer(event) {
-      if (event.pointerType!=='mouse') return;
+      if (event.pointerType!=='mouse') { dart={x:event.clientX,y:event.clientY,at:performance.now(),speed:0}; return; }
       const now=performance.now(),gap=now-dart.at;
       if (gap<8) return;
       const speed=gap>120?0:Math.hypot(event.clientX-dart.x,event.clientY-dart.y)/gap;
@@ -1506,6 +1649,101 @@
       const now=performance.now();
       if (event.pointerType!=='mouse' || dart.speed<3.2 || now<nextFright) return;
       if (perform('startle',false)) nextFright=now+25000;
+    }
+
+    // His finger goes to what the pointer rests on, and follows it there.
+    let target=null, pointed=null, pointTimer, dropTimer, nextReach=0;
+    const pointing=()=>pose==='aim' || pose==='tiptoe' || pose==='kneel';
+    function aimAt(x,y) {
+      const r=sprite.getBoundingClientRect(),u=(x-r.left)/r.width*192;
+      puppet.aim(facing<0?192-u:u,(y-r.top)/r.height*256);
+    }
+    function letGo() {
+      clearTimeout(pointTimer?.id); pointTimer=undefined;
+      target=null;
+      if (!pointing()) return;
+      // On the way to the next one his arm stays up.
+      clearTimeout(dropTimer);
+      dropTimer=setTimeout(()=>{ if (!target && pose==='aim') react('rest'); },420);
+    }
+    function pointAt(x,y) {
+      pointTimer=undefined;
+      if (!target || target===pointed || !target.isConnected || quiet() || hold || drag || moving || !available() || seated.has(frame?.name) || performance.now()-lastScroll<300 || !onStage()) return;
+      const now=performance.now(),r=host.getBoundingClientRect(),away=side==='left' ? x-r.right : r.left-x;
+      if (away<8) return;
+      pointed=target;
+      clearTimeout(greetTimer); greeted=true;
+      // For what is far up he stands on his toes, and for what is low he kneels.
+      const reach=y<Math.min(innerHeight*.17,r.top-150) ? 'tiptoe' : y>r.top+r.height*.82 && away<innerWidth*.6 ? 'kneel' : '';
+      if (reach && now>=nextReach) {
+        if (joints.ready(reach)) { nextReach=now+16000; react(reach); return; }
+        if (!slow()) joints.prepare(reach);
+      }
+      aimAt(x,y);
+      react('aim');
+    }
+    function feelTarget(event) {
+      if (!puppet || event.pointerType!=='mouse') return;
+      const over=event.target.closest?.(targets), next=over && !host.contains(over) && !over.closest('dialog,[role=dialog],.amr-bubble') ? over : null;
+      if (next!==target) {
+        letGo();
+        target=next;
+        if (next!==pointed) pointed=null;
+        if (next) clearTimeout(dropTimer);
+        // Behind a link is a page, and he may have to leave for it.
+        if (next?.matches('a[href^="/"]') && !slow()) joints.prepare(side==='right'?'skate-right':'skate-left');
+      }
+      if (!next || event.buttons) return;
+      if (pose==='aim') { aimAt(event.clientX,event.clientY); return; }
+      // At once when the pointer slows down, and otherwise as soon as it has stopped.
+      const slows=dart.speed<.5;
+      if (pointTimer!==undefined && slows && pointTimer.slows) return;
+      clearTimeout(pointTimer?.id);
+      pointTimer={slows,id:setTimeout(()=>pointAt(dart.x,dart.y),slows?80:150)};
+    }
+    function feelFocus(event) {
+      if (!puppet || !event.target.matches?.('a[href]:focus-visible,button:focus-visible') || host.contains(event.target) || event.target.closest('dialog,[role=dialog]')) return;
+      const r=event.target.getBoundingClientRect();
+      target=event.target; pointed=null;
+      clearTimeout(dropTimer);
+      const x=r.left+r.width/2,y=r.top+r.height/2;
+      if (pose==='aim') aimAt(x,y); else pointAt(x,y);
+      dropTimer=setTimeout(()=>{ if (pose==='aim') react('rest'); },2600);
+    }
+    // Something on the page is dragged about, and he helps.
+    function help(down) {
+      if (!puppet || !down.isPrimary || host.contains(down.target)) return;
+      puppet.dip();
+      if (quiet() || !down.target.closest?.(handles)) return;
+      if (!slow()) joints.prepare('push');
+      const listeners=new AbortController(), options={signal:AbortSignal.any ? AbortSignal.any([listeners.signal,abort.signal]) : listeners.signal,passive:true,capture:true};
+      let turned=down.clientX, doing='';
+      window.addEventListener('pointermove',e=>{
+        if (e.pointerId!==down.pointerId) return;
+        const way=e.clientX-turned;
+        if (Math.abs(way)<44) return;
+        turned=e.clientX;
+        const next=(way<0)===(side==='right') ? 'push' : 'haul';
+        if (next===doing && pose===doing || !(available() || helps && !urgent.has(pose) || pose===doing) || hold || drag || moving || seated.has(frame?.name) || !onStage()) return;
+        doing=next;
+        react(next);
+      },options);
+      for (const type of ['pointerup','pointercancel']) window.addEventListener(type,e=>{
+        if (e.pointerId!==down.pointerId) return;
+        listeners.abort();
+        if (doing && pose===doing) react(doing==='push'?'let-go':'let-go-haul');
+      },options);
+    }
+    // The ground moves under his feet when the window gets another size.
+    let wideness=innerWidth, resizeTimer, nextSlip=0;
+    function feelSize() {
+      clearTimeout(resizeTimer);
+      const now=performance.now();
+      if (Math.abs(innerWidth-wideness)>130 && matchMedia('(hover: hover)').matches && now>nextSlip) {
+        wideness=innerWidth; nextSlip=now+15000;
+        perform('slip',false);
+      }
+      resizeTimer=setTimeout(()=>{ wideness=innerWidth; },900);
     }
 
     // A trailing sample catches a quick flick without a render on every pointer event.
@@ -1547,6 +1785,7 @@
       if (y>.57) return 'jacket';
       return 'high-five';
     }
+    let nextLean=0;
     function clearHover() { clearTimeout(hoverTimer); hoverZone=undefined; }
     function hover(event) {
       if (event.pointerType!=='mouse' || event.buttons || quiet() || hold) return;
@@ -1554,10 +1793,14 @@
       if (zone===hoverZone) return;
       clearHover();
       hoverZone=zone;
+      if (puppet && !slow()) joints.prepare('lean-in');
       hoverTimer=setTimeout(()=>{
         if (host.matches(':hover') && available() && calm() && performance.now()>=nextHover) {
           nextHover=performance.now()+3500;
-          cue(zone==='balance'?'glance':zone==='pat'?'bashful':'attentive',6500,true);
+          // Now and then he bends down to whoever comes this close.
+          const near=puppet && zone!=='balance' && performance.now()>=nextLean;
+          if (near) nextLean=performance.now()+25000;
+          cue(near?'lean-in':zone==='balance'?'glance':zone==='pat'?'bashful':'attentive',6500,true);
         }
       },390);
     }
@@ -1754,7 +1997,9 @@
       }
       clearHover();clearTimeout(trailingGaze);trailingGaze=undefined;
       clearTimeout(beatTimer);clearTimeout(gazeTimer);clearTimeout(selectionTimer);
-      clearTimeout(searchTimer);clearTimeout(gustTimer);
+      clearTimeout(searchTimer);clearTimeout(gustTimer);clearTimeout(windTimer);
+      clearTimeout(pointTimer?.id);clearTimeout(dropTimer);pointTimer=undefined;target=null;
+      wind?.leave();onward=null;raise(0);
       clearTimeout(scrollTimer);delete figure.dataset.scrolling;
       clearTimeout(sleepTimer);clearTimeout(greetTimer);clearTimeout(weatherTimer);
       endHold(true);
@@ -1820,6 +2065,8 @@
     }
     const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{
       const inside=entries[entries.length-1].isIntersecting;
+      // On his way to the next page he is out of the window, and not away.
+      if (gone) return;
       if (inside!==visible) {visible=inside;reset();}
     }):null;
     if (!inline) {
@@ -1857,6 +2104,12 @@
         document.addEventListener('focusin',stepAside,opts);
         document.addEventListener('focusout',stepBack,opts);
         document.addEventListener('pointermove',feelPointer,opts);
+        document.addEventListener('pointermove',feelTarget,opts);
+        document.documentElement.addEventListener('pointerleave',letGo,opts);
+        document.addEventListener('focusin',feelFocus,opts);
+        document.addEventListener('pointerdown',feelPointer,opts);
+        document.addEventListener('pointerdown',help,opts);
+        window.addEventListener('resize',feelSize,opts);
         host.addEventListener('pointerenter',fright,opts);
         window.addEventListener('scroll',()=>feelScroll(performance.now()),opts);
         window.addEventListener('scroll',()=>{ if (drag) return; clearTimeout(gustTimer); gustTimer=setTimeout(()=>{ if (pose==='gust') react('smooth'); },420); },opts);
@@ -1894,6 +2147,7 @@
       window.addEventListener('offline',()=>{offline=true;cue('offline',3500);},opts);
       window.addEventListener('online',()=>{if(offline){offline=false;if(!frame)reset();else cue('online');}},opts);
     }
+    if (helps) document.addEventListener('pointerdown',help,opts);
     document.addEventListener('pointermove',gaze,opts);
     document.addEventListener('pointerdown',gaze,opts);
     // Someone who types is watched, and so is what comes by while the page moves.
@@ -1916,7 +2170,7 @@
       if (name) preload(name);
     }
     const controller={react,perform,settle,speak,moveTo:next=>walkTo(next,true),side:()=>side,
-      prepareReply,rehearse,setOpen,setAway,look:lookTo,enableMotion,disableMotion,motionStatus,markOffered,destroy};
+      prepareReply,rehearse,depart,arrive,setOpen,setAway,look:lookTo,enableMotion,disableMotion,motionStatus,markOffered,destroy};
     mounted.set(host,controller);
     if (!inline) announceMotion();
     if(observer) observer.observe(host);

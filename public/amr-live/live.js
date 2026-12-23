@@ -5,6 +5,8 @@
 // Measures are units of the 192 × 256 stage. Left and right are those of the screen.
 import { takes, keeps, again, alike, cue, sheet as drawn, ready, prepare, fetchAhead } from './takes.js';
 export { prepare, fetchAhead };
+export * from './wind.js';
+import { around, heads, hold, openHeads, shape, shut } from './heads.js';
 
 const MIDDLE = 94, FLOOR = 248, NECK = [93, 88];
 const STAND = { k: .89, x: 10.235, y: 1.08 }, SIT = { k: .95, x: 3.65, y: 3.51 };
@@ -101,6 +103,8 @@ const acts = {
   quote: ['700 write bright up smile roll:3', '1300 note bright happy smile roll:-4 yaw:-.2'],
   lens: ['900 magnifier left determined rest yaw:-.5 roll:-4 lean:-1.5', '900 . down-left down think yaw:-.5 pitch:.4 roll:-5 lean:-2 move:scan', '1000 . wide high oh yaw:-.2 roll:2'],
   explain: ['900 idea bright up ah roll:-3 move:beat', '900 present left soft smile yaw:-.4 roll:-3', '900 . bright happy smile roll:1 move:beat'],
+  // His finger stays on what the pointer rests on, for as long as it does.
+  aim: ['1500 point bright up smile roll:-3 lean:-1.5 hip:1', '2300 . smile happy smile roll:-1', '2100 . bright soft smile roll:-2 hip:-.5'],
   present: ['1100 present left up smile yaw:-.5 roll:-4', '1200 . bright happy grin yaw:0 move:beat'],
   pointdown: ['900 down down-left up smile yaw:-.4 pitch:.5 roll:-5 lean:-1.5', '800 . bright happy grin move:poke'],
   hush: ['1500 shh bright up rest roll:-3 lean:-1', '700 . wink-left soft smile roll:-5'],
@@ -178,9 +182,11 @@ Object.assign(acts, {
   'gyro-twist': ['500 yes roll wince oh roll:-9 lean:-5 hip:-5', '805 . laugh happy laugh roll:6 lean:3 hip:3']
 });
 const holds = { wave: 0, listen: 0, approve: 0, 'high-five': 1, attentive: 0, pat: 1, balance: 1, play: 1, bird: 2, gift: 1, watch: 1, selfie: 0, call: 1, papers: 1, catch: 1, coffee: 0 };
-const loops = { follow: 0, company: 0, lookup: 0, gust: 0, headphones: 2, doze: 2 };
+const loops = { aim: 1, follow: 0, company: 0, lookup: 0, gust: 0, headphones: 2, doze: 2 };
 // He can look at the visitor or the pointer while he does these.
-const free = new Set(['rest', 'gaze', 'blink', 'wave', 'easy', 'approve', 'talk', 'inform', 'present', 'memo', 'sign']);
+const free = new Set(['rest', 'gaze', 'blink', 'wave', 'easy', 'approve', 'talk', 'inform', 'present', 'memo', 'sign', 'aim']);
+// And here his head goes where the movement says.
+const turning = new Set(['look-around', 'present', 'inform', 'point', 'pointdown', 'explain']);
 const alias = {
   pickup: 'wave', hello: 'wave', greet: 'wave', greeting: 'wave', idle: 'rest', neutral: 'rest', still: 'rest', listening: 'listen', thinking: 'think',
   talking: 'talk', speak: 'talk', speaking: 'talk', offline: 'no-answer', online: 'approve', success: 'approve', saved: 'noted', 'thumbs-up': 'approve',
@@ -192,7 +198,10 @@ const alias = {
   // What he plays from drawn sheets, for as long as those are not here.
   tapping: 'calculate', unsure: 'think', result: 'approve', 'weigh-left': 'compare', 'weigh-right': 'compare', 'pull-left': 'present', 'pull-right': 'present',
   host: 'microphone', puzzled: 'think', wobble: 'pickup-book', typing: 'write', sent: 'approve', shift: 'easy', setoff: 'easy', arrive: 'easy', 'setoff-left': 'easy', 'arrive-left': 'easy',
-  'head-left': 'look-around', 'head-right': 'look-around', 'head-up-left': 'look-around', 'head-down-left': 'glance', lean: 'easy'
+  'head-left': 'look-around', 'head-right': 'look-around', 'head-up-left': 'look-around', 'head-down-left': 'glance', lean: 'easy',
+  glide: 'gust', soar: 'gust', fly: 'gust', rocket: 'cheer', fall: 'startle', duck: 'gust', run: 'gust', 'run-back': 'gust', touchdown: 'standup', skid: 'balance', breathless: 'phew',
+  tiptoe: 'point', kneel: 'pointdown', 'lean-in': 'attentive', 'turned-left': 'easy', 'turned-right': 'easy', push: 'present', haul: 'present', 'let-go': 'easy', 'let-go-haul': 'easy', folded: 'easy', stretch: 'yawn', floor: 'read',
+  'skate-left': 'easy', 'skate-right': 'easy', 'roll-in-left': 'easy', 'roll-in-right': 'easy', slip: 'balance'
 };
 const objects = new Set(['note', 'write', 'read', 'coffee', 'sip', 'magnifier', 'document', 'envelope', 'medal', 'flashlight', 'camera', 'books', 'laptop', 'mic', 'sunglasses', 'headphones', 'phone', 'hold']);
 const same = { sip: 'coffee' };
@@ -272,16 +281,18 @@ export function open() {
 }
 
 const VERTEX = `#version 300 es
-in vec2 at, from, kind; in vec4 frame; out vec2 uv; flat out float sheet; flat out vec4 box; out float seen;
-void main() { uv = from; box = frame; sheet = kind.x; seen = kind.y; gl_Position = vec4(at.x / 96. - 1., 1. - at.y / 128., 0., 1.); }`;
+uniform vec4 stage; in vec2 at, from, kind; in vec4 frame; out vec2 uv; flat out float sheet; flat out vec4 box; out float seen;
+void main() { uv = from; box = frame; sheet = kind.x; seen = kind.y; vec2 place = (at - stage.xy) / stage.zw; gl_Position = vec4(place.x * 2. - 1., 1. - place.y * 2., 0., 1.); }`;
 const FRAGMENT = `#version 300 es
 precision mediump float;
-uniform sampler2D live, face, film; in vec2 uv; flat in float sheet; flat in vec4 box; in float seen; out vec4 color;
+uniform sampler2D live, face, film, turned; in vec2 uv; flat in float sheet; flat in vec4 box; in float seen; out vec4 color;
 void main() {
   if (uv.x < box.x || uv.y < box.y || uv.x > box.z || uv.y > box.w) discard; // the picture next to it
-  color = (sheet < .5 ? texture(live, uv) : sheet < 1.5 ? texture(face, uv) : texture(film, uv)) * seen; }`;
-const FLOATS = 10, vertices = new Float32Array(FLOATS * 12000);
-let count = 0, textures = [];
+  color = (sheet < .5 ? texture(live, uv) : sheet < 1.5 ? texture(face, uv) : sheet < 2.5 ? texture(film, uv) : texture(turned, uv)) * seen; }`;
+const FLOATS = 10, vertices = new Float32Array(FLOATS * 21000);
+/** What a canvas shows of the world around him: left, top, width and height. An umbrella needs more of it than he does. */
+const STAGE = [0, 0, 192, 256];
+let count = 0, textures = [], view;
 function start() {
   if (gl) return !broken;
   const canvas = document.createElement('canvas');
@@ -314,7 +325,8 @@ function build() {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  ['live', 'face', 'film'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, name), i));
+  ['live', 'face', 'film', 'turned'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, name), i));
+  view = gl.getUniformLocation(program, 'stage');
   textures = [];
   films.clear();
   return true;
@@ -343,7 +355,10 @@ function project(image) {
 function upload() {
   texture(0, art.sheet);
   texture(1, art.face);
+  if (heads()) texture(3, heads().picture);
 }
+/** Loads his twelve turned heads, for later. Without them his own one bends. */
+export const turnHeads = () => openHeads(picture, () => { if (gl && !broken && art) texture(3, heads().picture); });
 
 const point = new Float64Array(2), frame = new Float32Array(4);
 const within = (width, height, x, y, w, h) => frame.set([x / width, y / height, (x + w) / width, (y + h) / height]);
@@ -564,6 +579,8 @@ const MOVES = {
   groove: [5.6, .03, .03, .02], sleep: [1.5, 0, 0, 0]
 };
 const LIDS = [[22, 'lid-1'], [42, 'lid-2'], [62, 'lid-3'], [112, 'closed'], [140, 'lid-3'], [168, 'lid-2'], [196, 'lid-1']];
+/** For each place of his face that is drawn: the knots it goes along with. */
+const gripped = new Map();
 const SHUT = new Set(['closed', 'laugh', 'squeeze', 'smile', 'wink-left', 'wink-right', 'lid-3', 'sleepy']);
 const WAYS = ['up-left', 'up', 'up-right', 'left', '', 'right', 'down-left', 'down', 'down-right'];
 const actors = new Set();
@@ -580,6 +597,12 @@ function run(actor, on) {
   if (actors.size && !ticking) { last = performance.now(); ticking = requestAnimationFrame(tick); }
 }
 
+const alikeStage = (a, b) => a.every((v, i) => v === b[i]);
+/** A stage with room for both of these. */
+function widest(a, b) {
+  const left = Math.min(a[0], b[0]), top = Math.min(a[1], b[1]), both = [left, top, Math.max(a[0] + a[2], b[0] + b[2]) - left, Math.max(a[1] + a[3], b[1] + b[3]) - top];
+  return alikeStage(a, both) ? a : both;
+}
 /** One Amr on one canvas. `feel` tells how the phone is tilted: roll, pitch and yaw from -1 to 1. */
 export function create(canvas, feel = () => null) {
   const context = canvas.getContext('2d');
@@ -591,9 +614,36 @@ export function create(canvas, feel = () => null) {
   const swing = spring();
   let name = 'rest', still = false, sitting = 0, clock = Math.random() * 60, hopping = 0, started = false;
   let move = '', moved = 0, lip = null, stress = 0, leaf = null, deck = null, prop = null;
-  let worn = false, sway = 0, look = null, lookUntil = 0, wander = null, blinkAt = 1.5, blinking = -1, shiftAt = 2, fidgetAt = 9, glanceAt = 3, tilt = null;
+  let worn = false, sway = 0, look = null, lookUntil = 0, wander = null, blinkAt = 1.5, blinking = -1, shiftAt = 2, fidgetAt = 9, glanceAt = 3, tilt = null, roomy = STAGE;
   let lookedAt = 0, hiddenNow = false, steps = 0, pace = 0, film = null, take = null, parting = null, flipped = false, musing = null, leftward = false, before = null, fade = 1, fadeTime = .14, shown = 'live';
   const ghost = document.createElement('canvas');
+  let stage = STAGE, fine = canvas.height, goal = null;
+  const aimed = spring(), turn = { x: spring(), y: spring() }, facing = { now: '', before: '', t: 1 };
+
+  /** As many pixels as the 256 units of his height get. */
+  function size(pixels) {
+    if (fine === pixels) return;
+    fine = pixels;
+    fit(stage, true);
+  }
+  /** Shows more of what is around him, or only him again. What is on the screen stays where it is. */
+  function fit(next, again) {
+    if (alikeStage(next, stage) && !again) return;
+    const k = fine / 256, move = canvas => {
+      if (!canvas.width) return null;
+      const copy = document.createElement('canvas');
+      copy.width = Math.round(next[2] * k); copy.height = Math.round(next[3] * k);
+      copy.getContext('2d').drawImage(canvas, (stage[0] - next[0]) * k, (stage[1] - next[1]) * k, stage[2] * k, stage[3] * k);
+      return copy;
+    };
+    const now = started && move(canvas), old = before && move(before);
+    if (old) before = old;
+    stage = next;
+    canvas.width = Math.round(stage[2] * k); canvas.height = Math.round(stage[3] * k);
+    canvas.style.left = stage[0] / 1.92 + '%'; canvas.style.top = stage[1] / 2.56 + '%';
+    canvas.style.width = stage[2] / 1.92 + '%'; canvas.style.height = stage[3] / 2.56 + '%';
+    if (now) context.drawImage(now, 0, 0);
+  }
 
   function swap(slot, to, time = .1) {
     const now = face[slot];
@@ -698,11 +748,12 @@ export function create(canvas, feel = () => null) {
   /** One figure of a sheet after the other. */
   function playTake(next, index) {
     const { sheet: name_, cell, move: time } = cue(takes[next][Math.min(index, takes[next].length - 1)]), sheet = drawn(name_);
-    const flows = shown === 'take' && !still && !flipped && take.sheet === sheet, way = fromJoints(sheet, cell);
+    roomy = sheet.stage; fit(widest(stage, roomy));
+    const flows = shown === 'take' && !still && !flipped && take.sheet === sheet, way = fromJoints(sheet, cell, clamp(time * 1.15 / 1000, .07, .28));
     if (!way && !flows) keep(shown === 'take' && alike.has(`${take.sheet.name}#${take.cell + 1}>${name_}#${cell + 1}`) ? .3 : .17);
     else if (flows && take.cell !== cell && !sheet.ways.has(take.cell + '-' + cell)) keep(Math.min(.2, time / 1000));
     if (shown !== 'take') { shown = 'take'; film = null; arms.l = arms.r = null; prop = deck = leaf = null; worn = false; sitting = 0; move = ''; for (const s of Object.values(body)) s.to = 0; }
-    take = { sheet, from: way ? 'r' : flows ? take.cell : cell, cell, t: way || flows ? 0 : 1, time: way ? .28 : Math.max(.001, time / 1000) };
+    take = { sheet, from: way ? 'r' : flows ? take.cell : cell, cell, t: way || flows ? 0 : 1, time: way ? clamp(time * 1.15 / 1000, .07, .28) : Math.max(.001, time / 1000) };
     name = next; started = true;
     paint();
     return true;
@@ -715,12 +766,17 @@ export function create(canvas, feel = () => null) {
     if (first) paint();
   }
   /** From his joints into a figure of a sheet: what he looks like now is the first picture. Tells whether there is a way. */
-  function fromJoints(sheet, cell) {
+  function fromJoints(sheet, cell, time) {
     const way = !still && !flipped && started && shown === 'live' && !sitting && sheet.ways.get('r-' + cell);
     if (!way) return false;
     const image = document.createElement('canvas'); image.width = canvas.width; image.height = canvas.height;
     image.getContext('2d').drawImage(canvas, 0, 0);
-    before = null; parting = { sheet: { image, size: [384, 512], cells: [[0, 0, 384, 512, 0, 0]], net: sheet.net }, cell: 0, way: way[0], t: 0, time: .28 };
+    before = null;
+    // As large as if there were two pixels to a unit, like in a sheet.
+    const [left, top, wide, high] = stage, [l, t, w, h] = sheet.stage;
+    const print = document.createElement('canvas'); print.width = w * 2; print.height = h * 2;
+    print.getContext('2d').drawImage(image, (left - l) * 2, (top - t) * 2, wide * 2, high * 2);
+    parting = { sheet: { image: print, size: [w * 2, h * 2], cells: [[0, 0, w * 2, h * 2, 0, 0]], net: sheet.net, stage: sheet.stage }, cell: 0, way: way[0], t: 0, time };
     return true;
   }
   /** A cell of a sheet that shows the whole of him. */
@@ -742,7 +798,8 @@ export function create(canvas, feel = () => null) {
     if (blinking >= 0) eyes = (LIDS.find(([until]) => blinking * 1000 < until) ?? [0, eyes])[1];
     swap('eyes', eyes, blinking >= 0 ? .001 : Math.min(time, .05));
     swap('brows', stress > .5 && base.brows === 'soft' ? 'up' : base.brows, time * 1.3);
-    swap('mouth', lip ?? base.mouth, lip ? .05 : time);
+    // His drawn heads all show their teeth, so his own one does too on the way to them and back.
+    swap('mouth', lip ?? (base.mouth === 'smile' && heads() && Math.hypot(turn.x.x, turn.y.x) > .12 ? 'grin' : base.mouth), lip ? .05 : time);
   }
 
   /** The time between his answers: he shifts his weight, looks about and finds something to do with his hands. */
@@ -809,9 +866,17 @@ export function create(canvas, feel = () => null) {
     const target = { yaw: head.yaw.to, pitch: head.pitch.to, roll: head.roll.to };
     if (seen) { head.yaw.to = clamp(head.yaw.to + seen.x * follow, -1.1, 1.1); head.pitch.to = clamp(head.pitch.to + seen.y * follow, -1, 1); head.roll.to += seen.x * follow * 1.6; }
     if (tilt) { head.yaw.to += tilt.yaw * .8; head.pitch.to += tilt.pitch * .7; head.roll.to -= tilt.roll * 7; }
+    aimed.to = goal && arms.l?.to.name === 'point' ? turnTo(goal, arms.l.to.bones) : 0;
+    pull(aimed, 130, 19, dt);
+    const turns = heads() && shown === 'live' && !sitting && !worn && !still && lip === null && !SHUT.has(base.eyes), to = !turns ? null : free.has(name) ? look ?? wander : turning.has(name) ? { x: head.yaw.to * 1.1, y: head.pitch.to * .9 } : null;
+    turn.x.to = to ? to.x * (look ? 1 : .8) : 0; turn.y.to = to ? to.y * (look ? 1 : .8) : 0;
+    pull(turn.x, 92, 17, dt); pull(turn.y, 92, 17, dt);
+    facing.t = Math.min(1, facing.t + dt / .13);
     pull(head.yaw, 95, 14.5, dt); pull(head.pitch, 105, 14.5, dt); pull(head.roll, 70, 11.5, dt);
     Object.entries(target).forEach(([key, value]) => { head[key].to = value; });
     if (fade < 1) { fade = Math.min(1, fade + dt / fadeTime); if (fade === 1) before = null; }
+    if (shown !== 'take') roomy = STAGE;
+    if (fade === 1 && !parting) fit(roomy);
     paint();
   }
   function stepArm(arm, side, dt) {
@@ -834,6 +899,13 @@ export function create(canvas, feel = () => null) {
       change(arm.t > (shows(arm.to) ? .92 : .64) ? arm.to : arm.sleeves);
       arm.back = arm.t > .24 && arm.t < .64;
     }
+  }
+
+  /** How far the arm has to turn from where it points in its picture to a place on his stage. */
+  function turnTo({ x, y }, b) {
+    const reach = [Math.cos(b[2]) * b[3] + Math.cos(b[4]) * b[5] + Math.cos(b[6]) * b[7], Math.sin(b[2]) * b[3] + Math.sin(b[4]) * b[5] + Math.sin(b[6]) * b[7]];
+    const turn = Math.atan2(y - b[1], x - b[0]) - Math.atan2(reach[1], reach[0]);
+    return clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -.75, .95);
   }
 
   // Bends the whole of him: his feet stay where they are, and everything above follows the hips.
@@ -895,9 +967,61 @@ export function create(canvas, feel = () => null) {
     point[0] = NECK[0] + neckX + dx * turnC - dy * turnS;
     point[1] = NECK[1] + neckY + pitch * .8 + dx * turnS + dy * turnC;
   }
-  function feature(part, seen, cols = 5, rows = 4) {
+  function feature(part, seen, cols = 5, rows = 4, bend = bendHead) {
     const sprite = art.faces[part];
-    if (sprite && seen > .003) spread(1, art.faceSize, sprite.at, sprite.stage, cols, rows, bendHead, seen);
+    if (sprite && seen > .003) spread(1, art.faceSize, sprite.at, sprite.stage, cols, rows, bend, seen);
+  }
+  /** His own face, put together from its eyes, brows and mouth. */
+  function drawOwn(bend, seen) {
+    feature('head-front', seen, 10, 12, bend);
+    for (const slot of ['mouth', 'eyes', 'brows']) {
+      const [now, old, t] = face[slot];
+      if (old && t < 1) feature(slot + '-' + old, seen, 5, 4, bend);
+      feature(slot + '-' + now, (old ? t : 1) * seen, 5, 4, bend);
+    }
+  }
+  function drawFace() {
+    const x = turn.x.x, y = turn.y.x, away = Math.hypot(x, y);
+    if (!heads() || away < .012 && !facing.now && facing.t === 1) { drawOwn(bendHead, 1); return; }
+    // The drawn heads are turned already, so what is left for the bending is little.
+    const before = [yaw, pitch], less = 1 - .78 * clamp(away * 1.6, 0, 1);
+    yaw *= less; pitch *= less;
+    const among = around(x, y), share = name => among.find(([other]) => other === name)?.[1] ?? 0;
+    const most = among.reduce((a, b) => b[1] > a[1] ? b : a);
+    // The next picture has to be clearly nearer, or two of them would take turns.
+    if (most[0] !== facing.now && facing.t > .7 && most[1] > share(facing.now) + .08) { facing.before = facing.now; facing.now = most[0]; facing.t = 0; }
+    lies ??= new Float32Array(heads().front.length);
+    shape(among, lies);
+    const own = shifted();
+    // The new one lies under the old one, which fades away. Both have the same outline, so nothing shines through.
+    for (const [name, seen] of [[facing.now, 1], [facing.before, 1 - ease(facing.t)]]) {
+      if (seen < .01) continue;
+      if (name) drawTurned(name, seen); else drawOwn(own, seen);
+    }
+    [yaw, pitch] = before;
+  }
+  let lies = null, lidded = null;
+  /** Moves a place of his own face along with the knots around it. */
+  function shifted() {
+    const { front } = heads();
+    return (x, y) => {
+      const key = Math.round(x * 50) * 20000 + Math.round(y * 50);
+      let held = gripped.get(key);
+      if (!held) gripped.set(key, held = hold(x, y));
+      const [a, b, c, p, q, r] = held;
+      bendHead(x + (lies[a] - front[a]) * p + (lies[b] - front[b]) * q + (lies[c] - front[c]) * r, y + (lies[a + 1] - front[a + 1]) * p + (lies[b + 1] - front[b + 1]) * q + (lies[c + 1] - front[c + 1]) * r);
+    };
+  }
+  function drawTurned(name, seen) {
+    const { order, size: [width, height], heads: { [name]: { at, uv } } } = heads();
+    lidded ??= new Float32Array(lies.length);
+    lidded.set(lies);
+    if (blinking >= 0) shut(lidded, Math.sin(clamp(blinking / .19, 0, 1) * Math.PI) ** .6);
+    within(width, height, ...at);
+    for (const i of order) {
+      bendHead(lidded[i * 2], lidded[i * 2 + 1]);
+      vertex(point[0], point[1], clamp(uv[i * 2] / width, frame[0], frame[2]), clamp(uv[i * 2 + 1] / height, frame[1], frame[3]), 3, seen);
+    }
   }
   function slice(part, cols, rows, bend, seen = 1, dx = 0, dy = 0) {
     const { x, y, w, h, left, top } = art.parts[part], k = art.scale;
@@ -923,6 +1047,7 @@ export function create(canvas, feel = () => null) {
       }
       if (lip !== null && stress > 0 && !hanging) { swung[4] -= stress * .1; swung[6] -= stress * .12; }
     }
+    if (side === 'l' && arm.to.name === 'point') for (const i of [2, 4, 6]) swung[i] += aimed.x * ease(clamp(arm.t * 1.4 - .4, 0, 1)) * (i === 2 ? .8 : 1);
     // One picture gives way to the other while both hang on the same bones.
     if (arm.old && arm.mixed < 1) {
       drawArm(arm.old, swung, side === 'l' ? -1 : 1, bendBody, seen * clamp((1 - arm.mixed) * 2, 0, 1));
@@ -963,7 +1088,7 @@ export function create(canvas, feel = () => null) {
 
   function paint() {
     if (!canvas.width || broken || !started) return;
-    const { width, height } = canvas, scale = Math.min(3, Math.max(2, height / 256)), w = Math.round(192 * scale), h = Math.round(256 * scale);
+    const { width, height } = canvas, scale = Math.min(3, Math.max(2, height / stage[3])), w = Math.round(stage[2] * scale), h = Math.round(stage[3] * scale);
     if (gl.canvas.width < w || gl.canvas.height < h) { gl.canvas.width = Math.max(w, gl.canvas.width); gl.canvas.height = Math.max(h, gl.canvas.height); }
     count = 0;
     settleBody();
@@ -979,12 +1104,7 @@ export function create(canvas, feel = () => null) {
       if (sitting) slice('sitting', 8, 10, bendBody);
       else slice('body', 8, 20, bendBody);
       if (worn) slice('band', 8, 6, bendHead);
-      feature('head-front', 1, 10, 12);
-      for (const slot of ['mouth', 'eyes', 'brows']) {
-        const [now, old, t] = face[slot];
-        if (old && t < 1) feature(slot + '-' + old, 1);
-        feature(slot + '-' + now, old ? t : 1);
-      }
+      drawFace();
       if (worn) slice('cups', 8, 3, bendHead);
       if (leaf && (sitting || arms.l?.seen.name === 'read')) drawPage();
       if (prop?.old) drawProp(prop.old, prop.t);
@@ -994,6 +1114,7 @@ export function create(canvas, feel = () => null) {
     }
     const develop = () => {
       gl.viewport(0, 0, w, h);
+      gl.uniform4f(view, ...stage);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices.subarray(0, count * FLOATS));
@@ -1064,11 +1185,11 @@ export function create(canvas, feel = () => null) {
   /** A figure of a sheet, as a net whose corners have gone a part of their way. */
   function drawFigure(from, cell, way, s, seen) {
     if (seen <= .003) return;
-    const [width, height] = from.size, [cols, rows] = from.net, [px, py, w, h, left, top] = from.cells[cell], square = 192 / cols, tall = 256 / rows;
+    const [width, height] = from.size, [cols, rows] = from.net, [px, py, w, h, left, top] = from.cells[cell], [x0, y0, wide, high] = from.stage, square = wide / cols, tall = high / rows;
     within(width, height, px, py, w, h);
     const corner = (i, j) => {
       const at = (j * (cols + 1) + i) * 2, x = i * square, y = j * tall;
-      bendFilm(way ? x + way[at] * s : x, way ? y + way[at + 1] * s : y);
+      bendFilm(x0 + (way ? x + way[at] * s : x), y0 + (way ? y + way[at + 1] * s : y));
       vertex(point[0], point[1], (px + x * 2 - left) / width, (py + y * 2 - top) / height, 2, seen);
     };
     for (let j = Math.floor(top / 2 / tall); j * tall * 2 < top + h && j < rows; j++) for (let i = Math.floor(left / 2 / square); i * square * 2 < left + w && i < cols; i++) {
@@ -1094,7 +1215,7 @@ export function create(canvas, feel = () => null) {
   }
 
   return {
-    show, paint,
+    show, paint, size,
     /** Walks at a speed in units a second, or puts him at a place of his stride, for a page that moves him. */
     walk,
     /** The page is about to show him the other way round. What is on the screen turns with it, and he goes over from there. */
@@ -1116,6 +1237,14 @@ export function create(canvas, feel = () => null) {
       const jump = !look || Math.hypot(look.x - x, look.y - y) > .9;
       look = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) }; lookUntil = clock + time;
       if (jump && Math.random() < .3 && blinking < 0) blinking = 0;
+    },
+    /** What his finger points at, in units of his stage, or null. His arm turns to it while he points. */
+    aim(x, y) { goal = x === null || !Number.isFinite(x + y) ? null : { x, y }; },
+    /** The visitor pressed something: his knees and his eyelids feel it at once, whatever he does. */
+    dip() {
+      if (still || shown !== 'live') return;
+      body.crouch.v += 34; head.pitch.v += 1.6;
+      if (blinking < 0 && !SHUT.has(base.eyes)) blinking = 0;
     },
     run(on) { run(live, on); },
     /** For tests: moves his time on without waiting for it. */

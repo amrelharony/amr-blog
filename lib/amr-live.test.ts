@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { acts, alias, beat, decks, gallery, mouths, supports, timing } from "../public/amr-live/live.js";
 import { again, cue, keeps, ready, takes } from "../public/amr-live/takes.js";
+import { around, LID } from "../public/amr-live/heads.js";
+import { blown, CALM, createWind, HEIGHTS } from "../public/amr-live/wind.js";
 import { THINGS } from "./companion/things";
 
 const file = (path: string) => readFileSync(new URL(`../public/${path}`, import.meta.url));
@@ -103,28 +105,28 @@ test("a word gives his mouth something to do", () => {
 });
 
 describe("the drawn sheets", () => {
-  type Sheet = { size: [number, number]; cells: number[][]; net: [number, number]; ways: Record<string, [number, string]> };
+  type Sheet = { size: [number, number]; cells: number[][]; net: [number, number]; stage?: number[]; ways: Record<string, [number, string]> };
   const drawn = takes as Record<string, string[]>;
   const sheets = new Map([...new Set(Object.values(drawn).flat().map((line) => cue(line).sheet))]
     .map((name): [string, Sheet] => [name, JSON.parse(file(`amr-live/takes/${name}.json`).toString())]));
 
-  test("each has eight figures inside a transparent picture, and none is left over", () => {
+  test("each has its figures inside a transparent picture, and none is left over", () => {
     const files = readdirSync(new URL("../public/amr-live/takes/", import.meta.url));
     expect(files.sort()).toEqual([...sheets.keys()].flatMap((name) => [`${name}.json`, `${name}.webp`]).sort());
-    for (const [name, { size, cells }] of sheets) {
+    for (const [name, { size, cells, stage: [, , wide, high] = [0, 0, 192, 256] }] of sheets) {
       const data = file(`amr-live/takes/${name}.webp`);
       expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1], name).toEqual(size);
       expect(data[20] & 16, `${name} needs transparency`).toBeTruthy();
-      expect(cells, name).toHaveLength(8);
+      expect(cells.length, name).toBeGreaterThanOrEqual(8);
       for (const [x, y, w, h, left, top] of cells) {
-        expect(x >= 0 && y >= 0 && x + w <= size[0] && y + h <= size[1] && left >= 0 && top >= 0 && left + w <= 384 && top + h <= 512, name).toBe(true);
+        expect(x >= 0 && y >= 0 && x + w <= size[0] && y + h <= size[1] && left >= 0 && top >= 0 && left + w <= wide * 2 && top + h <= high * 2, name).toBe(true);
       }
     }
   });
 
   test("each figure is in some movement", () => {
     const shown = new Set(Object.values(drawn).flat().map((line) => line.split(" ")[0]));
-    for (const name of sheets.keys()) for (let figure = 1; figure <= 8; figure++) expect(shown.has(`${name}#${figure}`), `${name}#${figure}`).toBe(true);
+    for (const [name, { cells }] of sheets) for (let figure = 1; figure <= cells.length; figure++) expect(shown.has(`${name}#${figure}`), `${name}#${figure}`).toBe(true);
   });
 
   test("every figure flows into the one that follows it", () => {
@@ -133,9 +135,9 @@ describe("the drawn sheets", () => {
       if (name in again) beats.push(beats[(again as Record<string, number>)[name]]);
       for (const [i, { sheet, cell, time, move }] of beats.entries()) {
         const { cells, ways, net } = sheets.get(sheet)!, before = beats[i - 1];
-        expect(cell in cells && time >= 80 && move <= time, `${name} ${i}`).toBe(true);
+        expect(cell in cells && time >= 50 && move <= time, `${name} ${i}`).toBe(true);
         if (!before || before.sheet !== sheet || before.cell === cell) continue;
-        const way = ways[[before.cell, cell].sort().join("-")];
+        const way = ways[[before.cell, cell].sort((a, b) => a - b).join("-")];
         expect(way, `${name}: ${sheet}#${before.cell + 1} to ${sheet}#${cell + 1}`).toBeDefined();
         // Two numbers for each corner of the net, there and back.
         expect(Buffer.from(way[1], "base64").length).toBe((net[0] + 1) * (net[1] + 1) * 4);
@@ -151,6 +153,105 @@ describe("the drawn sheets", () => {
     for (const name of Object.keys(drawn)) {
       expect(ready(name), name).toBe(false);
       expect(timing(name)?.times.length, name).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("the wind of a page", () => {
+  /** Scrolls for a while at a speed in screens a second, and tells what he does meanwhile. */
+  function scroll(wind: ReturnType<typeof createWind>, from: { y: number; at: number }, speed: number, ms: number, options: { reading?: boolean; can?: (name: string) => boolean } = {}) {
+    const does: string[] = [];
+    for (const end = from.at + ms; from.at < end;) {
+      from.at += 16;
+      from.y += speed * 900 * 0.016;
+      const next = wind.feel(from.y, from.at, { high: 900, can: () => true, ...options });
+      if (next) does.push(next);
+    }
+    return does;
+  }
+  const start = () => ({ y: 5_000, at: 1_000 });
+
+  test("a little scrolling leaves him alone, more of it blows at him, and he comes down when it stops", () => {
+    const wind = createWind(), page = start();
+    expect(scroll(wind, page, 0.4, 3_000)).toEqual([]);
+    page.at += 1_000;
+    expect(scroll(wind, page, 1.4, 900)).toEqual(["fall"]);
+    expect(wind.stop(page.at + CALM)).toEqual(["touchdown"]);
+    page.at += 1_000;
+    expect(scroll(wind, page, -1.4, 900)).toEqual(["duck"]);
+    expect(wind.stop(page.at + CALM)).toEqual(["smooth"]);
+    expect(wind.stop(page.at + 2 * CALM)).toEqual([]);
+  });
+
+  test("a storm carries him off, each time on something else", () => {
+    const wind = createWind(), page = start(), rides: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      rides.push(scroll(wind, page, i % 2 ? -3.5 : 3.5, 1_500).at(-1)!);
+      expect(wind.stop(page.at)).toEqual(["touchdown"]);
+      page.at += 1_000;
+    }
+    expect(rides).toEqual(["glide", "soar", "fly", "rocket"]);
+    expect(scroll(createWind(), start(), 3.5, 1_500, { can: (name) => name === "fall" })).toEqual(["fall"]);
+    expect(scroll(createWind(), start(), 3.5, 1_500, { can: () => false })).toEqual([]);
+  });
+
+  test("he runs after a page that will not stop, brakes, and is out of breath", () => {
+    const wind = createWind(), page = start();
+    expect(scroll(wind, page, 7, 2_800).at(-1)).toBe("run");
+    expect(wind.stop(page.at)).toEqual(["skid", "breathless"]);
+  });
+
+  test("turning round turns him round", () => {
+    const wind = createWind(), page = start();
+    expect(scroll(wind, page, 1.4, 900)).toEqual(["fall"]);
+    expect(scroll(wind, page, -1.4, 1_200)).toEqual(["duck"]);
+  });
+
+  test("in a text it takes more, and he rests in between", () => {
+    const wind = createWind(), page = start(), reading = { reading: true };
+    expect(scroll(wind, page, 1.4, 2_000, reading)).toEqual([]);
+    page.at += 1_000;
+    expect(scroll(wind, page, 3, 1_200, reading).length).toBeGreaterThan(0);
+    wind.stop(page.at);
+    page.at += 1_000;
+    expect(scroll(wind, page, 3, 1_200, reading)).toEqual([]);
+    page.at += 10_000;
+    expect(scroll(wind, page, 3, 1_200, reading).length).toBeGreaterThan(0);
+  });
+
+  test("whatever it does to him is one of his movements", () => {
+    for (const name of ["fall", "glide", "fly", "duck", "soar", "rocket", "run", "run-back"]) expect(blown(name) && name in takes, name).toBe(true);
+    for (const name of [...Object.keys(HEIGHTS), "touchdown", "skid", "breathless"]) expect(name in takes, name).toBe(true);
+    expect(blown("wave")).toBe(false);
+  });
+});
+
+describe("the heads he turns to", () => {
+  type Heads = { size: [number, number]; first: number; order: number[]; front: number[]; heads: Record<string, { place: [number, number]; at: [number, number, number, number]; knots: number[]; uv: number[] }> };
+  const { size, order, front, heads }: Heads = JSON.parse(file("amr-live/heads.json").toString());
+
+  test("all have the same knots, and every knot lies on its own picture", () => {
+    const data = file("amr-live/heads.webp");
+    expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1]).toEqual(size);
+    expect(Object.keys(heads)).toHaveLength(12);
+    expect(Math.max(...order)).toBeLessThan(front.length / 2);
+    for (const [name, { at: [x, y, w, h], knots, uv }] of Object.entries(heads)) {
+      expect([knots.length, uv.length], name).toEqual([front.length, front.length]);
+      expect(x >= 0 && y >= 0 && x + w <= size[0] && y + h <= size[1], name).toBe(true);
+      const outside = uv.filter((v, i) => i % 2 ? v < y - 12 || v > y + h + 12 : v < x - 12 || v > x + w + 12);
+      expect(outside.length, name).toBeLessThan(uv.length * 0.02);
+      // The upper lid lies over the lower one.
+      for (const [up, low] of LID) expect(knots[up * 2 + 1], `${name} ${up}`).toBeLessThan(knots[low * 2 + 1] + 1.5);
+    }
+  });
+
+  test("where he looks decides how much there is of each, and it is always one whole head", () => {
+    expect(around(0, 0)).toEqual([["", 1]]);
+    for (const [name, { place: [x, y] }] of Object.entries(heads)) expect(around(x, y), name).toEqual([[name, 1]]);
+    for (let x = -1.2; x <= 1.2; x += 0.1) for (let y = -1.2; y <= 1.2; y += 0.1) {
+      const among = around(x, y);
+      expect(among.length).toBeLessThanOrEqual(4);
+      expect(among.reduce((sum, [, share]) => sum + share, 0)).toBeCloseTo(1, 5);
     }
   });
 });

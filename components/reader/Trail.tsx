@@ -28,7 +28,7 @@ interface Engine {
   create(canvas: HTMLCanvasElement, feel: () => null): Puppet;
   STRIDE: number;
 }
-const ENGINE = "/amr-live/live.js?v=live-4", POSTER = "/amr-live/poster.webp?v=live-4";
+const ENGINE = "/amr-live/live.js?v=live-5", POSTER = "/amr-live/poster.webp?v=live-5";
 
 /** What he does with the text, by what is done with it. */
 const ANSWERS: Record<string, string> = { term: "lens", highlighted: "highlight", noting: "note", noted: "noted", quoting: "quote", copied: "nod", shared: "cheer" };
