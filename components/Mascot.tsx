@@ -92,7 +92,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js" strategy="afterInteractive" onReady={() => setReady(true)} />
+      <Script src="/amr-sprite.js?v=portrait-279" strategy="afterInteractive" onReady={() => setReady(true)} />
       <button
         className="amr-launcher"
         ref={launcher}

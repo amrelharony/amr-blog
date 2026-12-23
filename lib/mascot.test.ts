@@ -6,6 +6,39 @@ import { runInNewContext } from "node:vm";
 
 const script = readFileSync(new URL("../public/amr-sprite.js", import.meta.url), "utf8");
 
+test("the registered figure resolves all 200 parts and 79 full-body poses", () => {
+  const root = new URL("../public/amr-279/", import.meta.url);
+  const manifest: {
+    files: Record<string, { name: string; size: number[] }>;
+    sprites: Record<string, { file: string; at?: number[]; cell?: number }>;
+    poses: string[];
+  } = JSON.parse(readFileSync(new URL("parts.json", root), "utf8"));
+  const checkWebP = (file: string, size: number[]) => {
+    const data = readFileSync(new URL(file, root));
+    assert.equal(data.toString("ascii", 8, 16), "WEBPVP8X", file);
+    assert.equal(data.readUInt32LE(4) + 8, data.length, file);
+    assert.ok(data[20] & 16, file + " needs transparency");
+    assert.deepEqual([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1], size, file);
+  };
+  assert.equal(Object.keys(manifest.sprites).length, 200);
+  for (const sheet of Object.values(manifest.files)) checkWebP(sheet.name, sheet.size);
+  for (const [name, sprite] of Object.entries(manifest.sprites)) {
+    const sheet = manifest.files[sprite.file];
+    assert.ok(sheet, name);
+    if (sprite.at) {
+      const [x, y, w, h] = sprite.at;
+      assert.ok(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= sheet.size[0] && y + h <= sheet.size[1], name);
+    } else {
+      assert.ok(sprite.cell !== undefined && Number.isInteger(sprite.cell) && sprite.cell >= 0 && sprite.cell < 8, name);
+    }
+  }
+  assert.equal(manifest.poses.length, 79);
+  manifest.poses.forEach((file, i) => {
+    assert.ok(file.startsWith("poses/amr-" + String(i + 1).padStart(2, "0") + "-"), file);
+    checkWebP(file, [1024, 1536]);
+  });
+});
+
 // A browser with touch but zero reported touch points, as on mobile WebKit.
 // Keep images pending to exercise permission handling independently of the renderer.
 function mount(granted = true, reduced = false) {
