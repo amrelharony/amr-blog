@@ -988,7 +988,8 @@
     });
 
     // ── Christmas extras: tree + gift emojis in corner ──
-    if (isXmas) {
+    // Only beside the page. On a phone they would stand on the text.
+    if (isXmas && window.innerWidth > 1000) {
       var treeStar = ['🎄', '🎁', '🔔'];
       for (var t = 0; t < 3; t++) {
         var deco = document.createElement('span');

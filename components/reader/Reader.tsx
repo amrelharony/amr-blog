@@ -262,7 +262,11 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
       if (share > 0.12) setResume(null);
     };
     const scroll = () => { frame ||= requestAnimationFrame(follow); };
-    const arrive = () => { if (picked.current) picked.current.at ??= scrollY; };
+    const arrive = () => {
+      const top = picked.current && document.getElementById(picked.current.id)?.getBoundingClientRect().top;
+      // An earlier movement can end after the click. This one ends at the heading, or at the end of the page.
+      if (typeof top === "number" && (Math.abs(top) < 120 || scrollY + innerHeight > document.documentElement.scrollHeight - 4)) picked.current!.at ??= scrollY;
+    };
     const moveOn = () => { picked.current = null; };
     measure();
     const sizer = new ResizeObserver(measure);

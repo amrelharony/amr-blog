@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { matchQuery, buildContext, matchedCats } from "@/lib/kb/match";
 import { resolveLimits, rateLimitHeaders, isDecision } from "@/lib/chat/rate-limit";
-import { sanitize, validateHistory, buildUserContent, MAX_MSG_LEN } from "@/lib/chat/input";
+import { clean, sanitize, validateHistory, buildUserContent, MAX_MSG_LEN } from "@/lib/chat/input";
 import { clientIpFrom } from "@/lib/rate-limit/ip-window";
 import { logEvent } from "@/lib/log";
 
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     return json({ error: "Invalid JSON" }, 400);
   }
 
-  const message = sanitize(body.message || "");
+  const message = clean(body.message || "");
   if (!message || message.length > MAX_MSG_LEN) {
     return json({ error: `Message required (max ${MAX_MSG_LEN} chars)` }, 400);
   }
@@ -198,6 +198,7 @@ export async function POST(req: NextRequest) {
       let tokensTotal = 0; // real usage from the stream (preferred)
       let estTokens = 0; // running estimate, used only if no usage is reported
       let doneSent = false; // did the client receive a stream terminator?
+      let finished = false; // did the provider say that the reply is complete?
       let idleTimer: ReturnType<typeof setTimeout> | null = null;
       const armIdle = () => {
         if (idleTimer) clearTimeout(idleTimer);
@@ -227,6 +228,7 @@ export async function POST(req: NextRequest) {
             }
             try {
               const parsed = JSON.parse(data);
+              if (parsed.choices?.[0]?.finish_reason) finished = true;
               if (parsed.usage && Number.isFinite(parsed.usage.total_tokens)) {
                 tokensTotal = parsed.usage.total_tokens;
               } else {
@@ -239,6 +241,7 @@ export async function POST(req: NextRequest) {
             }
           }
         }
+        if (buffer.trim() === "data: [DONE]") finished = true;
       } catch {
         // upstream stream error, or the client disconnected and cancel() aborted the
         // fetch — either way fall through to record whatever usage accrued.
@@ -249,8 +252,10 @@ export async function POST(req: NextRequest) {
         // Both enqueue() and close() throw once the consumer has cancelled the stream
         // (client disconnect), so guard them: an unguarded throw here would skip the
         // usage recording below and let aborted chats escape the session/IP counters.
+        // `cut` tells the chat that half a reply is not the whole one.
         if (!doneSent) {
           try {
+            if (!finished) ctrl.enqueue(encoder.encode('data: {"cut":true}\n\n'));
             ctrl.enqueue(encoder.encode("data: [DONE]\n\n"));
           } catch {}
         }

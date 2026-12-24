@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { prefersReducedMotion } from "@/lib/reveal";
 import type { Scene } from "@/lib/scene/hero";
+import { watchContext } from "@/lib/scene/gl";
 import { onTheme } from "@/lib/scene/theme";
 import Engraving from "./Engraving";
 
@@ -27,26 +28,31 @@ export default function HeroScene({ stand, className }: { stand: string; classNa
       scene = null;
       setFlat(anchor);
     };
-    const onLost = (e: Event) => {
-      e.preventDefault();
-      fallBack();
-    };
-    canvas.addEventListener("webglcontextlost", onLost);
-    const offTheme = onTheme(() => scene?.refresh());
-
-    import("@/lib/scene/hero")
+    const play = () => import("@/lib/scene/hero")
       .then(({ createScene }) => {
         if (cancelled) return;
+        scene?.destroy();
         scene = createScene(canvas, anchor, prefersReducedMotion());
         if (!scene) fallBack();
       })
       .catch(() => {
         if (!cancelled) fallBack();
       });
+    const offContext = watchContext(canvas, {
+      lost() {
+        scene?.destroy();
+        scene = null;
+      },
+      back: play,
+      gone: fallBack,
+    });
+    const offTheme = onTheme(() => scene?.refresh());
+
+    play();
     return () => {
       cancelled = true;
       offTheme();
-      canvas.removeEventListener("webglcontextlost", onLost);
+      offContext();
       scene?.destroy();
     };
   }, [stand]);
