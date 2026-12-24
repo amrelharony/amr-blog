@@ -13,7 +13,7 @@ const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 // (secret-authed cron route + session-authed admin route), never in a browser.
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fintechbilinguals.amrelharony.com";
-const BATCH = 90;
+export const BATCH = 90;
 
 export interface BulletinArticle {
   title: string;
@@ -23,7 +23,7 @@ export interface BulletinArticle {
   created_at: string;
   tags: string[] | null;
 }
-interface Subscriber {
+export interface Subscriber {
   email: string;
   unsubscribe_token: string;
   job_title: string | null;
@@ -48,7 +48,7 @@ function esc(s: string) {
 // (maxDuration = 60 on the bulletin route) — bound every fetch.
 const RPC_TIMEOUT_MS = 10_000;
 
-async function rpc<T>(fn: string, params?: unknown): Promise<T> {
+export async function rpc<T>(fn: string, params?: unknown): Promise<T> {
   const res = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", Accept: "application/json" },
@@ -65,7 +65,7 @@ async function rpc<T>(fn: string, params?: unknown): Promise<T> {
 // reads that must return EVERY row (the full recipient list), page with the Range header
 // until a short page comes back. Relies on the RPC having a deterministic ORDER BY, which
 // the offset-based resume in runBulletinSend already assumes.
-async function rpcAll<T>(fn: string, params?: unknown): Promise<T[]> {
+export async function rpcAll<T>(fn: string, params?: unknown): Promise<T[]> {
   const PAGE = 1000;
   const out: T[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -208,18 +208,7 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
   return { status: 200, result: { ok: true, ...counts } };
 }
 
-/** What the NEXT digest would contain — for the admin preview (no send, no log). */
-export async function previewBulletin(): Promise<{ html: string; articleCount: number; subscriberCount: number; since: string }> {
-  const last = await rpc<{ sent_at: string }[]>("get_last_bulletin", { p_status: "sent" });
-  const since = Array.isArray(last) && last.length ? last[0].sent_at : new Date(Date.now() - 14 * 86400000).toISOString();
-  const articles = await rpc<BulletinArticle[]>("get_bulletin_articles", { p_since: since });
-  const subscribers = await rpcAll<Subscriber>("get_bulletin_subscribers");
-  const list = Array.isArray(articles) ? articles : [];
-  const html = list.length ? bulletinHTML(list, `${SITE}/api/newsletter/unsubscribe?token=PREVIEW`) : "";
-  return { html, articleCount: list.length, subscriberCount: Array.isArray(subscribers) ? subscribers.length : 0, since };
-}
-
-export function bulletinHTML(articles: BulletinArticle[], unsubUrl: string) {
+export function bulletinHTML(articles: BulletinArticle[], unsubUrl: string, note?: string) {
   const mono = "'JetBrains Mono',monospace";
   const sans = "'Inter',system-ui,-apple-system,sans-serif";
   const cards = articles
@@ -250,7 +239,8 @@ export function bulletinHTML(articles: BulletinArticle[], unsubUrl: string) {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#06080f;font-family:${sans}">
 <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#06080f"><tr><td align="center" style="padding:48px 16px 40px">
-<table width="600" cellpadding="0" cellspacing="0" role="presentation" style="max-width:600px;width:100%">
+<table width="600" cellpadding="0" cellspacing="0" role="presentation" style="max-width:600px;width:100%">${note ? `
+  <tr><td style="padding:0 0 32px"><p style="margin:0;padding:12px 18px;border:1px dashed #64748b;border-radius:10px;color:#c9d3e0;font-size:13px;line-height:1.6;text-align:center;font-family:${sans}">${esc(note)}</p></td></tr>` : ""}
   <tr><td style="padding:0 0 36px;text-align:center">
     <p style="margin:0 0 6px;color:#64748b;font-size:11px;font-family:${mono};letter-spacing:2px;text-transform:uppercase">BIWEEKLY DIGEST</p>
     <h1 style="margin:0 0 8px;color:#f0f2f5;font-size:26px;font-weight:800;font-family:${sans}">Your Latest Articles</h1>

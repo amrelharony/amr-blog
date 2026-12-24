@@ -1,0 +1,88 @@
+/* Thoughts. The preview wears the site's own styles from app/thoughts.css. */
+.th-write { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 20px 28px }
+.th-fields { display: grid; gap: 12px; align-content: start; min-width: 0 }
+.adm .th-text { min-height: 148px; field-sizing: content; max-height: 420px; font-size: 16px }
+.th-over { color: var(--bad); font-weight: 500 }
+.th-tools { display: flex; flex-wrap: wrap; gap: 2px; margin: -4px 0 0 -6px }
+.adm .th-tools .adm-btn { padding: 0 6px }
+.th-tools [aria-expanded="true"] { background: var(--cardH); color: var(--text) }
+.th-link { display: flex; gap: 8px; align-items: flex-start }
+.th-link .adm-field { flex: 1 } .th-link > .adm-btn { margin-top: 27px }
+.adm .th-poll { display: grid; gap: 14px; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--r-s) }
+.th-poll ol { display: grid; gap: 8px }
+.th-poll li { display: flex; align-items: center; gap: 8px }
+.th-poll li small { flex: none; min-width: 58px; text-align: right; color: var(--sub); font-size: 13px }
+.th-poll .adm-actions { justify-content: space-between }
+
+/* As readers see it: the width of the site's column, on the site's paper. */
+.th-see { min-width: 0; display: grid; gap: 8px; align-content: start }
+.th-see figcaption { font-size: 14px; font-weight: 500 }
+.th-see .blog-post { max-width: min(572px, calc(100% - 28px)); margin: 14px; box-shadow: 0 0 0 14px var(--bg); border-radius: 12px; background-color: var(--bg); background-image: linear-gradient(rgba(255, 255, 255, .03) 0 0) }
+.light-mode .th-see .blog-post { background-image: linear-gradient(rgba(0, 0, 0, .02) 0 0) }
+.th-see .blog-poll-opt { cursor: default }
+/* The site's light theme leaves the answers almost white on white; this is how they should read there. */
+.light-mode .th-see .poll-label { color: #1f2937 }
+.light-mode .th-see .blog-poll-opt { border-color: rgba(0, 0, 0, .1); background: rgba(255, 255, 255, .6) }
+.th-see .th-ghost { color: var(--dim) }
+.th-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+.th-still::after { content: ""; position: absolute; inset: 0; margin: auto; width: 60px; height: 42px; border-radius: 12px; background: rgba(5, 16, 19, .78) }
+.th-still::before { content: ""; position: absolute; inset: 0; margin: auto; translate: 2px 0; z-index: 1; width: 15px; height: 18px; background: #fff; clip-path: polygon(0 0, 100% 50%, 0 100%) }
+
+.th-bar { display: flex; align-items: flex-start; gap: 14px 24px; flex-wrap: wrap; width: 100% }
+.th-new .th-bar { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border) }
+.th-bar > .adm-actions { margin-left: auto; justify-content: flex-end }
+.th-when { display: flex; align-items: flex-start; gap: 14px }
+.th-when .adm-seg { margin-top: 1px }
+.th-when .th-time { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px }
+.th-when .th-time .adm-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.th-when .th-time > * { grid-column: 1 / -1 }
+.th-when .th-time input { width: 230px }
+.th-kept { margin-right: 2px }
+.adm-modal > .body > .th-back { margin-bottom: 14px; font-size: 14.5px }
+.th-quote { border-left: 2px solid var(--edge); padding-left: 12px; overflow-wrap: anywhere }
+
+/* ── The list ── */
+.th-all { min-width: 0 }
+.th-why { margin-bottom: 14px }
+.adm-card.th-list { padding-block: 4px }
+.th-list > li { display: grid; grid-template: "meta do" "body body" "facts facts" / minmax(0, 1fr) auto; padding: 16px 0 18px }
+.th-meta { grid-area: meta; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 14px; min-height: 34px }
+.th-do { grid-area: do } .th-body { grid-area: body } .th-facts { grid-area: facts }
+.th-pin { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; color: var(--copper) }
+.th-body { display: grid; gap: 14px 40px; margin-top: 6px }
+.th-words { max-width: 74ch; font-size: 16px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4 }
+.th-words strong { font-weight: 650 }
+.th-words code { font: 14px var(--mono); padding: 1px 5px; border-radius: 5px; background: var(--cardH) }
+.th-words pre { font: 13.5px/1.5 var(--mono); padding: 8px 12px; border-radius: 8px; background: var(--sunk); white-space: pre-wrap }
+.th-words .hashtag { color: var(--accent); font-weight: 500 }
+.th-tag { margin-left: 3px; font-size: 13px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 99px; color: var(--sub); white-space: nowrap }
+.th-results { max-width: 520px; width: 100% }
+.th-results > p { font-weight: 500; margin-bottom: 9px; overflow-wrap: anywhere }
+.th-results .adm-bars { gap: 9px }
+.th-results ol { display: flex; flex-wrap: wrap; gap: 6px }
+.th-results ol li { padding: 4px 11px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; overflow-wrap: anywhere }
+.th-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; font-size: 13.5px; color: var(--sub) }
+.th-facts span { display: inline-flex; align-items: center; gap: 6px }
+.th-facts svg { color: var(--dim) }
+@media (min-width: 1200px) { .th-body.both { grid-template-columns: minmax(0, 1fr) minmax(0, 420px) } }
+
+@media (max-width: 1080px) {
+  .th-write { grid-template-columns: minmax(0, 1fr) }
+  .th-see:has(.th-ghost) { display: none }
+}
+@media (max-width: 900px) {
+  .adm .th-text { min-height: 128px }
+  .th-new .th-bar { margin-top: 16px; padding-top: 16px }
+  .th-bar > .adm-actions { width: 100% }
+  .th-bar > .adm-actions .primary { flex: 1 }
+  .th-when { width: 100% } .th-when .th-time { flex: 1 } .th-when .th-time input { width: 100% }
+  .adm .th-when .adm-seg button { min-height: 38px }
+  .th-list > li { grid-template: "meta" "body" "facts" "do" / minmax(0, 1fr) }
+  .th-meta { min-height: 24px }
+  .th-do { margin-top: 12px } .th-do .adm-menu { margin-left: auto }
+}
+@media (max-width: 520px) {
+  .th-when { flex-wrap: wrap }
+  .th-when .adm-seg { width: 100% } .th-when .adm-seg button { flex: 1; justify-content: center }
+  .th-when .th-time { flex-basis: 100% }
+}
