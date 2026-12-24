@@ -988,7 +988,8 @@
     });
 
     // ── Christmas extras: tree + gift emojis in corner ──
-    // Only beside the page. On a phone they would stand on the text.
+    // In the left corner, because Amr stands in the right one. Only beside the page:
+    // on a phone they would stand on the text.
     if (isXmas && window.innerWidth > 1000) {
       var treeStar = ['🎄', '🎁', '🔔'];
       for (var t = 0; t < 3; t++) {
@@ -996,7 +997,6 @@
         deco.setAttribute('data-holiday', 'true');
         deco.textContent = treeStar[t];
         deco.style.cssText =
-          // The left corner: Amr stands in the right one.
           'position:fixed;bottom:' + (20 + t * 34) + 'px;left:20px;' +
           'pointer-events:none;z-index:9997;font-size:28px;opacity:0;';
         document.body.appendChild(deco);
