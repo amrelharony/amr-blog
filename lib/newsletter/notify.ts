@@ -292,8 +292,8 @@ export async function runArticleNotify(articleId: string): Promise<void> {
       if (decision === "skip" || !row) return;
 
       // Optimistic single-winner lock. For 'resume' the guard is status='pending';
-      // for 'reclaim' it's status='in_progress' AND a stale/absent heartbeat, and
-      // the winner bumps sent_at so a concurrent reclaimer's predicate stops matching.
+      // for 'reclaim' it's status='in_progress' AND the same heartbeat, which the
+      // winner bumps so a concurrent reclaimer's predicate stops matching.
       let take = sb
         .from("article_notification_log")
         .update({ status: "in_progress", sent_at: now() })
@@ -301,8 +301,11 @@ export async function runArticleNotify(articleId: string): Promise<void> {
       if (decision === "resume") {
         take = take.eq("status", "pending");
       } else {
-        const cutoff = new Date(Date.now() - STALE_CLAIM_MS).toISOString();
-        take = take.eq("status", "in_progress").or(`sent_at.is.null,sent_at.lt.${cutoff}`);
+        // The heartbeat must still be the one read above. Don't filter with .or() here:
+        // PostgREST applies that to the returned row as well, whose heartbeat is new by
+        // then, so nobody would ever win.
+        take = take.eq("status", "in_progress");
+        take = row.sent_at ? take.eq("sent_at", row.sent_at) : take.is("sent_at", null);
       }
       const { data: taken, error: takeErr } = await take.select("id").maybeSingle();
       if (takeErr) throw takeErr;

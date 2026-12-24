@@ -22,11 +22,13 @@ type Resp = { data: unknown; error: unknown };
 function makeStub(responses: Resp[]) {
   let i = 0;
   const updates: unknown[] = [];
+  const filters: string[] = [];
   const next = (): Resp => responses[i++] ?? { data: null, error: null };
   const b: Record<string, unknown> = {};
   const passthrough = ["from", "select", "insert", "upsert", "delete", "eq", "is", "in", "or", "gte", "lt", "order", "range"];
   for (const m of passthrough) b[m] = (...args: unknown[]) => {
     if (m === "upsert" || m === "delete") updates.push(args[0]);
+    if (m === "eq" || m === "is" || m === "or") filters.push([m, ...args].join(" "));
     return b;
   };
   b.update = (payload: unknown) => {
@@ -35,7 +37,7 @@ function makeStub(responses: Resp[]) {
   };
   b.maybeSingle = () => Promise.resolve(next());
   b.then = (res: (v: Resp) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(next()).then(res, rej);
-  return { sb: b, updates, consumed: () => i };
+  return { sb: b, updates, filters, consumed: () => i };
 }
 
 function fetchOk() {
@@ -156,16 +158,19 @@ describe("runArticleNotify — resume & reclaim", () => {
     const fetchMock = vi.fn(async () => fetchOk());
     vi.stubGlobal("fetch", fetchMock);
     const staleHeartbeat = new Date(Date.now() - 3 * 3_600_000).toISOString();
-    h.sb = makeStub([
+    const stub = makeStub([
       { data: article, error: null },
       { data: null, error: null }, // claim upsert -> lost race (conflict, no row)
       { data: { id: "log1", status: "in_progress", recipient_count: 250, batch_remaining: 160, sent_at: staleHeartbeat, created_at: staleHeartbeat }, error: null },
       { data: { id: "log1" }, error: null }, // reclaim take -> won
       { data: recips(250), error: null }, // recipients page
       { data: null, error: null }, // final update
-    ]).sb;
+    ]);
+    h.sb = stub.sb;
 
     await runArticleNotify("a1");
+    expect(stub.filters).toContain(`eq sent_at ${staleHeartbeat}`);
+    expect(stub.filters.filter((f) => f.startsWith("or"))).toEqual([]); // see the note at the claim
     const sentTo = bodies(fetchMock).map((b) => b.to[0]);
     expect(sentTo).toHaveLength(90); // batchWindow(250, 160, 90) -> offset 90, size 90
     expect(sentTo[0]).toBe("u90@x");
