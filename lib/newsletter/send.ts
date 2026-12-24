@@ -91,6 +91,16 @@ async function rpcAll<T>(fn: string, params?: unknown): Promise<T[]> {
   return out;
 }
 
+/** Take back a run that has emailed nobody. */
+async function dropRun(id: string) {
+  const res = await fetch(`${SB_URL}/rest/v1/bulletin_log?id=eq.${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
+    signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`Dropping a digest run failed: ${res.status} ${await res.text()}`);
+}
+
 /** Run (or resume) a digest send. Returns an HTTP status + JSON body for the caller. */
 export async function runBulletinSend(): Promise<{ status: number; result: BulletinResult }> {
   const RESEND_KEY = process.env.RESEND_API_KEY;
@@ -101,12 +111,11 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
   const claimed = await rpc<Batch[]>("claim_pending_bulletin", {});
   const pending = Array.isArray(claimed) && claimed.length ? claimed[0] : null;
 
-  let articlesSince: string;
-  if (pending) articlesSince = pending.articles_since;
-  else {
-    const last = await rpc<{ sent_at: string }[]>("get_last_bulletin", { p_status: "sent" });
-    articlesSince = Array.isArray(last) && last.length ? last[0].sent_at : new Date(Date.now() - 14 * 86400000).toISOString();
-  }
+  type Logged = { id: string; sent_at: string; batch_remaining: number };
+  const latest = async (status: string) => (await rpc<Logged[] | null>("get_last_bulletin", { p_status: status }))?.[0];
+
+  const last = pending ? undefined : await latest("sent");
+  const articlesSince = pending?.articles_since ?? last?.sent_at ?? new Date(Date.now() - 14 * 86400000).toISOString();
 
   const articles = await rpc<BulletinArticle[]>("get_bulletin_articles", { p_since: articlesSince });
   if (!Array.isArray(articles) || articles.length === 0)
@@ -151,6 +160,13 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
       if (/duplicate key|unique constraint|idx_bulletin_in_progress/i.test(String((e as Error).message)))
         return { status: 200, result: { ok: true, skipped: true, reason: "Another send in progress" } };
       throw e;
+    }
+    // A whole run can fit between the claim above and this slot. Now that the slot is
+    // ours no other run can start, so look again whether there is still a digest to send.
+    const [newest, waiting] = await Promise.all([latest("sent"), latest("pending")]);
+    if (newest?.id !== last?.id || (waiting?.batch_remaining ?? 0) > 0) {
+      await withRetry(() => dropRun(logId!), { attempts: 3, delaysMs: [300, 1200] });
+      return { status: 200, result: { ok: true, skipped: true, reason: "Another send in progress" } };
     }
   }
 
