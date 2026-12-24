@@ -39,7 +39,8 @@ export async function GET(req: NextRequest) {
       .join(","),
   );
 
-  return new Response([header, ...lines].join("\r\n"), {
+  // The mark at the start tells spreadsheets that titles are in UTF-8.
+  return new Response(`\uFEFF${[header, ...lines].join("\r\n")}`, {
     headers: {
       "Content-Type": "text/csv;charset=utf-8",
       "Content-Disposition": 'attachment; filename="activity.csv"',

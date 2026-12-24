@@ -12,7 +12,11 @@ const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 // (secret-authed cron route + session-authed admin route), never in a browser.
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fintechbilinguals.amrelharony.com";
-const BATCH = 90;
+/** How many readers one run reaches. The rest wait for the next run. */
+export const BATCH = 90;
+export const FROM = "Amr Elharony <noreply@updates.amrelharony.com>";
+/** The subject line, for the real send, the preview and the test alike. */
+export const bulletinSubject = (articles: number) => `${articles} New Article${articles !== 1 ? "s" : ""} — Biweekly Digest`;
 
 export interface BulletinArticle {
   title: string;
@@ -161,9 +165,9 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
         method: "POST",
         headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          from: "Amr Elharony <noreply@updates.amrelharony.com>",
+          from: FROM,
           to: [sub.email],
-          subject: `${articles.length} New Article${articles.length !== 1 ? "s" : ""} — Biweekly Digest`,
+          subject: bulletinSubject(articles.length),
           html: bulletinHTML(articles, unsubUrl),
         }),
         // One hung Resend call must not eat the route's whole 60s budget mid-batch;
@@ -195,18 +199,54 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
   };
 }
 
-/** What the NEXT digest would contain — for the admin preview (no send, no log). */
-export async function previewBulletin(): Promise<{ html: string; articleCount: number; subscriberCount: number; since: string }> {
-  const last = await rpc<{ sent_at: string }[]>("get_last_bulletin", { p_status: "sent" });
-  const since = Array.isArray(last) && last.length ? last[0].sent_at : new Date(Date.now() - 14 * 86400000).toISOString();
-  const articles = await rpc<BulletinArticle[]>("get_bulletin_articles", { p_since: since });
-  const subscribers = await rpcAll<Subscriber>("get_bulletin_subscribers");
-  const list = Array.isArray(articles) ? articles : [];
-  const html = list.length ? bulletinHTML(list, `${SITE}/api/newsletter/unsubscribe?token=PREVIEW`) : "";
-  return { html, articleCount: list.length, subscriberCount: Array.isArray(subscribers) ? subscribers.length : 0, since };
+export interface BulletinPreview {
+  html: string;
+  subject: string;
+  /** The articles in the letter, in its order. */
+  articles: BulletinArticle[];
+  subscriberCount: number;
+  /** The letter holds what came out after this. */
+  since: string;
+  /** Nothing is new, so the letter shows the latest articles instead and says so. */
+  example: boolean;
 }
 
-export function bulletinHTML(articles: BulletinArticle[], unsubUrl: string) {
+/** The next newsletter as readers would get it, for the admin preview and the test (no send, no log). */
+export async function previewBulletin(): Promise<BulletinPreview> {
+  const last = await rpc<{ sent_at: string }[]>("get_last_bulletin", { p_status: "sent" });
+  const since = Array.isArray(last) && last.length ? last[0].sent_at : new Date(Date.now() - 14 * 86400000).toISOString();
+  const [fresh, subscribers] = await Promise.all([
+    rpc<BulletinArticle[]>("get_bulletin_articles", { p_since: since }),
+    rpcAll<Subscriber>("get_bulletin_subscribers"),
+  ]);
+  let articles = Array.isArray(fresh) ? fresh : [];
+  const example = articles.length === 0;
+  if (example) articles = await latestArticles(5);
+  // The link in it belongs to nobody, so pressing it can't unsubscribe a reader.
+  const unsubUrl = `${SITE}/api/newsletter/unsubscribe?token=PREVIEW`;
+  const quiet = Array.isArray(last) && last.length ? "since the last newsletter" : "in the last two weeks";
+  const note = example ? `This is an example. Nothing new has come out ${quiet}, so it shows the latest articles.` : undefined;
+  return {
+    html: articles.length ? bulletinHTML(articles, unsubUrl, note) : "",
+    subject: bulletinSubject(articles.length),
+    articles,
+    subscriberCount: Array.isArray(subscribers) ? subscribers.length : 0,
+    since,
+    example,
+  };
+}
+
+async function latestArticles(limit: number): Promise<BulletinArticle[]> {
+  const res = await fetch(`${SB_URL}/rest/v1/longform_articles?select=title,slug,excerpt,cover_image,created_at,tags&published=eq.true&order=created_at.desc&limit=${limit}`, {
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, Accept: "application/json" },
+    signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`Reading the latest articles failed: ${res.status}`);
+  return res.json() as Promise<BulletinArticle[]>;
+}
+
+/** `note` is a line above the letter, which only a preview or a test has. */
+export function bulletinHTML(articles: BulletinArticle[], unsubUrl: string, note?: string) {
   const mono = "'JetBrains Mono',monospace";
   const sans = "'Inter',system-ui,-apple-system,sans-serif";
   const cards = articles
@@ -237,7 +277,8 @@ export function bulletinHTML(articles: BulletinArticle[], unsubUrl: string) {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#06080f;font-family:${sans}">
 <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#06080f"><tr><td align="center" style="padding:48px 16px 40px">
-<table width="600" cellpadding="0" cellspacing="0" role="presentation" style="max-width:600px;width:100%">
+<table width="600" cellpadding="0" cellspacing="0" role="presentation" style="max-width:600px;width:100%">${note ? `
+  <tr><td style="padding:0 0 32px"><p style="margin:0;padding:12px 18px;border:1px dashed #64748b;border-radius:10px;color:#c9d3e0;font-size:13px;line-height:1.6;text-align:center;font-family:${sans}">${esc(note)}</p></td></tr>` : ""}
   <tr><td style="padding:0 0 36px;text-align:center">
     <p style="margin:0 0 6px;color:#64748b;font-size:11px;font-family:${mono};letter-spacing:2px;text-transform:uppercase">BIWEEKLY DIGEST</p>
     <h1 style="margin:0 0 8px;color:#f0f2f5;font-size:26px;font-weight:800;font-family:${sans}">Your Latest Articles</h1>

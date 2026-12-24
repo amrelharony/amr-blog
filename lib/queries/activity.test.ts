@@ -51,6 +51,11 @@ describe("parseActivityFilters", () => {
     expect(String((page - 1) * 50)).toMatch(/^\d+$/);
   });
 
+  it("keeps a real time zone and drops a made-up one", () => {
+    expect(parseActivityFilters({ from: "2026-07-01", zone: "Africa/Cairo" }).zone).toBe("Africa/Cairo");
+    expect("zone" in parseActivityFilters({ from: "2026-07-01", zone: "Mars/Olympus" })).toBe(false);
+  });
+
   it("takes the first value when a param repeats", () => {
     expect(parseActivityFilters({ page: ["3", "9"] }).page).toBe(3);
   });
@@ -59,6 +64,12 @@ describe("parseActivityFilters", () => {
 describe("activityQueryString", () => {
   it("omits page 1 and empty filters", () => {
     expect(activityQueryString({ action: "", entity: "", from: "", to: "", page: 1 })).toBe("");
+  });
+
+  it("carries the time zone only along with a day", () => {
+    const f = { action: "", entity: "", from: "", to: "", page: 1, zone: "Africa/Cairo" };
+    expect(activityQueryString(f)).toBe("");
+    expect(activityQueryString({ ...f, to: "2026-07-27" })).toBe("?to=2026-07-27&zone=Africa%2FCairo");
   });
 
   it("round-trips filters back through the parser", () => {

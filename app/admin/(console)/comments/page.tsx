@@ -1,226 +1,129 @@
-"use client";
-import { useCallback, useEffect, useState } from "react";
-import { getBrowserClient } from "@/lib/supabase/browser";
-import { relTime } from "@/lib/microblog-format";
-import { logActivity } from "@/lib/activity";
+import type { Metadata } from "next";
+import Link from "next/link";
+import "./comments.css";
+import Icon from "@/components/admin/Icon";
+import Again from "@/components/admin/Again";
+import { Card, Empty, Notice, PageHead, btn } from "@/components/admin/kit";
+import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { readSettings } from "@/lib/admin/health";
+import { serviceOrNull } from "@/lib/admin/health-read";
+import { PER_PAGE, address, commentSearch, firstShow, readId, readShow, type CommentCard, type CommentRow, type CommentStatus, type Node, type Show } from "@/lib/admin/comments";
+import Inbox from "./Inbox";
+import SearchComments from "./SearchComments";
+import Tabs from "../thoughts/Tabs";
 
-const PAGE = 50;
-type StatusFilter = "all" | "pending" | "approved" | "spam";
+export const metadata: Metadata = { title: "Comments" };
+export const dynamic = "force-dynamic";
 
-interface CommentRow {
-  id: string;
-  article_id: string;
-  author_name: string;
-  content: string;
-  created_at: string;
-  likes: number;
-  parent_id: string | null;
-  status: string;
-}
+const TABS: { show: Show; label: string }[] = [{ show: "pending", label: "Waiting" }, { show: "approved", label: "Approved" }, { show: "spam", label: "Spam" }, { show: "all", label: "All" }];
+const NONE: Record<Show, { title: string; says: string }> = {
+  pending: { title: "Nothing waits for you", says: "Comments you hide from the site wait here until you decide." },
+  approved: { title: "None are approved", says: "Readers see no comments at the moment." },
+  spam: { title: "No spam", says: "What you mark as spam is kept here, out of readers’ sight." },
+  all: { title: "No comments", says: "" },
+};
 
-const statusPill = (s: string) => (s === "approved" ? "live" : s === "spam" ? "draft" : "sched");
+export default async function CommentsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireAdmin();
+  const params = await searchParams;
+  const typed = typeof params.q === "string" ? params.q.slice(0, 200) : "";
+  const article = readId(params.article), search = commentSearch(typed), asked = readShow(params.show);
+  const sb = await createClient();
 
-export default function AdminComments() {
-  const sb = getBrowserClient();
-  const [rows, setRows] = useState<CommentRow[]>([]);
-  const [titles, setTitles] = useState<Record<string, string>>({});
-  const [count, setCount] = useState(0);
-  const [page, setPage] = useState(0);
-  const [status, setStatus] = useState<StatusFilter>("all");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-
-  const load = useCallback(async () => {
-    setBusy(true);
-    let q = sb
-      .from("article_comments")
-      .select("*", { count: "exact" })
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false }) // stable tiebreaker so offset paging can't skip/dupe on tied dates
-      .range(page * PAGE, page * PAGE + PAGE - 1);
-    if (status !== "all") q = q.eq("status", status);
-    const { data, count: c } = await q;
-    const list = (data || []) as CommentRow[];
-    setRows(list);
-    setCount(c || 0);
-    const ids = [...new Set(list.map((x) => x.article_id))];
-    if (ids.length) {
-      const { data: arts } = await sb.from("longform_articles").select("id,title").in("id", ids);
-      const map: Record<string, string> = {};
-      (arts || []).forEach((a: { id: string; title: string }) => (map[a.id] = a.title));
-      setTitles(map);
-    }
-    setBusy(false);
-  }, [sb, page, status]);
-  useEffect(() => {
-    load();
-  }, [load]);
-  // Clear the selection whenever the visible result set changes (page/filter) so a bulk
-  // action can never operate on comments that have scrolled off-screen.
-  useEffect(() => {
-    setSelected(new Set());
-  }, [page, status]);
-
-  const toggleSel = (id: string) =>
-    setSelected((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
-  const toggleSelAll = () =>
-    setSelected((s) => {
-      const allSel = rows.length > 0 && rows.every((r) => s.has(r.id));
-      const n = new Set(s);
-      rows.forEach((r) => (allSel ? n.delete(r.id) : n.add(r.id)));
-      return n;
-    });
-
-  const moderate = async (newStatus: "approved" | "pending" | "spam") => {
-    const ids = [...selected];
-    if (!ids.length) return;
-    setBusy(true);
-    const { error } = await sb.rpc("set_comment_status", { p_ids: ids, p_status: newStatus });
-    setBusy(false);
-    if (error) setMsg("Failed: " + error.message);
-    else {
-      await logActivity(sb, newStatus, "comment", null, `${ids.length} comment(s)`);
-      setMsg(`Marked ${ids.length} ${newStatus}.`);
-      setSelected(new Set());
-      load();
-    }
+  const amount = (status: CommentStatus) => {
+    let q = sb.from("article_comments").select("id", { count: "exact", head: true }).eq("status", status);
+    if (article) q = q.eq("article_id", article);
+    if (search) q = q.or(search);
+    return q;
   };
-  const removeSel = async () => {
-    const ids = [...selected];
-    if (!ids.length) return;
-    if (!confirm(`Delete ${ids.length} comment(s)? This cannot be undone.`)) return;
-    setBusy(true);
-    const { error } = await sb.rpc("delete_article_comments", { p_ids: ids });
-    setBusy(false);
-    if (error) setMsg("Failed: " + error.message);
-    else {
-      await logActivity(sb, "delete", "comment", null, `${ids.length} comment(s)`);
-      setMsg(`Deleted ${ids.length}.`);
-      setSelected(new Set());
-      load();
-    }
-  };
-  const delOne = async (id: string) => {
-    if (!confirm("Delete this comment?")) return;
-    const { error } = await sb.rpc("delete_article_comment", { p_comment_id: id });
-    if (error) {
-      setMsg("Failed: " + error.message);
-      return;
-    }
-    await logActivity(sb, "delete", "comment", id, "");
-    load();
-  };
+  const [pending, approved, spam, about] = await Promise.all([
+    amount("pending"), amount("approved"), amount("spam"),
+    article ? sb.from("longform_articles").select("id,title,slug,published").eq("id", article).maybeSingle() : null,
+  ]);
+  const counts: Record<Show, number> = { pending: pending.count ?? 0, approved: approved.count ?? 0, spam: spam.count ?? 0, all: 0 };
+  counts.all = counts.pending + counts.approved + counts.spam;
+  const show = asked ?? firstShow(counts.pending);
 
-  const totalPages = Math.max(1, Math.ceil(count / PAGE));
+  // An action can empty the last page; the one before it then takes its place.
+  const pages = Math.max(1, Math.ceil(counts[show] / PER_PAGE));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(params.page)) || 1));
+  let list = sb.from("article_comments").select("id,article_id,parent_id,author_name,author_id,content,created_at,likes,status");
+  if (show !== "all") list = list.eq("status", show);
+  if (article) list = list.eq("article_id", article);
+  if (search) list = list.or(search);
+  const read = await list.order("created_at", { ascending: false }).order("id", { ascending: false }).range((page - 1) * PER_PAGE, page * PER_PAGE - 1);
+  const rows = (read.data ?? []) as CommentRow[];
+
+  // What the cards say about the article, the thread and the reader.
+  const articleIds = [...new Set(rows.map((r) => r.article_id))], parentIds = [...new Set(rows.flatMap((r) => r.parent_id ?? []))];
+  const service = rows.length ? serviceOrNull() : null;
+  const [articles, parents, threads, mail] = rows.length ? await Promise.all([
+    sb.from("longform_articles").select("id,title,slug,published").in("id", articleIds),
+    parentIds.length ? sb.from("article_comments").select("id,author_name,content").in("id", parentIds) : null,
+    sb.from("article_comments").select("id,article_id,parent_id,status,author_id").in("article_id", articleIds).limit(1000),
+    service ? service.from("comment_subscriptions").select("comment_id").in("comment_id", rows.map((r) => r.id)).is("unsubscribed_at", null) : null,
+  ]) : [null, null, null, null];
+  const cards: CommentCard[] = rows.map((r) => {
+    const a = articles?.data?.find((x) => x.id === r.article_id), p = r.parent_id && parents?.data?.find((x) => x.id === r.parent_id);
+    return {
+      ...r,
+      article: a ? { title: a.title || "Untitled", slug: a.slug, live: !!a.published } : null,
+      parent: p ? { name: p.author_name, content: p.content } : null,
+      wantsMail: mail && !mail.error ? mail.data.some((m) => m.comment_id === r.id) : null,
+    };
+  });
+
+  const failed = read.error ?? pending.error ?? approved.error ?? spam.error;
+  const narrowed = !!(article || search);
+  const untouched = !counts.all && !narrowed;
 
   return (
-    <div>
-      <div className="adm-h">Comments</div>
-      <div className="adm-sub">
-        {count.toLocaleString()} {status === "all" ? "total" : status} comment{count !== 1 ? "s" : ""}
-        {busy ? " · loading…" : ""} — moderate below.
-      </div>
+    <>
+      <PageHead title="Comments" sub={untouched || failed ? "What readers write under your articles." : "What readers write under your articles. It goes live as soon as it is sent."} />
 
-      <div className="adm-row" style={{ marginBottom: 12 }}>
-        <select
-          className="adm-select"
-          style={{ maxWidth: 200 }}
-          value={status}
-          onChange={(e) => {
-            setPage(0);
-            setSelected(new Set());
-            setStatus(e.target.value as StatusFilter);
-          }}
-        >
-          <option value="all">All statuses</option>
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-          <option value="spam">Spam</option>
-        </select>
-      </div>
-
-      {msg && (
-        <div className="adm-msg ok" style={{ marginBottom: 12 }}>
-          {msg}
-        </div>
-      )}
-
-      {selected.size > 0 && (
-        <div className="adm-card" style={{ padding: 12, marginBottom: 12 }}>
-          <div className="adm-actions" style={{ marginTop: 0 }}>
-            <span className="adm-sub" style={{ margin: 0 }}>
-              {selected.size} selected
-            </span>
-            <button className="adm-btn" disabled={busy} onClick={() => moderate("approved")}>
-              Approve
-            </button>
-            <button className="adm-btn" disabled={busy} onClick={() => moderate("spam")}>
-              Mark spam
-            </button>
-            <button className="adm-btn" disabled={busy} onClick={() => moderate("pending")}>
-              Unpublish
-            </button>
-            <button className="adm-btn danger" disabled={busy} onClick={removeSel}>
-              Delete
-            </button>
-            <button className="adm-btn" disabled={busy} onClick={() => setSelected(new Set())}>
-              Clear
-            </button>
+      {failed ? (
+        <Notice tone="bad" title="The comments can’t be read" action={<Again />}>{failed.message || "The database did not answer."}</Notice>
+      ) : untouched ? (
+        <Card>
+          <Empty icon="comments" title="No comments yet" action={<a className={btn()} href="/" target="_blank" rel="noopener"><Icon name="out" size={18} />Open the site</a>}>
+            A reader’s comment goes live as soon as it is sent. It then appears here, where you can answer it, hide it or mark it as spam.
+          </Empty>
+        </Card>
+      ) : (
+        <>
+          <Tabs label="Which comments" open={show} tabs={TABS.map((t) => ({ key: t.show, label: t.label, count: counts[t.show], href: address({ show: t.show, article, q: typed }) }))} />
+          <div className="adm-tools co-tools">
+            <SearchComments q={typed.trim()} show={asked} article={article} />
+            {article && (
+              <Link className="adm-chip co-about" href={address({ show: asked, q: typed })} scroll={false}>
+                <span className="adm-clip">Under “{about?.data?.title || "a deleted article"}”</span><Icon name="close" size={15} /><span className="adm-vh">Show all articles again</span>
+              </Link>
+            )}
+            {about?.data?.published && <a className="adm-link co-site" href={`/p/${encodeURIComponent(about.data.slug)}#lbCommentsSection`} target="_blank" rel="noopener">See them on the site</a>}
           </div>
-        </div>
+          {cards.length ? (
+            <>
+              <Inbox cards={cards} nodes={(threads?.data ?? rows) as Node[]} show={show} mailWorks={readSettings().email} oneArticle={!!article} />
+              {pages > 1 && (
+                <nav className="adm-pager" aria-label="Pages">
+                  {page > 1 ? <Link className={btn("", true)} href={address({ show, article, q: typed, page: page - 1 })}><Icon name="back" size={16} />Newer</Link> : <span />}
+                  <span className="num">Page {page} of {pages}</span>
+                  {page < pages ? <Link className={btn("", true)} href={address({ show, article, q: typed, page: page + 1 })}>Older<Icon name="next" size={16} /></Link> : <span />}
+                </nav>
+              )}
+            </>
+          ) : (
+            <Card>
+              {narrowed
+                ? counts.all
+                  ? <Empty icon={show === "pending" ? "live" : "comments"} title={NONE[show].title} action={<Link className={btn()} href={address({ show: "all", article, q: typed })}>{counts.all === 1 ? "Show the one under another tab" : `Show the ${counts.all} under the other tabs`}</Link>}>{typed ? "Not among the comments that match your search." : "Not under this article."}</Empty>
+                  : <Empty icon="search" title="No comments found" action={<Link className={btn()} href={address({ show: asked })}>Show all comments</Link>}>{typed ? "Try fewer words, or part of a name." : "Nobody has commented on this article yet."}</Empty>
+                : <Empty icon={show === "pending" ? "live" : "comments"} title={NONE[show].title}>{NONE[show].says}</Empty>}
+            </Card>
+          )}
+        </>
       )}
-
-      {rows.length > 0 && (
-        <label className="adm-check" style={{ cursor: "pointer", marginBottom: 8 }}>
-          <input type="checkbox" checked={rows.every((r) => selected.has(r.id))} onChange={toggleSelAll} />
-          Select page
-        </label>
-      )}
-
-      <div className="adm-list">
-        {rows.length === 0 && <div className="adm-sub">No comments.</div>}
-        {rows.map((c) => (
-          <div key={c.id} className="adm-list-item" style={{ cursor: "default", alignItems: "flex-start" }}>
-            <input
-              type="checkbox"
-              checked={selected.has(c.id)}
-              onChange={() => toggleSel(c.id)}
-              style={{ marginTop: 3 }}
-            />
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13, marginBottom: 4, whiteSpace: "pre-wrap" }}>{c.content}</div>
-              <div style={{ fontSize: 11, color: "var(--sub)" }}>
-                <strong>{c.author_name}</strong> · {relTime(c.created_at)} · ❤ {c.likes || 0}
-                {c.parent_id ? " · reply" : ""} · <span title={c.article_id}>{titles[c.article_id] || "article"}</span>
-              </div>
-            </div>
-            <span className={"adm-pill " + statusPill(c.status)}>{c.status}</span>
-            <button className="adm-btn danger" onClick={() => delOne(c.id)}>
-              Delete
-            </button>
-          </div>
-        ))}
-      </div>
-
-      {count > PAGE && (
-        <div className="adm-actions" style={{ marginTop: 16, justifyContent: "space-between" }}>
-          <button className="adm-btn" disabled={page <= 0 || busy} onClick={() => setPage((p) => Math.max(0, p - 1))}>
-            ← Prev
-          </button>
-          <span className="adm-sub" style={{ margin: 0 }}>
-            Page {page + 1} / {totalPages}
-          </span>
-          <button className="adm-btn" disabled={page + 1 >= totalPages || busy} onClick={() => setPage((p) => p + 1)}>
-            Next →
-          </button>
-        </div>
-      )}
-    </div>
+    </>
   );
 }

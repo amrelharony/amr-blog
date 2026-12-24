@@ -1,9 +1,10 @@
 // Activity-log querying for the admin activity page and its CSV export route.
-// URL-driven filters (action / entity_type / UTC date range / page) are parsed
+// URL-driven filters (action / entity_type / date range / page) are parsed
 // and sanitized here so the page and the export route apply identical logic.
 // Uses the caller's AUTHENTICATED client — activity_log RLS admits the admin
 // session (0006) — never the service role.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { dayStart, isZone } from "@/lib/admin/activity-list";
 
 export const ACTIVITY_PAGE_SIZE = 50;
 
@@ -19,9 +20,11 @@ export interface ActivityRow {
 export interface ActivityFilters {
   action: string; // "" = any
   entity: string; // "" = any
-  from: string; // YYYY-MM-DD (UTC) or ""
-  to: string; // YYYY-MM-DD (UTC, inclusive) or ""
+  from: string; // YYYY-MM-DD or ""
+  to: string; // YYYY-MM-DD (inclusive) or ""
   page: number; // 1-based
+  /** The time zone those two days are meant in, such as "Africa/Cairo". UTC when left out. */
+  zone?: string;
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -59,12 +62,14 @@ export function parseActivityFilters(
 ): ActivityFilters {
   const from = first(sp.from);
   const to = first(sp.to);
+  const zone = first(sp.zone).slice(0, 64);
   return {
     action: first(sp.action).slice(0, 64),
     entity: first(sp.entity).slice(0, 64),
     from: isValidDay(from) ? from : "",
     to: isValidDay(to) ? to : "",
     page: clampPage(first(sp.page)),
+    ...(zone && isZone(zone) ? { zone } : {}),
   };
 }
 
@@ -75,6 +80,7 @@ export function activityQueryString(f: ActivityFilters, page?: number): string {
   if (f.entity) p.set("entity", f.entity);
   if (f.from) p.set("from", f.from);
   if (f.to) p.set("to", f.to);
+  if (f.zone && (f.from || f.to)) p.set("zone", f.zone);
   const pg = page ?? f.page;
   if (pg > 1) p.set("page", String(pg));
   const s = p.toString();
@@ -100,8 +106,8 @@ function applyFilters<Q>(query: Q, f: ActivityFilters): Q {
   let q = query as unknown as FilterableQuery;
   if (f.action) q = q.eq("action", f.action);
   if (f.entity) q = q.eq("entity_type", f.entity);
-  if (f.from) q = q.gte("created_at", `${f.from}T00:00:00Z`);
-  if (f.to) q = q.lt("created_at", `${nextUtcDay(f.to)}T00:00:00Z`);
+  if (f.from) q = q.gte("created_at", dayStart(f.from, f.zone));
+  if (f.to) q = q.lt("created_at", dayStart(nextUtcDay(f.to), f.zone));
   return q as unknown as Q;
 }
 

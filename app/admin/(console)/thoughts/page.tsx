@@ -1,174 +1,96 @@
-"use client";
-import { useCallback, useEffect, useState } from "react";
-import { getBrowserClient } from "@/lib/supabase/browser";
-import { relTime } from "@/lib/microblog-format";
-import { logActivity } from "@/lib/activity";
-import type { Thought } from "@/lib/types";
+import type { Metadata } from "next";
+import Link from "next/link";
+import "@/app/thoughts.css";
+import "./thoughts.css";
+import Icon from "@/components/admin/Icon";
+import Again from "@/components/admin/Again";
+import { Card, Empty, Notice, PageHead, btn } from "@/components/admin/kit";
+import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { thoughtState, type ThoughtState } from "@/lib/admin/status";
+import { PER_PAGE, readShow, stateFilter, type Show, type ThoughtRow } from "@/lib/admin/thought-form";
+import NewThought from "./NewThought";
+import Tabs from "./Tabs";
+import ThoughtList from "./ThoughtList";
 
-const MAX = 500;
+export const metadata: Metadata = { title: "Thoughts" };
+export const dynamic = "force-dynamic";
 
-export default function AdminThoughts() {
-  const sb = getBrowserClient();
-  const [list, setList] = useState<Thought[]>([]);
-  const [content, setContent] = useState("");
-  const [scheduled, setScheduled] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ t: string; ok: boolean } | null>(null);
+const TABS: { show: Show; label: string }[] = [
+  { show: "all", label: "All" }, { show: "live", label: "Live" }, { show: "scheduled", label: "Scheduled" }, { show: "draft", label: "Drafts" }, { show: "stuck", label: "Never went out" },
+];
+const NONE: Record<Exclude<Show, "all">, { title: string; says: string }> = {
+  live: { title: "Nothing is live", says: "Readers see no thoughts at the moment. Publish a draft or write a new one." },
+  scheduled: { title: "Nothing is scheduled", says: "Choose Later under a thought to give it a day and an hour." },
+  draft: { title: "No drafts", says: "A thought you save without publishing waits here." },
+  stuck: { title: "None left", says: "Every thought that missed its time has been dealt with." },
+};
 
-  const load = useCallback(async () => {
-    const { data } = await sb
-      .from("microblog")
-      .select("*")
-      .order("pinned", { ascending: false, nullsFirst: false })
-      .order("created_at", { ascending: false })
-      .limit(50);
-    setList((data || []) as Thought[]);
-  }, [sb]);
-  useEffect(() => {
-    load();
-  }, [load]);
+const address = (show: Show, page = 1) => {
+  const q = new URLSearchParams({ ...(show !== "all" && { show }), ...(page > 1 && { page: String(page) }) }).toString();
+  return `/admin/thoughts${q ? `?${q}` : ""}`;
+};
 
-  const revalidate = async () => {
-    try {
-      await fetch("/api/revalidate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-    } catch {
-      /* non-fatal */
-    }
-  };
+export default async function ThoughtsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireAdmin();
+  const params = await searchParams;
+  const show = readShow(params.show);
+  const sb = await createClient();
+  const now = new Date(), iso = now.toISOString();
 
-  const post = async (mode: "publish" | "draft" | "schedule") => {
-    if (!content.trim()) {
-      setMsg({ t: "Write something.", ok: false });
-      return;
-    }
-    setBusy(true);
-    setMsg(null);
-    try {
-      const row: Record<string, unknown> = { content: content.trim(), published: mode === "publish", linkedin_posted: true };
-      // [poll:Question?|Option 1|Option 2]
-      const pollMatch = content.match(/\[poll:(.+?)\|(.+?)\]/);
-      if (pollMatch) {
-        row.poll = {
-          question: pollMatch[1].trim(),
-          options: pollMatch[2].split("|").map((o) => ({ text: o.trim(), votes: 0 })),
-        };
-        row.content = content.replace(/\[poll:.+?\]/, "").trim() || pollMatch[1].trim();
-      }
-      if (mode === "schedule") {
-        if (!scheduled) {
-          setMsg({ t: "Pick a schedule date.", ok: false });
-          setBusy(false);
-          return;
-        }
-        row.published = false;
-        row.scheduled_at = new Date(scheduled).toISOString();
-      }
-      const { error } = await sb.from("microblog").insert(row);
-      if (error) throw error;
-      await logActivity(sb, mode, "thought", null, String(row.content || "").slice(0, 80));
-      setContent("");
-      setScheduled("");
-      setMsg({ t: "Posted.", ok: true });
-      await revalidate();
-      load();
-    } catch (e) {
-      setMsg({ t: "Failed: " + (e as Error).message, ok: false });
-    } finally {
-      setBusy(false);
-    }
-  };
+  const amount = (state: ThoughtState) => sb.from("microblog").select("id", { count: "exact", head: true }).or(stateFilter(state, iso));
+  const [live, scheduled, draft, stuck] = await Promise.all([amount("live"), amount("scheduled"), amount("draft"), amount("stuck")]);
+  const counts: Record<Show, number> = { live: live.count ?? 0, scheduled: scheduled.count ?? 0, draft: draft.count ?? 0, stuck: stuck.count ?? 0, all: 0 };
+  counts.all = counts.live + counts.scheduled + counts.draft + counts.stuck;
 
-  const togglePin = async (t: Thought) => {
-    const { error } = await sb.from("microblog").update({ pinned: !t.pinned }).eq("id", t.id);
-    if (error) {
-      setMsg({ t: "Failed: " + error.message, ok: false });
-      return;
-    }
-    await logActivity(sb, t.pinned ? "unpin" : "pin", "thought", t.id, (t.content || "").slice(0, 60));
-    await revalidate();
-    load();
-  };
-  const del = async (id: string) => {
-    if (!confirm("Delete this thought?")) return;
-    const { error } = await sb.from("microblog").delete().eq("id", id);
-    if (error) {
-      setMsg({ t: "Failed: " + error.message, ok: false });
-      return;
-    }
-    await logActivity(sb, "delete", "thought", id, "");
-    await revalidate();
-    load();
-  };
+  const pages = Math.max(1, Math.ceil(counts[show] / PER_PAGE));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(params.page)) || 1));
+  let list = sb.from("microblog").select("id,content,created_at,pinned,likes,reactions,views,poll,published,scheduled_at");
+  if (show !== "all") list = list.or(stateFilter(show, iso));
+  // Live ones stand as on the site, pinned first; scheduled ones in the order they will go out.
+  if (show === "live") list = list.order("pinned", { ascending: false, nullsFirst: false });
+  const { data, error } = await list.order(show === "scheduled" ? "scheduled_at" : "created_at", { ascending: show === "scheduled" }).order("id").range((page - 1) * PER_PAGE, page * PER_PAGE - 1);
+  const failed = error ?? live.error ?? scheduled.error ?? draft.error ?? stuck.error;
+  const rows = ((data ?? []) as Omit<ThoughtRow, "state">[]).map((t) => ({ ...t, state: thoughtState(t, now.getTime()) }));
 
   return (
-    <div>
-      <div className="adm-h">Thoughts</div>
-      <div className="adm-sub">Short-form posts for /thoughts. Markdown · #hashtags · poll syntax.</div>
+    <>
+      <PageHead title="Thoughts" sub="Short posts of up to 500 characters, on a page of their own.">
+        <a className={btn()} href="/thoughts" target="_blank" rel="noopener"><Icon name="out" size={18} />See them on the site</a>
+      </PageHead>
 
-      <div className="adm-card">
-        <div className="adm-field">
-          <label className="adm-label">
-            Content ({content.length}/{MAX}) — poll: <code>[poll:Question?|Option 1|Option 2]</code>
-          </label>
-          <textarea
-            className="adm-textarea"
-            style={{ minHeight: 120 }}
-            maxLength={MAX}
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder="What's on your mind?"
-          />
-        </div>
-        <div className="adm-actions">
-          <button className="adm-btn primary" disabled={busy} onClick={() => post("publish")}>
-            Post
-          </button>
-          <button className="adm-btn" disabled={busy} onClick={() => post("draft")}>
-            Save draft
-          </button>
-          <input
-            className="adm-input"
-            style={{ maxWidth: 210 }}
-            type="datetime-local"
-            value={scheduled}
-            onChange={(e) => setScheduled(e.target.value)}
-          />
-          <button className="adm-btn" disabled={busy} onClick={() => post("schedule")}>
-            Schedule
-          </button>
-        </div>
-        {msg && <div className={"adm-msg " + (msg.ok ? "ok" : "err")}>{msg.t}</div>}
-      </div>
+      <div className="adm-stack">
+        <NewThought />
 
-      <div className="adm-sub">{list.length} thoughts</div>
-      <div className="adm-list">
-        {list.map((t) => (
-          <div key={t.id} className="adm-list-item">
-            <span className="adm-list-title" style={{ fontWeight: 400, fontSize: 13 }}>
-              {(t.content || "").slice(0, 90)}
-            </span>
-            <span className="adm-pill">{relTime(t.created_at)}</span>
-            {t.pinned && <span className="adm-pill sched">📌</span>}
-            {t.published ? (
-              <span className="adm-pill live">Live</span>
-            ) : t.scheduled_at ? (
-              <span className="adm-pill sched">Scheduled</span>
-            ) : (
-              <span className="adm-pill draft">Draft</span>
-            )}
-            <button className="adm-btn" onClick={() => togglePin(t)}>
-              {t.pinned ? "Unpin" : "Pin"}
-            </button>
-            <button className="adm-btn danger" onClick={() => del(t.id)}>
-              Delete
-            </button>
-          </div>
-        ))}
+        <section className="th-all" aria-label="Your thoughts">
+          {counts.all > 0 && (
+            <Tabs label="Which thoughts" open={show} tabs={TABS.filter((t) => t.show !== "stuck" || counts.stuck || show === "stuck").map((t) => ({ key: t.show, label: t.label, count: counts[t.show], href: address(t.show) }))} />
+          )}
+          {failed ? (
+            <Notice tone="bad" title="Your thoughts can’t be read" action={<Again />}>{failed.message || "The database did not answer."}</Notice>
+          ) : rows.length ? (
+            <>
+              {show === "stuck" && (
+                <div className="th-why"><Notice tone="warn" title="Their time came, but they were never published">The old console saved them in a way that nothing picks up. Publish them now or give them a new time.</Notice></div>
+              )}
+              <ThoughtList rows={rows} />
+              {pages > 1 && (
+                <nav className="adm-pager" aria-label="Pages">
+                  {page > 1 ? <Link className={btn("", true)} href={address(show, page - 1)}><Icon name="back" size={16} />Newer</Link> : <span />}
+                  <span className="num">Page {page} of {pages}</span>
+                  {page < pages ? <Link className={btn("", true)} href={address(show, page + 1)}>Older<Icon name="next" size={16} /></Link> : <span />}
+                </nav>
+              )}
+            </>
+          ) : (
+            <Card>
+              {show === "all"
+                ? <Empty icon="thoughts" title="No thoughts yet">The first one you publish appears on the Thoughts page of the site, and here with its views, reactions and votes.</Empty>
+                : <Empty icon={show === "scheduled" ? "clock" : show === "draft" ? "draft" : "thoughts"} title={NONE[show].title}>{NONE[show].says}</Empty>}
+            </Card>
+          )}
+        </section>
       </div>
-    </div>
+    </>
   );
 }

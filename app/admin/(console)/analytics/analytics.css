@@ -1,0 +1,85 @@
+/* Analytics. */
+.adm:has(.an-range[aria-busy="true"]) .an { opacity: .55; transition: opacity .2s .12s }
+.an .adm-card-head > h2 { flex: 1 1 auto }
+.an .adm-card-head:not(:has(> :is(a, button, div))) { display: grid }
+.an-lead { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 14px 34px; margin-bottom: 18px }
+.an-big b { display: block; font-size: 52px; line-height: 1; font-weight: 600; letter-spacing: -.035em }
+.an-big span { color: var(--sub) }
+.an-say { flex: 1 1 230px; max-width: 46ch; font-size: 14px; color: var(--sub); text-wrap: pretty }
+.an-say .adm-delta { font-size: 15px; display: flex }
+.an-facts { display: flex; flex-wrap: wrap; gap: 12px 34px }
+.an-facts > div { display: flex; flex-direction: column-reverse }
+.an-facts dt { font-size: 13.5px; color: var(--sub) }
+.an-facts dd { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em }
+.an-legend { margin-top: 12px }
+.an-split { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start }
+.an-split.wide { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr) }
+.an-split > .adm-stack:empty { display: none }
+.an-split.even > .adm-stack:only-child { grid-column: 1 / -1 }
+
+/* Articles */
+.an-reads a { display: flex; align-items: center; gap: 14px; padding: 9px 0 }
+.an-reads a:hover .adm-row-t { color: var(--accent) }
+.an-reads .fb-plate { width: 66px; height: 46px; flex: none; border-radius: 7px; border: 1px solid var(--border) }
+.an-reads .what { flex: 1; min-width: 0; display: grid; gap: 1px }
+.an-reads .figures { flex: none; text-align: right; font-variant-numeric: tabular-nums }
+.an-reads b { display: block; font-weight: 600 }
+.an-reads small { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; color: var(--sub) }
+.adm .an-more { width: 100%; margin-top: 14px }
+
+/* Bars in a table */
+.an-groups { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14.5px }
+.an-groups :is(th, td) { text-align: left; vertical-align: top; font-weight: 400 }
+.an-groups th:first-child { width: 38%; padding-right: 14px }
+.an-groups thead th { font-size: 13px; color: var(--dim); padding-bottom: 8px }
+.an-groups tbody :is(th, td) { padding-top: 10px; padding-bottom: 10px; border-top: 1px solid var(--border) }
+.an-groups tbody th { font-weight: 500; overflow-wrap: anywhere }
+.an-groups th small { display: block; font-size: 13px; font-weight: 400; color: var(--sub) }
+.an-groups th a { display: block; position: relative }
+.an-groups a:hover { color: var(--accent) }
+.an-groups td { font-variant-numeric: tabular-nums }
+.an-groups :is(th, td) + :is(th, td) { padding-right: 18px }
+.an-groups :is(th, td):last-child { padding-right: 0 }
+.an-groups i { display: block; height: 8px; margin-top: 6px; border-radius: 0 4px 4px 0; background: var(--chart); width: var(--w); min-width: 1px }
+.an-groups i.second { background: var(--chart2) }
+
+/* Charts and their tables */
+.an-bar { fill: var(--chart) }
+.an-slot { fill: var(--cardH) }
+.adm-trend .an-most { fill: var(--text); font-weight: 600; font-size: 13px }
+.adm .an-swap { margin-right: -11px }
+.an-table { max-height: 340px; overflow: auto; scrollbar-width: thin; border-top: 1px solid var(--border) }
+.an-table thead th { position: sticky; top: 0; background: var(--card); box-shadow: 0 1px 0 var(--border) }
+.an-table tbody th { font-size: inherit; color: inherit; border-top: 1px solid var(--border) }
+.an-table tbody :is(th, td) { padding-top: 7px; padding-bottom: 7px }
+.an-table tbody tr:first-child > * { border-top: 0 }
+.an-two { display: grid; grid-template-columns: 1fr 1fr }
+.an-shares { margin-top: 18px }
+.an-note { margin-top: 16px; font-size: 13.5px; color: var(--sub); text-wrap: pretty }
+.an-asked { margin-bottom: 14px }
+
+@media (max-width: 1080px) {
+  .an-split, .an-split.wide { grid-template-columns: minmax(0, 1fr) }
+  .an-split.wide > .adm-stack { grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); align-items: start }
+  .an-split.wide > .adm-stack > :last-child:nth-child(odd) { grid-column: 1 / -1 }
+  /* Topics follow the categories. */
+  .an-split.even > .adm-stack { display: contents }
+  .an-split.even > .adm-stack > :first-child { order: -1 }
+  .an-split.even > :last-child { order: 0 }
+  .an-split.even > .adm-stack > :nth-child(n + 2) { order: 1 }
+}
+@media (max-width: 900px) {
+  .an-range > a, .an .adm-seg > button { min-height: 40px }
+  .an-range > a { padding: 0 9px }
+  .an-reads a { gap: 12px }
+  .an-reads .fb-plate { width: 54px; height: 40px }
+  .an-reads .adm-clip.two { -webkit-line-clamp: 3 }
+  .an-cat { display: none }
+  .an-big b { font-size: 42px }
+  .an-lead { gap: 14px }
+  .an-lead .an-facts { flex: 1 1 100%; display: grid; gap: 0 }
+  .an-lead .an-facts > div { flex-direction: row; justify-content: space-between; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--border) }
+  .an-lead dt { font-size: 14.5px } .an-lead dd { font-size: 16px; letter-spacing: 0 }
+  .an-groups th:first-child { width: 42%; padding-right: 8px }
+  .an-groups :is(th, td) + :is(th, td) { padding-right: 12px }
+}

@@ -1,0 +1,58 @@
+/* A private draft, for people who were sent a link to it. The article itself is styled
+   by app/reader.css, as on its public page; here it stands in one column. */
+.lb-wrap.rv { max-width: 780px; --rd-measure: 100%; font: 400 16px/1.55 Inter, system-ui, sans-serif; color: var(--text) }
+.rv-brand { display: inline-flex; align-items: center; min-height: 44px; margin: 14px 0 10px; font: 400 20px/1.2 var(--fb-serif); letter-spacing: -.015em; color: var(--text); text-decoration: none }
+.rv-brand:hover { color: var(--accent) }
+
+.rv-note { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 12px 12px 12px 18px; border: 1px solid var(--border); border-left: 3px solid var(--fb-copper); border-radius: 12px; background: var(--bg2) }
+.rv-note svg { color: var(--fb-copper) }
+.rv-note p { margin: 0; font-size: 15px; color: var(--sub); text-wrap: pretty }
+.rv-note b { font-weight: 600; color: var(--text) }
+.rv-note p a { color: var(--accent); text-underline-offset: 3px }
+.rv-note > a, .rv-send button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 9px; font: 600 15px/1.3 Inter, system-ui, sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer }
+.rv-note > a { color: var(--accent) }
+.rv-note > a:hover { background: color-mix(in srgb, var(--accent) 12%, transparent) }
+
+.lb-wrap.rd-page.rv .lb-article-header { display: block; margin: clamp(28px, 5vw, 48px) 0 clamp(24px, 4vw, 34px) }
+.rv .lb-article-h1 { overflow-wrap: anywhere }
+.rv .lb-article-meta { font-size: 15px }
+.rv .rd-column { font-size: var(--rd-size, 19px) }
+.rv-blank { font-size: 17px; color: var(--sub) }
+
+.rv-back { scroll-margin-top: 20px; margin-top: 56px; padding-top: 30px; border-top: 1px solid var(--border) }
+.rv-back h2 { margin: 0 0 6px; font: 400 clamp(26px, 4vw, 32px)/1.2 var(--fb-serif); letter-spacing: -.02em }
+.rv-back > p { margin: 0 0 22px; color: var(--sub); max-width: 60ch; text-wrap: pretty }
+.rv-back ul { list-style: none; margin: 0 0 26px; padding: 0 }
+.rv-back li { padding: 15px 0; border-top: 1px solid var(--border) }
+.rv-back li:last-child { border-bottom: 1px solid var(--border) }
+.rv-back li div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-bottom: 3px }
+.rv-back li b { font-weight: 600; overflow-wrap: anywhere }
+.rv-back li time { font-size: 14px; color: var(--sub) }
+.rv-back li p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 17px/1.6 "Source Serif 4", Georgia, serif }
+
+.rv-send { display: grid; gap: 7px; padding: clamp(16px, 3vw, 24px); border: 1px solid var(--border); border-radius: 15px; background: var(--bg2) }
+.rv-send label { font-weight: 600; font-size: 15px }
+.rv-send label span { font-weight: 400; color: var(--sub) }
+.rv-send :is(input, textarea) { width: 100%; min-height: 46px; margin-bottom: 11px; padding: 10px 14px; font: 400 16px/1.55 Inter, system-ui, sans-serif; color: var(--text); background: var(--bg); border: 1px solid color-mix(in srgb, var(--sub) 60%, var(--border)); border-radius: 9px; box-sizing: border-box }
+.rv-send input { max-width: 340px }
+.rv-send textarea { min-height: 150px; resize: vertical; field-sizing: content; max-height: 70vh }
+.rv-send :is(input, textarea):focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent) }
+.rv-send button { justify-self: start; min-height: 46px; padding: 0 22px; border: 0; color: var(--fb-action-ink); background: var(--accent) }
+.rv-send button:hover:not(:disabled) { filter: brightness(1.08) }
+.rv-send button:disabled { opacity: .7; cursor: progress }
+.rv-said { margin: 6px 0 0; font-size: 15px; text-wrap: pretty }
+.rv-said:empty { display: none }
+.rv-said.bad { padding-left: 12px; border-left: 3px solid var(--fb-copper) }
+
+.rv-sorry { min-height: 70vh }
+.rv-sorry .lb-article-h1 { margin: 12vh 0 16px; font-size: clamp(32px, 6vw, 48px) !important; text-wrap: balance }
+.rv-sorry p { margin: 0 0 14px; max-width: 56ch; font-size: 17px; color: var(--sub); text-wrap: pretty }
+.rv-sorry p a { text-decoration: underline; display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); text-underline-offset: 3px }
+
+@media (max-width: 620px) {
+  .rv-note { grid-template-columns: 20px minmax(0, 1fr); padding: 14px 16px 8px; align-items: start }
+  .rv-note > a { grid-column: 2; justify-self: start; padding: 0 }
+  .rv-note > a:hover { background: none }
+  .rv-send input { max-width: none }
+  .rv-send button { width: 100% }
+}

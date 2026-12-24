@@ -1,0 +1,65 @@
+/* Subscribers. */
+.su { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) 312px; align-items: start }
+.su > :only-child { grid-column: 1 / -1 }
+.su-grow { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr); gap: 0 36px }
+.su-grow > .adm-card-head { grid-column: 1 / -1 }
+.su-now { display: grid; gap: 4px; align-content: start; color: var(--sub); text-wrap: pretty }
+.su-big { color: var(--text) } .su-big b { display: block; font-size: 46px; line-height: 1.05; font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums }
+.su-split { display: grid; gap: 7px; margin-top: 16px; font-size: 14px }
+.su-split > i { height: 10px; border-radius: 5px; margin-bottom: 3px }
+.su-split span { display: flex; align-items: center; gap: 9px }
+.su-split span i { width: 10px; height: 10px; border-radius: 3px; background: var(--chart) } .su-split .two i { background: var(--chart2) }
+.su-split b { margin-left: auto; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums }
+.su-list { padding-top: 10px }
+.su-note { margin-bottom: 16px }
+.su-few { border-top: 1px solid var(--border); padding-top: 14px }
+.su-foot { color: var(--sub); font-size: 14.5px; text-wrap: pretty }
+
+.su-table td { height: 62px } .adm-table.su-table :is(td, th) { padding-right: 22px }
+.su-table tr.on td { background: color-mix(in srgb, var(--accent) 7%, transparent) }
+.su-table tr[aria-busy="true"] { opacity: .55 }
+.su-table .su-c { width: 38px; padding: 0 !important }
+.su-pick { display: grid; place-items: center start; width: 38px; height: 40px; cursor: pointer }
+.su-who { width: 46% } .su-who span { display: block } .su-who .adm-row-t { font-weight: 500 }
+.su-gets { white-space: nowrap; color: var(--sub) } .su-gets svg { vertical-align: -3px; margin-right: 7px; color: var(--dim) }
+.su-day { white-space: nowrap; color: var(--sub) }
+.su-lab { display: none }
+.su-ask { width: 190px } .su-ask .adm-row-s { display: block; margin-top: 3px }
+.adm-table.su-table .su-do { width: 40px; padding-right: 0; text-align: right } .su-do .adm-menu { display: inline-block }
+.su-sel {
+  position: sticky; top: 10px; z-index: 20; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; padding: 8px 8px 8px 14px;
+  background: var(--cardH); border: 1px solid var(--edge); border-radius: var(--r-s);
+}
+.su-sel b { font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums } .su-sel > :last-child { margin-left: auto }
+
+.su-dom { display: grid; gap: 14px } .su-dom .adm-card-head { margin-bottom: 0 }
+.su-add { display: flex; gap: 8px } .su-add input { flex: 1; min-width: 0 }
+.su-find { flex: none; width: 100% } .su-dom :is(.su-add, .su-find) { max-width: 420px }
+.su > :only-child .su-doms { columns: 230px; column-gap: 32px } .su > :only-child .su-doms li { break-inside: avoid }
+.su-doms li { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14.5px } .su-doms span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+
+@media (max-width: 1180px) {
+  .su { grid-template-columns: minmax(0, 1fr) }
+  .su-who { width: 90% } .adm-table.su-table :is(td, th) { padding-right: 16px }
+  .su-doms { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 28px } .su-doms > li:first-child { border-top: 1px solid var(--border) }
+}
+@media (max-width: 900px) {
+  .su-grow { grid-template-columns: minmax(0, 1fr); gap: 20px } .su-grow > .adm-card-head { margin-bottom: -8px }
+  .su-list { padding-top: 6px }
+  .su-list .adm-tabs { justify-content: space-between; gap: 0 } .su-list .adm-tabs > button { padding: 0 5px; gap: 6px } .su-list .adm-tabs > button::after { inset-inline: 0 }
+  .su-list .adm-tools .adm-select { flex: 1 1 120px; min-width: 0 } .su-list .adm-tools .adm-btn { flex: 1 0 auto }
+  .su-list .adm-search { flex-basis: 100% }
+  .su-note .adm-notice { flex-wrap: wrap } .su-note .adm-notice > div { flex-basis: calc(100% - 40px) } .su-note .adm-btn { margin-left: 30px }
+  .su-table, .su-table tbody { display: block } .su-table thead { display: none }
+  .su-table tr { position: relative; display: flex; flex-wrap: wrap; gap: 3px 16px; padding: 12px 44px 12px 38px; border-top: 1px solid var(--border) }
+  .su-table tbody tr:first-child { border-top: 0 }
+  .adm-table.su-table td { padding: 0; border: 0; height: auto } .su-table tr.on td { background: none }
+  .su-table tr.on { background: color-mix(in srgb, var(--accent) 7%, transparent) }
+  .su-table .su-c { position: absolute; left: 0; top: 4px }
+  .adm-table.su-table .su-do { position: absolute; right: -8px; top: 5px }
+  .su-table .su-who { flex: 1 0 100% }
+  .su-table :is(.su-gets, .su-day) { font-size: 13.5px } .su-lab { display: inline }
+  .su-ask { flex: 1 0 100%; width: auto } .su-ask .adm-btn { margin-top: 8px }
+  .su-sel { top: 62px } .su-sel .adm-menu { position: static } .su-sel .adm-menu > div { left: 0 }
+  .su-doms { grid-template-columns: minmax(0, 1fr) } .su-doms > li:first-child { border-top: 0 }
+}

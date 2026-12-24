@@ -1,125 +1,77 @@
-import { describe, it, expect } from "vitest";
-import {
-  aggregateCategories,
-  aggregateTags,
-  sumViewsByDay,
-  UNCATEGORIZED_LABEL,
-  type ArticleFact,
-} from "@/lib/queries/admin-analytics";
-import { CATEGORY_LABELS } from "@/lib/categories";
+import { describe, expect, it } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { allPages, articleFacts, articleNames, readingTotals } from "./admin-analytics";
 
-const fact = (over: Partial<ArticleFact> = {}): ArticleFact => ({
-  id: "x",
-  category: null,
-  tags: null,
-  views: 0,
-  published: true,
-  ...over,
-});
+/** A table of `size` rows that answers in ranges, as PostgREST does. */
+const table = (size: number, broken = -1) => {
+  const asked: [number, number, boolean][] = [];
+  const page = async (from: number, to: number, first: boolean) => {
+    asked.push([from, to, first]);
+    if (asked.length - 1 === broken) return { data: null, error: new Error("timeout") };
+    return { data: Array.from({ length: Math.max(0, Math.min(size, to + 1) - from) }, (_, i) => from + i), error: null, ...(first ? { count: size } : {}) };
+  };
+  return { asked, page };
+};
 
-describe("aggregateCategories", () => {
-  it("renders all canonical categories plus Uncategorized even with no rows", () => {
-    const out = aggregateCategories([]);
-    expect(out.map((b) => b.label)).toEqual([...CATEGORY_LABELS, UNCATEGORIZED_LABEL]);
-    expect(out.every((b) => b.articles === 0 && b.totalViews === 0 && b.avgViews === 0)).toBe(true);
+describe("allPages", () => {
+  it("reads past the thousand rows of one answer, each row once", async () => {
+    const t = table(3128);
+    const rows = await allPages<number>(t.page);
+    expect(rows).toHaveLength(3128);
+    expect(new Set(rows).size).toBe(3128);
+    expect(t.asked).toEqual([[0, 999, true], [1000, 1999, false], [2000, 2999, false], [3000, 3999, false]]);
   });
-
-  it("buckets nulls into Uncategorized and keeps unknown labels visible", () => {
-    const out = aggregateCategories([
-      fact({ category: "Fintech", views: 10 }),
-      fact({ category: null, views: 5 }),
-      fact({ category: "Typo Category", views: 3 }),
-    ]);
-    expect(out.map((b) => b.label)).toEqual([
-      ...CATEGORY_LABELS,
-      UNCATEGORIZED_LABEL,
-      "Typo Category",
-    ]);
-    expect(out.find((b) => b.label === UNCATEGORIZED_LABEL)).toMatchObject({
-      articles: 1,
-      totalViews: 5,
-    });
-    expect(out.find((b) => b.label === "Typo Category")).toMatchObject({
-      articles: 1,
-      totalViews: 3,
-    });
+  it("asks once for a short table and for an empty one", async () => {
+    const short = table(1000), empty = table(0);
+    expect(await allPages(short.page)).toHaveLength(1000);
+    expect(await allPages(empty.page)).toEqual([]);
+    expect([short.asked.length, empty.asked.length]).toEqual([1, 1]);
   });
-
-  it("counts published separately and averages over published only", () => {
-    const out = aggregateCategories([
-      fact({ category: "Tech", views: 90, published: true }),
-      fact({ category: "Tech", views: 10, published: true }),
-      fact({ category: "Tech", views: 20, published: false }), // unpublished views still counted in total
-    ]);
-    const tech = out.find((b) => b.label === "Tech")!;
-    expect(tech).toMatchObject({ articles: 3, published: 2, totalViews: 120, avgViews: 60 });
-  });
-
-  it("reports zero average when a bucket has no published articles", () => {
-    const out = aggregateCategories([fact({ category: "Business", views: 40, published: false })]);
-    const biz = out.find((b) => b.label === "Business")!;
-    expect(biz).toMatchObject({ articles: 1, published: 0, totalViews: 40, avgViews: 0 });
+  it("fails rather than returning a part", async () => {
+    await expect(allPages(table(3128, 0).page)).rejects.toThrow("timeout");
+    await expect(allPages(table(3128, 2).page)).rejects.toThrow("timeout");
   });
 });
 
-describe("aggregateTags", () => {
-  it("skips null/blank tags and accumulates count + views per tag", () => {
-    const out = aggregateTags([
-      fact({ tags: ["ai", "fintech"], views: 10 }),
-      fact({ tags: ["ai", "", "  "], views: 5 }),
-      fact({ tags: null, views: 99 }),
-    ]);
-    expect(out).toEqual([
-      { tag: "ai", count: 2, views: 15 },
-      { tag: "fintech", count: 1, views: 10 },
-    ]);
+/** Just enough of a client: every step of a query gives the query, which resolves to `answer`. */
+const client = (answer: () => unknown) => {
+  const calls: string[][] = [];
+  const query: object = new Proxy({}, {
+    get: (_, key) => (key === "then" ? (done: (v: unknown) => void) => done(answer())
+      : (...args: unknown[]) => { calls.push([String(key), JSON.stringify(args)]); return query; }),
   });
+  return { calls, sb: { from: () => query, rpc: () => query } as unknown as SupabaseClient };
+};
 
-  it("sorts by count desc, then views desc, then name, and honors topN", () => {
-    const rows = [
-      fact({ tags: ["b"], views: 5 }),
-      fact({ tags: ["a"], views: 5 }),
-      fact({ tags: ["c"], views: 9 }),
-      fact({ tags: ["popular"], views: 1 }),
-      fact({ tags: ["popular"], views: 1 }),
-    ];
-    const out = aggregateTags(rows, 3);
-    expect(out.map((t) => t.tag)).toEqual(["popular", "c", "a"]);
+describe("articleFacts", () => {
+  it("remembers the articles for three minutes, but never a failure", async () => {
+    let fail = true, asked = 0;
+    const { sb } = client(() => { asked++; return fail ? { data: null, error: new Error("down") } : { data: [{ id: "a" }], error: null, count: 1 }; });
+    await expect(articleFacts(sb, 0)).rejects.toThrow("down");
+    fail = false;
+    expect(await articleFacts(sb, 1000)).toEqual([{ id: "a" }]);
+    await articleFacts(sb, 100_000);
+    expect(asked).toBe(2);
+    await articleFacts(sb, 1000 + 3 * 60_000);
+    expect(asked).toBe(3);
   });
 });
 
-describe("sumViewsByDay", () => {
-  const today = new Date("2026-07-07T15:30:00Z");
-
-  it("zero-fills a contiguous UTC window ending today, oldest first", () => {
-    const out = sumViewsByDay([], 3, today);
-    expect(out).toEqual([
-      { day: "2026-07-05", views: 0 },
-      { day: "2026-07-06", views: 0 },
-      { day: "2026-07-07", views: 0 },
-    ]);
+describe("articleNames", () => {
+  it("asks in lots and only once for each article", async () => {
+    const { sb, calls } = client(() => ({ data: [{ id: "id0", title: "First" }], error: null }));
+    const ids = Array.from({ length: 100 }, (_, i) => `id${i}`);
+    const names = await articleNames(sb, [...ids, "id0"]);
+    const lots = calls.filter(([step]) => step === "in").map(([, args]) => (JSON.parse(args) as [string, string[]])[1].length);
+    expect(lots).toEqual([80, 20]);
+    expect(names.get("id0")?.title).toBe("First");
+    expect((await articleNames(sb, [])).size).toBe(0);
   });
+});
 
-  it("sums multiple rollup rows on the same day and ignores out-of-window days", () => {
-    const out = sumViewsByDay(
-      [
-        { day: "2026-07-06", views: 3 },
-        { day: "2026-07-06", views: 4 },
-        { day: "2026-07-07", views: 1 },
-        { day: "2026-01-01", views: 500 }, // outside window
-        { day: "", views: 9 }, // malformed
-      ],
-      2,
-      today,
-    );
-    expect(out).toEqual([
-      { day: "2026-07-06", views: 7 },
-      { day: "2026-07-07", views: 1 },
-    ]);
-  });
-
-  it("accepts timestamp-shaped day values by truncating to the date part", () => {
-    const out = sumViewsByDay([{ day: "2026-07-07T00:00:00", views: 2 }], 1, today);
-    expect(out).toEqual([{ day: "2026-07-07", views: 2 }]);
+describe("readingTotals", () => {
+  it("gives zeros for an empty table and throws when it may not be read", async () => {
+    expect(await readingTotals(client(() => ({ data: [{ reads: 0, readers: 0, avg_progress: null }], error: null })).sb)).toEqual({ reads: 0, readers: 0, progress: 0, seconds: 0, finished: 0 });
+    await expect(readingTotals(client(() => ({ data: null, error: new Error("not authorized") })).sb)).rejects.toThrow("not authorized");
   });
 });

@@ -1,148 +1,60 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import "./activity.css";
+import Again from "@/components/admin/Again";
+import Icon from "@/components/admin/Icon";
+import { Card, Empty, Notice, PageHead, btn } from "@/components/admin/kit";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/require-admin";
-import { fmtDate } from "@/lib/format";
-import {
-  ACTIVITY_PAGE_SIZE,
-  activityQueryString,
-  fetchActivityFacets,
-  fetchActivityPage,
-  parseActivityFilters,
-} from "@/lib/queries/activity";
+import { choices } from "@/lib/admin/activity-list";
+import { fetchActivityFacets, fetchActivityPage, parseActivityFilters, type ActivityRow } from "@/lib/queries/activity";
+import Download from "./Download";
+import Filters from "./Filters";
+import Log from "./Log";
 
+export const metadata: Metadata = { title: "Activity" };
 export const dynamic = "force-dynamic";
 
-const actionPill = (a: string) =>
-  a === "publish" ? "live" : a === "delete" || a === "spam" ? "draft" : "sched";
+type Client = Awaited<ReturnType<typeof createClient>>;
+const orNull = <T,>(p: Promise<T>): Promise<T | null> => p.catch((e: unknown) => { console.error("[admin/activity]", e); return null; });
 
-/** Keep a filter value selectable even when facet loading failed / lagged. */
-function withCurrent(options: string[], current: string): string[] {
-  return current && !options.includes(current) ? [current, ...options] : options;
+/** Which of the articles and thoughts in these rows can still be opened. When that can't be told, none is a link. */
+async function stillThere(sb: Client, rows: ActivityRow[]): Promise<string[]> {
+  const of = (kind: string) => [...new Set(rows.flatMap((r) => (r.entity_type === kind && r.entity_id ? [r.entity_id] : [])))];
+  const find = async (table: "longform_articles" | "microblog", ids: string[]) => {
+    if (!ids.length) return [];
+    const { data } = await sb.from(table).select("id").in("id", ids);
+    return ((data ?? []) as { id: string }[]).map((r) => r.id);
+  };
+  return (await Promise.all([find("longform_articles", of("article")), find("microblog", of("thought"))])).flat();
 }
 
-export default async function AdminActivity({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  await requireAdmin(); // backstop behind proxy.ts — don't render on RLS alone
+export default async function ActivityPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireAdmin();
   const f = parseActivityFilters(await searchParams);
   const sb = await createClient();
-
-  // Facets fail open: the list still renders, the dropdowns just go sparse.
-  const [{ rows, count }, facets] = await Promise.all([
-    fetchActivityPage(sb, f),
-    fetchActivityFacets(sb).catch(() => ({ actions: [] as string[], entities: [] as string[] })),
-  ]);
-
-  const actionOpts = withCurrent(facets.actions, f.action);
-  const entityOpts = withCurrent(facets.entities, f.entity);
-
-  // Key both ends off rows.length, not count: a ?page= past the end comes back with
-  // no rows (and, on the PGRST103 path, count 0), which previously rendered nonsense
-  // like "Showing 0–100 of 0".
-  const firstShown = rows.length === 0 ? 0 : (f.page - 1) * ACTIVITY_PAGE_SIZE + 1;
-  const lastShown = rows.length === 0 ? 0 : (f.page - 1) * ACTIVITY_PAGE_SIZE + rows.length;
-  const hasPrev = f.page > 1;
-  const hasNext = f.page * ACTIVITY_PAGE_SIZE < count;
+  const [page, found] = await Promise.all([orNull(fetchActivityPage(sb, f)), orNull(fetchActivityFacets(sb))]);
+  const alive = page ? await stillThere(sb, page.rows) : [];
   const filtered = !!(f.action || f.entity || f.from || f.to);
-
+  const never = page?.count === 0 && !filtered && f.page === 1;
   return (
-    <div>
-      <div className="adm-h">Activity</div>
-      <div className="adm-sub">Admin actions — newest first. Date filters use UTC days.</div>
-
-      {/* Plain GET form: filters live in the URL, so results are shareable and
-          the loading.tsx skeleton covers the round trip. */}
-      <form method="get" action="/admin/activity" className="adm-card">
-        <div className="adm-row">
-          <div className="adm-field">
-            <label className="adm-label" htmlFor="f-action">
-              Action
-            </label>
-            <select id="f-action" name="action" className="adm-select" defaultValue={f.action}>
-              <option value="">All actions</option>
-              {actionOpts.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="adm-field">
-            <label className="adm-label" htmlFor="f-entity">
-              Entity
-            </label>
-            <select id="f-entity" name="entity" className="adm-select" defaultValue={f.entity}>
-              <option value="">All entities</option>
-              {entityOpts.map((e) => (
-                <option key={e} value={e}>
-                  {e}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="adm-field">
-            <label className="adm-label" htmlFor="f-from">
-              From (UTC)
-            </label>
-            <input id="f-from" name="from" type="date" className="adm-input" defaultValue={f.from} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label" htmlFor="f-to">
-              To (UTC)
-            </label>
-            <input id="f-to" name="to" type="date" className="adm-input" defaultValue={f.to} />
-          </div>
-        </div>
-        <div className="adm-actions" style={{ marginTop: 4 }}>
-          <button className="adm-btn primary" type="submit">
-            Apply
-          </button>
-          {filtered && (
-            <Link className="adm-btn" href="/admin/activity">
-              Reset
-            </Link>
-          )}
-          <a className="adm-btn" href={`/api/admin/activity/export${activityQueryString(f, 1)}`}>
-            ⬇ Export CSV
-          </a>
-        </div>
-      </form>
-
-      <div className="adm-list">
-        {rows.length === 0 && (
-          <div className="adm-sub">{filtered ? "No activity matches these filters." : "No activity recorded yet."}</div>
-        )}
-        {rows.map((e) => (
-          <div key={e.id} className="adm-list-item" style={{ cursor: "default" }}>
-            <span className={"adm-pill " + actionPill(e.action)}>{e.action}</span>
-            {e.entity_type && <span className="adm-pill">{e.entity_type}</span>}
-            <span className="adm-list-title" style={{ fontWeight: 400, fontSize: 13 }}>
-              {e.summary || e.entity_id || "—"}
-            </span>
-            <span className="adm-pill">{fmtDate(e.created_at)}</span>
-          </div>
-        ))}
-      </div>
-
-      <div className="adm-actions" style={{ justifyContent: "space-between" }}>
-        <span className="adm-sub" style={{ marginBottom: 0 }}>
-          Showing {firstShown.toLocaleString()}–{lastShown.toLocaleString()} of {count.toLocaleString()}
-        </span>
-        <span style={{ display: "flex", gap: 8 }}>
-          {hasPrev && (
-            <Link className="adm-btn" href={`/admin/activity${activityQueryString(f, f.page - 1)}`}>
-              ← Prev
-            </Link>
-          )}
-          {hasNext && (
-            <Link className="adm-btn" href={`/admin/activity${activityQueryString(f, f.page + 1)}`}>
-              Next →
-            </Link>
-          )}
-        </span>
-      </div>
-    </div>
+    <>
+      <PageHead title="Activity" sub="What was done in this console, newest first.">
+        {!!page?.count && <Download filters={f} />}
+      </PageHead>
+      {never ? (
+        <Card>
+          <Empty icon="activity" title="Nothing is written down yet" action={<Link className={btn("primary")} href="/admin/write"><Icon name="write" size={18} />Write an article</Link>}>
+            From now on, each article or thought you publish, change or delete, each comment you decide on and each newsletter you send is noted here with its day and hour.
+          </Empty>
+        </Card>
+      ) : (
+        <>
+          <Filters filters={f} actions={choices(found?.actions ?? [], f.action, "action")} kinds={choices(found?.entities ?? [], f.entity, "kind")} />
+          {page ? <Log rows={page.rows} count={page.count} alive={alive} filters={f} />
+            : <Notice tone="bad" title="The activity did not load" action={<Again>Try again</Again>}>Nothing is lost. The database did not answer this time.</Notice>}
+        </>
+      )}
+    </>
   );
 }

@@ -17,12 +17,27 @@ export function ticks(max: number): number[] {
   return out;
 }
 
-export default function Trend({ points, before, gaps = [], unit = "visit", height = 230, name }: {
+const within = (day: string, gaps: Gap[]) => gaps.some((g) => day >= g.from && day <= g.to);
+
+/** Whole stretches of counted days, by place; a gap ends one and starts the next. */
+function stretches(line: Point[], gaps: Gap[]): number[][] {
+  const runs: number[][] = [];
+  line.forEach((p, i) => {
+    if (within(p.day, gaps)) return;
+    if (i && !within(line[i - 1].day, gaps) && runs.length) runs[runs.length - 1].push(i);
+    else runs.push([i]);
+  });
+  return runs;
+}
+
+export default function Trend({ points, before, gaps = [], beforeGaps = [], unit = "visit", height = 230, name }: {
   points: Point[];
   /** The same number of days just before, drawn day under day. */
   before?: Point[] | null;
   /** Days when nothing was counted: the line breaks there and the days are shaded. */
   gaps?: Gap[];
+  /** The same among the days before: their line breaks there too. */
+  beforeGaps?: Gap[];
   unit?: string;
   height?: number;
   /** Says what the chart shows, for screen readers. */
@@ -46,18 +61,12 @@ export default function Trend({ points, before, gaps = [], unit = "visit", heigh
   const w = Math.max(0, width - PAD.left - PAD.right), h = height - PAD.top - PAD.bottom;
   const x = (i: number) => PAD.left + (n > 1 ? (i / (n - 1)) * w : w / 2);
   const y = (v: number) => PAD.top + h - (v / top) * h;
-  const missing = (day: string) => gaps.some((g) => day >= g.from && day <= g.to);
+  const missing = (day: string) => within(day, gaps);
 
-  // Whole stretches of counted days; a gap ends one and starts the next.
-  const runs: number[][] = [];
-  points.forEach((p, i) => {
-    if (missing(p.day)) return;
-    if (i && !missing(points[i - 1].day) && runs.length) runs[runs.length - 1].push(i);
-    else runs.push([i]);
-  });
-  const path = (run: number[]) => run.map((i, k) => `${k ? "L" : "M"}${x(i).toFixed(1)} ${y(points[i].views).toFixed(1)}`).join("");
+  const runs = stretches(points, gaps);
+  const path = (run: number[], line = points) => run.map((i, k) => `${k ? "L" : "M"}${x(i).toFixed(1)} ${y(line[i].views).toFixed(1)}`).join("");
   const under = runs.map((r) => `${path(r)}L${x(r[r.length - 1]).toFixed(1)} ${y(0)}L${x(r[0]).toFixed(1)} ${y(0)}Z`).join("");
-  const was = before?.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.views).toFixed(1)}`).join("");
+  const was = before && stretches(before, beforeGaps).map((r) => path(r, before)).join("");
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(w / 92))));
 
   const point = (e: PointerEvent) => {
@@ -115,7 +124,7 @@ export default function Trend({ points, before, gaps = [], unit = "visit", heigh
         <div className="adm-tip" role="status" style={{ transform: `translate(${x(at) > width / 2 ? `calc(${x(at) - 12}px - 100%)` : `${x(at) + 12}px`}, ${PAD.top}px)` }}>
           <span>{dateLabel(on.day)}</span>
           <b>{missing(on.day) ? "Not counted" : count(on.views, unit)}</b>
-          {before?.[at] && <span>{count(before[at].views, unit)} on {dateLabel(before[at].day).slice(0, -5)}</span>}
+          {before?.[at] && <span>{within(before[at].day, beforeGaps) ? "Not counted" : count(before[at].views, unit)} on {dateLabel(before[at].day).slice(0, -5)}</span>}
         </div>
       )}
     </div>
