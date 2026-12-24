@@ -2,14 +2,8 @@
 // fully unit-testable). The actual queries live in lib/queries/*; the route
 // handler at app/api/search wires both together.
 //
-// Search runs over plain text columns via Postgres' implicit
-// to_tsvector(col) @@ websearch_to_tsquery(q) — no schema changes required.
-// A sequential scan is fine at this scale. OPTIONAL: if search ever feels
-// slow, the owner can run this once in the Supabase SQL editor:
-//
-//   CREATE INDEX longform_articles_fts ON longform_articles
-//     USING gin (to_tsvector('english',
-//       coalesce(title,'') || ' ' || coalesce(excerpt,'') || ' ' || coalesce(content,'')));
+// Articles are matched on `search_vector`, a stored tsvector with a GIN index that a
+// trigger keeps current. Thoughts are few, so they are matched on their plain text.
 
 export interface SearchResultArticle {
   type: "article";
@@ -58,6 +52,17 @@ export function queryTerms(q: string): string[] {
   return q.toLowerCase().split(/\s+/).filter(Boolean);
 }
 
+/**
+ * Tests for a term at the start of a word. Searching "ai" must not count "Retail" or
+ * "Supply chain" as hits, so short terms have to be the whole word as well.
+ */
+function wordTest(term: string): (text: string) => boolean {
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const end = term.length < 4 ? "(?![\\p{L}\\p{N}])" : "";
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}${end}`, "iu");
+  return (text) => re.test(text);
+}
+
 interface RankableArticle {
   title: string;
   excerpt: string | null;
@@ -73,20 +78,15 @@ interface RankableArticle {
  * excerpt 2, body 1 per matched term; views then recency break ties.
  */
 export function rankSearchResults<T extends RankableArticle>(rows: T[], q: string): T[] {
-  const terms = queryTerms(q);
-  // Score once per row, not per comparison — `content` can be tens of KB and
-  // lowercasing it inside the comparator would repeat that O(n log n) times.
+  const tests = queryTerms(q).map(wordTest);
+  // Score once per row, not per comparison: `content` can be tens of KB.
   const scored = rows.map((a) => {
-    const title = a.title.toLowerCase();
-    const excerpt = (a.excerpt || "").toLowerCase();
-    const content = (a.content || "").toLowerCase();
-    const tags = (a.tags || []).map((t) => t.toLowerCase());
     let s = 0;
-    for (const term of terms) {
-      if (title.includes(term)) s += 8;
-      if (tags.some((t) => t.includes(term))) s += 4;
-      if (excerpt.includes(term)) s += 2;
-      if (content.includes(term)) s += 1;
+    for (const has of tests) {
+      if (has(a.title)) s += 8;
+      if ((a.tags || []).some(has)) s += 4;
+      if (has(a.excerpt || "")) s += 2;
+      if (has(a.content || "")) s += 1;
     }
     return { a, s };
   });
@@ -182,14 +182,14 @@ export function fuseResults<T>(
 
 /** Tag names from matched articles that themselves match the query, unique, capped. */
 export function matchedTags(rows: { tags: string[] | null }[], q: string, max = 6): string[] {
-  const terms = queryTerms(q);
+  const tests = queryTerms(q).map(wordTest);
   const seen = new Set<string>();
   const out: string[] = [];
   for (const row of rows) {
     for (const tag of row.tags || []) {
       const key = tag.toLowerCase();
       if (seen.has(key)) continue;
-      if (terms.some((t) => key.includes(t))) {
+      if (tests.some((has) => has(tag))) {
         seen.add(key);
         out.push(tag);
         if (out.length >= max) return out;
