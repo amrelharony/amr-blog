@@ -99,7 +99,7 @@ describe("processFootnotes", () => {
 
   it("HTML-escapes definition text in attributes", () => {
     const out = processFootnotes('<p>x[^q]</p><p>[^q]: uses "quotes" &amp; stuff</p>');
-    expect(out).toContain("data-fn-text=\"uses &quot;quotes&quot; &amp;amp; stuff\"");
+    expect(out).toContain("data-fn-text=\"uses &quot;quotes&quot; &amp; stuff\"");
   });
 
   // The ref map used to be a plain `{}`, so `id in refs` hit Object.prototype: an

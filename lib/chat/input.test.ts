@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  clean,
   sanitize,
   validateHistory,
   fenceContext,
@@ -27,6 +28,15 @@ describe("sanitize", () => {
     const t = Date.now();
     sanitize(evil);
     expect(Date.now() - t).toBeLessThan(500); // was ~80s with an unbounded /<[^>]*>/
+  });
+});
+
+describe("clean", () => {
+  it("keeps what is between < and > in a question", () => {
+    const question = "Should I treat loans <90 days late and >90 days late the same way?";
+    expect(clean(question)).toBe(question);
+    expect(clean(" <KYC>\x00 ")).toBe("<KYC>");
+    expect(clean(null)).toBe("");
   });
 });
 
@@ -60,10 +70,9 @@ describe("validateHistory", () => {
     expect(out[9].content).toBe("m24");
   });
 
-  it("sanitizes and caps each message at twice the message limit", () => {
-    const out = validateHistory([{ role: "user", content: "<i>" + "x".repeat(5000) + "</i>" }]);
-    expect(out[0].content).toHaveLength(MAX_MSG_LEN * 2);
-    expect(out[0].content).not.toContain("<i>");
+  it("cleans and caps each message at twice the message limit", () => {
+    const out = validateHistory([{ role: "user", content: "\x07" + "x".repeat(5000) }]);
+    expect(out[0].content).toBe("x".repeat(MAX_MSG_LEN * 2));
   });
 });
 

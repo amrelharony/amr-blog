@@ -2,7 +2,7 @@ import { collectionMetadata } from "@/lib/community";
 import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { getArticlesByTag, getTagCount } from "@/lib/queries/articles";
 import { CATEGORY_PAGE_SIZE } from "@/lib/constants";
 import { decodeRouteParam, MAX_TAG_PARAM } from "@/lib/route-param";
@@ -41,7 +41,12 @@ type Params = { params: Promise<{ tag: string }> };
 const tagRows = cache(async (tag: string) => {
   if (!tag || tag.length > MAX_TAG_PARAM) notFound();
   const rows = await getArticlesByTag(tag, CATEGORY_PAGE_SIZE + 1, 0);
-  if (rows.length === 0) notFound();
+  if (rows.length === 0) {
+    // Tags are kept in lowercase. Addresses from before that still lead to their topic.
+    const lower = tag.toLowerCase();
+    if (lower !== tag && (await getTagCount(lower)) > 0) permanentRedirect(`/tag/${encodeURIComponent(lower)}`);
+    notFound();
+  }
   return rows;
 });
 

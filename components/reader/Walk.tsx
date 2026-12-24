@@ -97,7 +97,7 @@ export default function Walk({ title, points, slug, items, figures, minutes, nar
     const content = articleText();
     return content ? paginate(content) : [];
   });
-  const { status, offset, follow, seek, start, supported } = narration;
+  const { status, offset, follow, seek, start, supported, toggle } = narration;
   const playing = status === "playing";
   // -1 is the cover and pages.length the end.
   const [at, setAt] = useState(() => {
@@ -121,8 +121,11 @@ export default function Walk({ title, points, slug, items, figures, minutes, nar
     const target = Math.max(-1, Math.min(pages.length, to));
     setBack(target < at);
     setAt(target);
-    if (!spoken && pages[target] && status !== "off") seek(pages[target].start);
-  }, [at, pages, status, seek]);
+    if (spoken || status === "off") return;
+    if (pages[target]) seek(pages[target].start);
+    // The voice would turn the cover or the end back to the page it is reading.
+    else if (status === "playing") toggle();
+  }, [at, pages, status, seek, toggle]);
 
   // The voice turns the pages.
   const heard = useRef(offset);
@@ -181,7 +184,7 @@ export default function Walk({ title, points, slug, items, figures, minutes, nar
   }, [done, pages]);
 
   const play = () => {
-    if (status !== "off") narration.toggle();
+    if (status !== "off" && page) toggle();
     else {
       if (!page) go(0, true);
       start((page ?? pages[0])?.start ?? 0);

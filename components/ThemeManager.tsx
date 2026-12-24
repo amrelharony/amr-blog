@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
-import { getMode, resolveLight, applyTheme, setMode } from "@/lib/theme";
+import { usePathname } from "next/navigation";
+import { getMode, resolveLight, applyTheme, setMode, tintBrowser } from "@/lib/theme";
 
 export default function ThemeManager() {
   useEffect(() => {
@@ -37,5 +38,11 @@ export default function ThemeManager() {
       window.removeEventListener("focus", sync);
     };
   }, []);
+  // Each page brings the default colour for the browser's own bar with it.
+  const path = usePathname();
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => tintBrowser(document.documentElement.classList.contains("light-mode")));
+    return () => cancelAnimationFrame(frame);
+  }, [path]);
   return null;
 }

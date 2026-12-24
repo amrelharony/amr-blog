@@ -8,8 +8,8 @@ import { READER_KEYS } from "@/lib/reader-data";
 import type { ArticleCard } from "@/lib/types";
 import { PICK } from "./CompanionBubble";
 
-/** `other` is a second way to go on. */
-export interface Line { text: string; act?: Act; other?: Act; id: number }
+/** `other` is a second way to go on. `asked` answers a press, so it shows wherever he is. */
+export interface Line { text: string; act?: Act; other?: Act; asked?: boolean; id: number }
 
 const MEMORY = "amr-companion-v1";
 const LINES = "amr-lines-off";
@@ -312,13 +312,13 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
       if (!found) {
         actor.current?.perform?.("shrug", true);
         setLine({ text: articles.length ? "You have seen all of my cards. The archive has many more." : "I could not get to the articles just now.",
-          act: { label: "Open the archive", href: "/archive" }, id: ++count.current });
+          act: { label: "Open the archive", href: "/archive" }, asked: true, id: ++count.current });
         return;
       }
       drawn.current = [...drawn.current, found.slug];
       actor.current?.perform?.("drawn", true);
       setLine({ text: `“${found.title}”. ${found.why}`, act: { label: "Read it", href: `/p/${found.slug}` },
-        other: { label: "Another one", pick: true }, id: ++count.current });
+        other: { label: "Another one", pick: true }, asked: true, id: ++count.current });
     };
     window.addEventListener(PICK, pick);
     return () => {

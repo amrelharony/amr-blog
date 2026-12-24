@@ -54,6 +54,7 @@ describe("readingTime", () => {
 describe("fmtDate", () => {
   it("formats ISO dates as long en-US dates", () => {
     expect(fmtDate("2026-01-05T12:00:00Z")).toBe("January 5, 2026");
+    expect(fmtDate("2026-01-05T23:30:00Z")).toBe("January 5, 2026"); // also east of London
   });
 
   it("returns 'Unknown date' for unparseable input", () => {

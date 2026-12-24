@@ -31,7 +31,13 @@ function followUps(cats: string[]): string[] {
 }
 
 interface Source { slug: string; title: string }
-interface Msg { role: "user" | "assistant"; text: string; html?: string; sources?: Source[]; error?: boolean; stopped?: boolean }
+interface Msg {
+  role: "user" | "assistant"; text: string; html?: string; sources?: Source[]; error?: boolean; stopped?: boolean;
+  /** Said under a reply that ends too early. */
+  note?: string;
+  /** Asking again may bring the rest. */
+  again?: boolean;
+}
 interface Limits { daily: number; dailyMax: number }
 
 // Markdown rendered only after a reply completes; marked + sanitizer loaded on demand.
@@ -49,10 +55,14 @@ async function renderMarkdown(text: string): Promise<string> {
       const d = await import("dompurify");
       _sanitize = (s: string) => d.default.sanitize(s, {
         ALLOWED_TAGS: ["p", "ul", "ol", "li", "strong", "em", "a", "code", "pre", "br", "blockquote", "h2", "h3", "h4", "hr"],
-        ALLOWED_ATTR: ["href", "title"],
+        ALLOWED_ATTR: ["href", "title", "start"],
       });
     }
-    return _sanitize(_marked(text));
+    // Each paragraph or list runs in the direction of its own language, as it did while it arrived.
+    const page = document.createElement("template");
+    page.innerHTML = _sanitize(_marked(text));
+    for (const block of page.content.children) block.setAttribute("dir", "auto");
+    return page.innerHTML;
   } catch {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>");
   }
@@ -70,6 +80,13 @@ function articlePageContext(): string {
 }
 
 async function findSources(q: string, signal: AbortSignal): Promise<Source[]> {
+  // The page of an article already names the ones closest to it.
+  if (location.pathname.startsWith("/p/")) {
+    return Array.from(document.querySelectorAll<HTMLAnchorElement>("a.lb-read-next-card, a.lb-related-card"), (card) => ({
+      slug: decodeURIComponent(card.pathname.slice(3)),
+      title: card.querySelector(".lb-read-next-title, .lb-related-card-title")?.textContent ?? "",
+    })).filter((source) => source.title).slice(0, 3);
+  }
   try {
     const sb = getBrowserClient();
     let { data } = await sb
@@ -102,6 +119,10 @@ function readHistory(owner: string): Turn[] {
       (turn?.role === "user" || turn?.role === "assistant") && typeof turn.content === "string"
     ).slice(-20) : [];
   } catch { return []; }
+}
+/** Adds to what is saved, which another tab may have added to since. */
+function saveTurns(owner: string, turns: Turn[]) {
+  try { localStorage.setItem(HISTORY_KEY + ":" + owner, JSON.stringify([...readHistory(owner), ...turns].slice(-20))); } catch {}
 }
 
 // Minimal Web Speech API shapes (not in the standard DOM lib) for voice input.
@@ -202,6 +223,8 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const inputEl = useRef<HTMLTextAreaElement>(null);
+  /** The press began beside the sheet. One that began in it may be selecting text. */
+  const beside = useRef(false);
   const mascot = useRef<HTMLDivElement>(null);
   const inline = useRef<AmrController | null>(null);
   const owner = useRef<string | null>(null);
@@ -259,7 +282,8 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
       if (owner.current === id) return;
       const previous = owner.current;
       owner.current = id;
-      if (!previous && request.current) return; // first anonymous sign-in while sending
+      const saved = id ? readHistory(id) : [];
+      const earlier: Msg[] = saved.map(({ role, content }) => ({ role, text: content }));
       if (previous) {
         request.current?.abort();
         related.current?.abort();
@@ -269,9 +293,19 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
         setLimits(null);
         setSuggestions([]);
       }
-      history.current = id ? readHistory(id) : [];
       pinned.current = true;
-      setMsgs(history.current.map(({ role, content }) => ({ role, text: content })));
+      if (!previous && request.current) {
+        // A question was sent before we knew who asks. What was said before goes above it.
+        history.current = [...saved, ...history.current].slice(-20);
+        setMsgs((all) => [...earlier, ...all]);
+      } else {
+        history.current = saved;
+        setMsgs(earlier);
+      }
+      // Kept as plain text, so it is formatted again like when it came.
+      void Promise.all(earlier.map((msg) => msg.role === "assistant" ? renderMarkdown(msg.text) : undefined)).then((html) => {
+        setMsgs((all) => all.map((msg, i) => html[i] && !msg.html && msg.role === "assistant" && msg.text === earlier[i].text ? { ...msg, html: html[i] } : msg));
+      });
     });
     return () => data.subscription.unsubscribe();
   }, [open]);
@@ -464,6 +498,14 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
         inline.current?.react("caution");
       }
     };
+    let full = "";
+    /** Keeps what has arrived of a reply that broke off. */
+    const breakOff = async (note: string) => {
+      const html = await renderMarkdown(full);
+      if (ac.signal.aborted) return;
+      patch({ text: full, html, note, again: true });
+      talker.current?.hear(full, true);
+    };
     try {
       const id = await ensureAnonSession();
       if (ac.signal.aborted) return;
@@ -485,7 +527,7 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
       const cats = (res.headers.get("x-kb-cats") || "").split(",").map((s) => s.trim());
       const reader = res.body.getReader();
       const dec = new TextDecoder();
-      let buf = "", full = "";
+      let buf = "", ending: "cut" | "long" | null = null;
       while (!ac.signal.aborted) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -495,7 +537,10 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
         for (const line of lines) {
           if (!line.startsWith("data: ") || line.trim() === "data: [DONE]") continue;
           try {
-            const token = JSON.parse(line.slice(6)).choices?.[0]?.delta?.content;
+            const part = JSON.parse(line.slice(6)), choice = part.choices?.[0];
+            if (part.cut) ending = "cut";
+            else if (choice?.finish_reason === "length") ending = "long";
+            const token = choice?.delta?.content;
             if (typeof token === "string") {
               full += token;
               patch({ text: full });
@@ -507,24 +552,24 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
       }
       if (ac.signal.aborted) return;
       if (!full.trim()) return patch({ text: "I couldn’t finish that reply. Please try again.", error: true });
+      if (ending === "cut") return await breakOff("This reply was cut off.");
       const html = await renderMarkdown(full);
       if (ac.signal.aborted) return;
-      patch({ text: full, html });
+      patch({ text: full, html, note: ending === "long" ? "That is all that fits in one reply. Ask me to go on." : undefined });
       talker.current?.hear(full, true);
-      history.current.push({ role: "user", content: q }, { role: "assistant", content: full });
-      history.current = history.current.slice(-20);
-      if (id && (!owner.current || owner.current === id)) {
-        try { localStorage.setItem(HISTORY_KEY + ":" + id, JSON.stringify(history.current)); } catch {}
-      }
+      const turns: Turn[] = [{ role: "user", content: q }, { role: "assistant", content: full }];
+      history.current = [...history.current, ...turns].slice(-20);
+      if (id && (!owner.current || owner.current === id)) saveTurns(id, turns);
       setSuggestions(followUps(cats));
       // Related reading is optional. Don't keep Stop active while links load,
       // and attach them only to the answer that requested them.
       related.current = ac;
-      void findSources(reading ? pageContext.split(" — ")[0] : q, ac.signal).then((sources) => {
+      void findSources(q, ac.signal).then((sources) => {
         if (sources.length) patch({ sources });
       });
     } catch {
-      patch({ text: navigator.onLine ? "I lost the connection. Try again?" : "You’re offline. Reconnect to send your question.", error: true });
+      if (full.trim()) await breakOff(navigator.onLine ? "I lost the connection before the end." : "You went offline before the end.");
+      else patch({ text: navigator.onLine ? "I lost the connection. Try again?" : "You’re offline. Reconnect to send your question.", error: true });
     } finally {
       if (request.current === ac) {
         setStreaming(false);
@@ -590,9 +635,10 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
         } else close();
       }}
       onPointerDown={(e) => {
+        beside.current = e.target === e.currentTarget;
         if (!menu.current?.contains(e.target as Node)) setSettings(false);
       }}
-      onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      onClick={(e) => { if (e.target === e.currentTarget && beside.current) close(); }}>
       <div className="amr-sheet">
         <header className="amr-top">
           <div className="amr-tile" aria-hidden="true"><div ref={mascot} className="amr-host" /></div>
@@ -665,7 +711,7 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
                   {m.html
                     ? <div className="amr-md" dangerouslySetInnerHTML={{ __html: m.html }} />
                     : <span dir="auto">{m.text || (m.stopped ? "" : "Thinking…")}</span>}
-                  {m.stopped && <p className="amr-note">Reply stopped</p>}
+                  {(m.stopped || m.note) && <p className="amr-note">{m.note ?? "Reply stopped"}</p>}
                   {!!m.sources?.length && (
                     <section className="amr-sources">
                       <h4>Related reading</h4>
@@ -678,7 +724,7 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
                   )}
                   {m.role === "assistant" && i === msgs.length - 1 && !streaming && (
                     <div className="amr-reply-actions">
-                      {m.error || m.stopped ?
+                      {m.error || m.stopped || m.again ?
                         <button onClick={() => send(msgs[i - 1]?.text || "", true)}><Icon name="retry" />Try again</button> :
                         <button onClick={() => copy(m.text)}><Icon name="copy" />Copy</button>}
                     </div>
@@ -699,7 +745,7 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
         <footer className="amr-footer">
           <div className="amr-status" role="status">{listening ? "Listening… Review your words before sending." : status}</div>
           <form className="amr-compose" onSubmit={(e) => { e.preventDefault(); send(input); }}>
-            <textarea value={input} ref={inputEl} rows={1} maxLength={500} aria-label="Message"
+            <textarea value={input} ref={inputEl} rows={1} maxLength={500} dir="auto" aria-label="Message"
               placeholder={listening ? "Listening…" : reading ? "Ask about this article…" : "Ask a question…"}
               onChange={(e) => {
                 if (listening) stopVoice();

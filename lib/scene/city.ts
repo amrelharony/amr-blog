@@ -101,9 +101,10 @@ export function createCity(canvas: HTMLCanvasElement, { still, months, labels, o
         turn = Math.min(1.1, Math.max(-0.75, turn - dx * 0.006));
       },
       press(point, touch) {
-        pick(at(point));
+        // The city turns a little under a pointer at rest, so a click opens the tower that is lit.
         // A finger can't hover, so a tap only names the tower, and its label opens it.
-        if (!touch && picked >= 0) onOpen();
+        if (touch || picked < 0) pick(at(point));
+        else onOpen();
       },
       destroy: () => renderer.destroy(),
     };

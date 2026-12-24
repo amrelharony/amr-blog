@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { logEvent } from "@/lib/log";
 import { secretMatches, bearerToken } from "@/lib/auth/secret";
+import { revalidateListings } from "@/lib/listing-pages";
 import { revalidateTagPages } from "@/lib/tag-pages";
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
     // 3. Refresh ISR so newly-published scheduled posts appear
     revalidatePath("/");
     revalidatePath("/thoughts");
-    // 3b. ...including their own /p/ pages and their tag pages, which nothing else
+    // 3b. ...including the lists and feeds, their own /p/ pages and their tag pages, which nothing else
     //     revalidates for a scheduled publish. The article page matters: a visit
     //     before go-live (the editor's View button) caches a 404 for the page's
     //     hour-long ISR window, and the LinkedIn post and subscriber email link
@@ -63,6 +64,7 @@ export async function GET(req: NextRequest) {
       );
       if (res.ok) {
         const rows = (await res.json()) as { slug: string | null; tags: string[] | null }[];
+        if (rows.length > 0) revalidateListings();
         for (const r of rows) if (r.slug) revalidatePath(`/p/${r.slug}`);
         revalidateTagPages(rows.flatMap((r) => r.tags || []));
       }

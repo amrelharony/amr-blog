@@ -24,7 +24,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { generateArticleEmbeddingFailOpen } from "@/lib/embeddings";
 import { autoTagArticleFailOpen } from "@/lib/ai/tags";
 import { runArticleNotify } from "@/lib/newsletter/notify";
-import { categoryByLabel } from "@/lib/categories";
+import { revalidateListings } from "@/lib/listing-pages";
 import { revalidateTagPages } from "@/lib/tag-pages";
 import { slugTakenServer } from "@/lib/queries/admin-articles";
 import {
@@ -133,14 +133,8 @@ async function ingest(body: Record<string, unknown>): Promise<NextResponse> {
   // 12. Revalidate ISR caches when the article is visible now. Drafts and future
   //     schedules are refreshed later by the db-keepalive publish cron.
   if (p.published) {
-    revalidatePath("/");
+    revalidateListings();
     revalidatePath(`/p/${data.slug}`);
-    revalidatePath("/sitemap.xml");
-    revalidatePath("/feed.xml");
-    if (p.category) {
-      const def = categoryByLabel(p.category);
-      if (def) revalidatePath(`/category/${def.slug}`);
-    }
     // Per-tag surfaces too. Tag pages are cached for days, and /feed/tag/<tag> 404s
     // (cached) while a tag has no published articles, so a feed reader that
     // subscribed just before the tag's first article would keep getting the 404,

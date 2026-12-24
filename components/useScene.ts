@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { prefersReducedMotion } from "@/lib/reveal";
+import { watchContext } from "@/lib/scene/gl";
 import type { Stage } from "@/lib/scene/stage";
 import { onTheme } from "@/lib/scene/theme";
 
@@ -26,27 +27,29 @@ export function useScene<S extends Stage>(canvas: RefObject<HTMLCanvasElement | 
       stop();
       setFailed(true);
     };
-    const onLost = (e: Event) => {
-      e.preventDefault();
-      fail();
+    // Counts the starts, so that one that a lost context overtook is not kept.
+    let turn = 0;
+    const play = () => {
+      const mine = ++turn;
+      start(element, prefersReducedMotion()).then((made) => {
+        if (gone || mine !== turn) made?.destroy();
+        else if (made) scene.current = made;
+        else fail();
+      }, () => { if (mine === turn) fail(); });
     };
     const near = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       near.disconnect();
-      start(element, prefersReducedMotion()).then((made) => {
-        if (gone) made?.destroy();
-        else if (made) scene.current = made;
-        else fail();
-      }, fail);
+      play();
     }, { rootMargin: "300px" });
     near.observe(element);
-    element.addEventListener("webglcontextlost", onLost);
+    const offContext = watchContext(element, { lost() { turn++; stop(); }, back: play, gone: fail });
     const offTheme = onTheme(() => scene.current?.refresh());
     return () => {
       gone = true;
       near.disconnect();
       offTheme();
-      element.removeEventListener("webglcontextlost", onLost);
+      offContext();
       stop();
     };
   }, [canvas, start]);

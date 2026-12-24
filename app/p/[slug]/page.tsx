@@ -10,7 +10,7 @@ import {
 } from "@/lib/queries/articles";
 import { getRecording } from "@/lib/queries/recording";
 import { renderArticleHtml } from "@/lib/markdown/parse";
-import { sentences } from "@/lib/reader/narration";
+import { takeaways } from "@/lib/reader/points";
 import { outline } from "@/lib/reader/outline";
 import { explain } from "@/lib/reader/terms";
 import { figures, illustrate } from "@/lib/illustrate";
@@ -96,7 +96,7 @@ export default async function ArticlePage({ params }: Params) {
 
   const { html: text, items } = outline(renderArticleHtml(a.content));
   const html = illustrate(explain(text), a.slug);
-  const points = a.tldr ? sentences(a.tldr).map(({ start, end }) => a.tldr!.slice(start, end)) : [];
+  const points = a.tldr ? takeaways(a.tldr) : [];
   const url = `${siteUrl}/p/${a.slug}`;
   const shareText = shareMessage(a.title, a.excerpt);
   const share = shareUrls(a.title, a.excerpt, url);

@@ -90,6 +90,14 @@ export function unmark(content: HTMLElement, id: string) {
   }
 }
 
+/** Whether a click or key press on a term is meant for the highlight there: the highlight is no longer than the term, or it has the keyboard itself. */
+export function takesTerm(event: Event, content: HTMLElement, term: Element): boolean {
+  if (event instanceof KeyboardEvent && (event.target as Element).matches("mark.rd-mark")) return true;
+  const id = (term.closest<HTMLElement>("mark.rd-mark") ?? term.querySelector<HTMLElement>("mark.rd-mark"))?.dataset.id;
+  const words = id && marksOf(content, id).map((element) => element.textContent).join("").trim();
+  return !!words && words.length <= (term.textContent ?? "").trim().length;
+}
+
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function bring(element: Element, block: ScrollLogicalPosition = "start") {

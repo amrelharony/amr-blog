@@ -91,6 +91,38 @@ export function onLightPaper(): boolean {
 }
 
 /**
+ * Browsers take the graphics memory of a picture away, often while another app is in front,
+ * and mostly give it back. Calls `lost`, then `back`, or `gone` when nothing came back within
+ * a few seconds of someone looking at the page.
+ */
+export function watchContext(canvas: HTMLCanvasElement, on: { lost(): void; back(): void; gone(): void }): () => void {
+  let timer = 0;
+  const wait = () => {
+    const seen = !document.hidden;
+    timer = window.setTimeout(() => (seen && !document.hidden ? on.gone() : wait()), 4000);
+  };
+  const lost = (e: Event) => {
+    // Without this the browser would not give it back.
+    e.preventDefault();
+    delete canvas.dataset.drawn;
+    on.lost();
+    clearTimeout(timer);
+    wait();
+  };
+  const back = () => {
+    clearTimeout(timer);
+    on.back();
+  };
+  canvas.addEventListener("webglcontextlost", lost);
+  canvas.addEventListener("webglcontextrestored", back);
+  return () => {
+    clearTimeout(timer);
+    canvas.removeEventListener("webglcontextlost", lost);
+    canvas.removeEventListener("webglcontextrestored", back);
+  };
+}
+
+/**
  * Hands a context back once its canvas has left the page. Browsers allow only a few, and
  * would otherwise take away the oldest one, which the plates still use.
  */
