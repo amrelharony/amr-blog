@@ -210,7 +210,7 @@ export function validateArticleFields(
   const warnings: string[] = [];
   if (status === "draft" && linkedin) {
     warnings.push(
-      "linkedin=true has no effect on a draft: LinkedIn auto-posts only published or scheduled articles within the ~6h freshness window. Publish or schedule to distribute.",
+      "linkedin=true has no effect on a draft: LinkedIn auto-posts only published or scheduled articles within the 48h freshness window. Publish or schedule to distribute.",
     );
   }
 
