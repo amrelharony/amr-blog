@@ -55,13 +55,16 @@ export function resolveLight(mode: ThemeMode): boolean {
   return mode === "auto" ? window.matchMedia("(prefers-color-scheme: light)").matches : mode === "light";
 }
 
+/** The bar of a phone's browser, and of the installed app. */
+export function tintBrowser(light: boolean) {
+  document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute("content", light ? "#faf9f5" : "#102329"));
+}
+
 // Apply the resolved theme to the document + notify listeners (particles, ambient, cursor).
 export function applyTheme(light: boolean) {
   const html = document.documentElement;
   html.classList.toggle("light-mode", light);
   html.dataset.amrTheme = light ? "light" : "dark";
-  document
-    .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", light ? "#faf9f5" : "#102329");
+  tintBrowser(light);
   window.dispatchEvent(new CustomEvent("themechange", { detail: { light } }));
 }

@@ -1,12 +1,16 @@
 // publish-linkedin.js — Publish scheduled Supabase posts to LinkedIn
-// Runs via GitHub Actions cron hourly (.github/workflows/publish-linkedin.yml).
-// Keep MAX_AGE_HOURS comfortably above that interval: withinWindow() permanently
-// skips anything older, so a run missed by more than MAX_AGE_HOURS never posts.
+// Runs via GitHub Actions cron (.github/workflows/publish-linkedin.yml). The cron says
+// hourly, but GitHub drops most of those ticks: Oct-Dec 2026 runs landed ~6h apart
+// (median), with gaps up to 41h. MAX_AGE_HOURS must stay above the longest gap, because
+// anything older is permanently skipped.
 //
 // Required env vars:
 //   SUPABASE_URL, SUPABASE_SERVICE_KEY,
 //   LINKEDIN_ACCESS_TOKEN, LINKEDIN_PERSON_URN
 //   LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET, LINKEDIN_REFRESH_TOKEN (for auto-refresh)
+
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://fintechbilinguals.amrelharony.com';
 
@@ -18,24 +22,55 @@ const LI_PERSON = process.env.LINKEDIN_PERSON_URN;
 // Safety guards (configurable): never auto-post items whose effective publish
 // time is older than MAX_AGE_HOURS, and post at most MAX_PER_RUN items per run,
 // so a first run / re-enable can't dump the whole back catalogue to LinkedIn.
-const MAX_AGE_HOURS = Number(process.env.LINKEDIN_MAX_AGE_HOURS) || 6;
+// The window is what keeps the ~2,900 migrated articles (linkedin_posted = false, but
+// with their original dates) off LinkedIn, so an env override can't widen it past
+// MAX_AGE_LIMIT_HOURS.
+const MAX_AGE_LIMIT_HOURS = 72;
+const MAX_AGE_HOURS = Math.min(Number(process.env.LINKEDIN_MAX_AGE_HOURS) || 48, MAX_AGE_LIMIT_HOURS);
 const MAX_PER_RUN = Number(process.env.LINKEDIN_MAX_PER_RUN) || 5;
 let runBudget = MAX_PER_RUN;
+
+// Report what would be posted, and whether the token works, without writing anything.
+const DRY_RUN = process.env.LINKEDIN_DRY_RUN === 'true';
 
 // Per-item failures are caught so one bad row can't abort the rest of the run — but
 // they must still fail the process, or the hourly workflow reports success while
 // nothing was posted (e.g. an expired access token 401s every single item).
 let failures = 0;
 
-function withinWindow(row) {
+function publishTime(row) {
   const t = row.scheduled_at || row.created_at;
-  const ms = t ? new Date(t).getTime() : NaN;
+  return t ? new Date(t).getTime() : NaN;
+}
+
+function withinWindow(row) {
+  const ms = publishTime(row);
   return Number.isFinite(ms) && ms >= Date.now() - MAX_AGE_HOURS * 3600000;
 }
 
-if (!SB_URL || !SB_KEY || !LI_TOKEN_VAR.value || !LI_PERSON) {
-  console.error('Missing required environment variables');
-  process.exit(1);
+// Unposted rows that are live (published, no schedule) or whose schedule has come due,
+// and whose publish time is inside the window. A bare `published.eq.true` would also
+// match a row with a still-FUTURE scheduled_at, posting it early.
+// The window has to be part of the query: PostgREST returns at most 1000 rows, and the
+// unposted back catalogue alone is larger than that, so filtering afterwards can miss
+// new rows entirely.
+function dueFilter(columns) {
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - MAX_AGE_HOURS * 3600000).toISOString();
+  return `select=${columns}&linkedin_posted=eq.false` +
+    `&or=(and(published.eq.true,scheduled_at.is.null,created_at.gte.${cutoff}),` +
+    `and(scheduled_at.gte.${cutoff},scheduled_at.lte.${now.toISOString()}))` +
+    `&order=created_at.desc`;
+}
+
+// Newest first, capped by what is left of this run's budget. withinWindow() repeats the
+// query's date check so that a mistake in the filter alone can't release old articles.
+function takeBatch(rows, label) {
+  const fresh = rows.filter(withinWindow).sort((a, b) => publishTime(b) - publishTime(a));
+  const batch = fresh.slice(0, runBudget);
+  runBudget -= batch.length;
+  console.log(`Found ${rows.length} ${label}(s) due; ${fresh.length} within ${MAX_AGE_HOURS}h window; posting ${batch.length} (run budget left: ${runBudget})`);
+  return batch;
 }
 
 const sbHeaders = {
@@ -61,20 +96,63 @@ async function sbUpdate(table, id, data) {
   if (!res.ok) throw new Error(`Supabase PATCH ${table}/${id}: ${res.status} ${await res.text()}`);
 }
 
-// Persist the LinkedIn dedup flag in its OWN write, retried, so a transient failure of
-// a later bookkeeping update can't leave a row that was already posted eligible for a
-// re-post on the next cron run (the linkedin_posted flag is the only dedup guard).
-async function markLinkedinPosted(table, id) {
+// linkedin_posted is the only dedup guard, so it is set BEFORE posting: a crash or a
+// failed write can then cost a post, but never repeat one. The linkedin_posted=eq.false
+// filter makes this a compare-and-set, so of two overlapping runs only one gets the row.
+async function claim(table, id) {
+  const res = await fetch(`${SB_URL}/rest/v1/${table}?id=eq.${id}&linkedin_posted=eq.false&select=id`, {
+    method: 'PATCH',
+    headers: { ...sbHeaders, 'Prefer': 'return=representation' },
+    body: JSON.stringify({ linkedin_posted: true })
+  });
+  if (!res.ok) throw new Error(`Supabase claim ${table}/${id}: ${res.status} ${await res.text()}`);
+  return (await res.json()).length === 1;
+}
+
+async function releaseClaim(table, id) {
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      await sbUpdate(table, id, { linkedin_posted: true });
+      await sbUpdate(table, id, { linkedin_posted: false });
       return;
     } catch (e) {
       lastErr = e;
     }
   }
   throw lastErr;
+}
+
+// Claim the row, then post it. Returns false if another run already has it.
+async function postOnce(table, id, post) {
+  if (!(await claim(table, id))) {
+    console.log(`  Already claimed by another run, skipping: ${id}`);
+    return false;
+  }
+  try {
+    await post();
+  } catch (err) {
+    // Only a definite rejection is safe to retry. After a timeout, dropped connection
+    // or 5xx the post may exist, so the row stays claimed for a person to check.
+    if (!err.rejected) {
+      throw new Error(`${err.message} — it may or may not be on LinkedIn, so it will not be retried. ` +
+        `If it is not there, set linkedin_posted = false on ${table}/${id}`);
+    }
+    try {
+      await releaseClaim(table, id);
+    } catch (e) {
+      throw new Error(`${err.message} — not posted, and it could not be queued again (${e.message}). ` +
+        `Set linkedin_posted = false on ${table}/${id} to retry`);
+    }
+    throw err;
+  }
+  return true;
+}
+
+// A 4xx means LinkedIn refused the post. 408 is a timeout, so the outcome is unknown.
+function linkedInError(message, status) {
+  const err = new Error(message);
+  err.rejected = status >= 400 && status < 500 && status !== 408;
+  return err;
 }
 
 async function refreshTokenIfNeeded() {
@@ -241,7 +319,7 @@ async function postToLinkedIn(text, articleUrl, thumbnailUrn) {
 
   if (!res.ok) {
     const errBody = await res.text();
-    throw new Error(`LinkedIn POST failed: ${res.status} ${errBody}`);
+    throw linkedInError(`LinkedIn POST failed: ${res.status} ${errBody}`, res.status);
   }
 
   const postId = res.headers.get('x-restli-id') || res.headers.get('x-linkedin-id') || '';
@@ -279,7 +357,7 @@ async function postToLinkedInWithImage(text, imageUrn) {
 
   if (!res.ok) {
     const errBody = await res.text();
-    throw new Error(`LinkedIn POST (image) failed: ${res.status} ${errBody}`);
+    throw linkedInError(`LinkedIn POST (image) failed: ${res.status} ${errBody}`, res.status);
   }
 
   const postId = res.headers.get('x-restli-id') || res.headers.get('x-linkedin-id') || '';
@@ -288,33 +366,21 @@ async function postToLinkedInWithImage(text, imageUrn) {
 }
 
 async function publishThoughts() {
-  const now = new Date().toISOString();
   const rows = await sbQuery('microblog',
-    `select=id,content,image_url,published,created_at,scheduled_at&linkedin_posted=eq.false&or=(and(published.eq.true,scheduled_at.is.null),and(scheduled_at.not.is.null,scheduled_at.lte.${now}))`
+    dueFilter('id,content,image_url,published,created_at,scheduled_at')
   );
-
-  const fresh = rows.filter(withinWindow);
-  const batch = fresh.slice(0, runBudget);
-  runBudget -= batch.length;
-  console.log(`Found ${rows.length} thought(s) due; ${fresh.length} within ${MAX_AGE_HOURS}h window; posting ${batch.length} (run budget left: ${runBudget})`);
+  const batch = takeBatch(rows, 'thought');
 
   for (const row of batch) {
     try {
       console.log(`Publishing thought ${row.id}...`);
 
-      if (row.image_url) {
-        const imageUrn = await uploadImageToLinkedIn(row.image_url);
-        if (imageUrn) {
-          await postToLinkedInWithImage(row.content, imageUrn);
-        } else {
-          await postToLinkedIn(row.content);
-        }
-      } else {
-        await postToLinkedIn(row.content);
-      }
+      const imageUrn = row.image_url ? await uploadImageToLinkedIn(row.image_url) : null;
+      const posted = await postOnce('microblog', row.id, () =>
+        imageUrn ? postToLinkedInWithImage(row.content, imageUrn) : postToLinkedIn(row.content)
+      );
+      if (!posted) continue;
 
-      // Dedup flag first (own retried write), then bookkeeping — see publishArticles.
-      await markLinkedinPosted('microblog', row.id);
       await sbUpdate('microblog', row.id, { published: true });
       console.log(`  Done: ${row.id}`);
     } catch (err) {
@@ -325,18 +391,10 @@ async function publishThoughts() {
 }
 
 async function publishArticles() {
-  const now = new Date().toISOString();
-  // Mirror publishThoughts' predicate: an immediate publish (published + no schedule),
-  // or a scheduled post that has come due. A bare `published.eq.true` would also match
-  // an article that is published but has a still-FUTURE scheduled_at, posting it early.
   const rows = await sbQuery('longform_articles',
-    `select=id,title,slug,excerpt,cover_image,published,scheduled_at,created_at&linkedin_posted=eq.false&or=(and(published.eq.true,scheduled_at.is.null),and(scheduled_at.not.is.null,scheduled_at.lte.${now}))`
+    dueFilter('id,title,slug,excerpt,cover_image,published,scheduled_at,created_at')
   );
-
-  const fresh = rows.filter(withinWindow);
-  const batch = fresh.slice(0, runBudget);
-  runBudget -= batch.length;
-  console.log(`Found ${rows.length} article(s) due; ${fresh.length} within ${MAX_AGE_HOURS}h window; posting ${batch.length} (run budget left: ${runBudget})`);
+  const batch = takeBatch(rows, 'article');
 
   for (const row of batch) {
     try {
@@ -356,11 +414,9 @@ async function publishArticles() {
         thumbnailUrn = await uploadImageToLinkedIn(row.cover_image);
         if (!thumbnailUrn) console.log(`  Thumbnail upload failed, posting without image`);
       }
-      await postToLinkedIn(text, url, thumbnailUrn);
+      const posted = await postOnce('longform_articles', row.id, () => postToLinkedIn(text, url, thumbnailUrn));
+      if (!posted) continue;
 
-      // Set the dedup flag FIRST in its own retried write; only then do the (less
-      // critical) bookkeeping, so a failure there can't cause a duplicate post.
-      await markLinkedinPosted('longform_articles', row.id);
       if (row.scheduled_at) {
         await sbUpdate('longform_articles', row.id, { published: true, created_at: row.scheduled_at });
       }
@@ -372,9 +428,33 @@ async function publishArticles() {
   }
 }
 
-async function main() {
+// Only GET requests: two Supabase reads and LinkedIn's "who am I".
+async function dryRun() {
+  console.log('DRY RUN: nothing will be posted or changed.');
+  for (const row of takeBatch(await sbQuery('microblog', dueFilter('id,created_at,scheduled_at')), 'thought')) {
+    console.log(`  Would post thought ${row.id} (${row.scheduled_at || row.created_at})`);
+  }
+  for (const row of takeBatch(await sbQuery('longform_articles', dueFilter('id,title,created_at,scheduled_at')), 'article')) {
+    console.log(`  Would post article "${row.title}" (${row.id}, ${row.scheduled_at || row.created_at})`);
+  }
+  const res = await fetch('https://api.linkedin.com/v2/userinfo', {
+    headers: { 'Authorization': `Bearer ${LI_TOKEN_VAR.value}` }
+  });
+  if (!res.ok) throw new Error(`LinkedIn token check failed: ${res.status}`);
+  const matches = LI_PERSON === `urn:li:person:${(await res.json()).sub}`;
+  if (!matches) throw new Error('LinkedIn token works, but belongs to a different account than LINKEDIN_PERSON_URN');
+  console.log('LinkedIn token works and matches LINKEDIN_PERSON_URN.');
+}
+
+export async function main() {
+  if (!SB_URL || !SB_KEY || !LI_TOKEN_VAR.value || !LI_PERSON) {
+    throw new Error('Missing required environment variables');
+  }
+
   const ts = new Date().toISOString();
   console.log(`[${ts}] LinkedIn publish run starting...`);
+
+  if (DRY_RUN) return dryRun();
 
   await refreshTokenIfNeeded();
   await publishThoughts();
@@ -386,7 +466,10 @@ async function main() {
   }
 }
 
-main().catch(err => {
-  console.error(`Fatal: ${err.message}`);
-  process.exit(1);
-});
+// Run only when executed directly, so the tests can import main() without posting.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(err => {
+    console.error(`Fatal: ${err.message}`);
+    process.exit(1);
+  });
+}

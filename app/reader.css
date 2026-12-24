@@ -226,7 +226,9 @@
 .rd-player > .rd-primary { width: 46px; border-radius: 50% }
 .rd-speed { font-variant-numeric: tabular-nums }
 .rd-player + .rd-tools { margin-top: 8px }
-.rd-failed { margin: 0 0 8px; padding: 12px 14px }
+.rd-failed { display: flex; align-items: center; margin-bottom: 8px; padding: 6px 6px 6px 14px }
+.rd-failed p { flex: 1; margin: 6px 0 }
+.rd-failed button { min-width: 44px; min-height: 44px; border: 0; background: none }
 .rd-resume { display: flex; align-items: center; margin-bottom: 8px }
 .rd-resume button { min-height: 52px; padding: 8px 14px; border: 0; background: none; text-align: left; font-weight: 600 }
 .rd-resume button:first-child { flex: 1; min-width: 0; border-radius: 14px 0 0 14px }

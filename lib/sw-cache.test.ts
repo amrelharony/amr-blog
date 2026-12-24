@@ -62,8 +62,13 @@ class FakeCache {
   async keys() {
     return [...this.entries.values()].map((e) => e.request);
   }
+  async add(url: string) {
+    // /offline names the parts it needs, once in a tag and once in Next's own data.
+    const parts = url === "/offline" ? '<script src="/_next/static/chunks/off-1.js?dpl=x_1"></script>["/_next/static/chunks/off-2.css"]' : "";
+    await this.put(req(url), new Response(`precached ${url} ${parts}`));
+  }
   async addAll(urls: string[]) {
-    for (const u of urls) await this.put(req(u), new Response(`precached ${u}`));
+    for (const url of urls) await this.add(url);
   }
 }
 
@@ -265,7 +270,7 @@ describe("sw.js eviction", () => {
     const sw = await boot();
     for (let i = 0; i < 120; i++) await sw.fetchEvent(nav(`/p/e${i}`));
 
-    expect(await sw.urls("lb-abc123-precache")).toEqual([`${ORIGIN}/offline`]);
+    expect(await sw.urls("lb-abc123-precache")).toContain(`${ORIGIN}/offline`);
   });
 });
 
@@ -278,6 +283,16 @@ describe("sw.js offline fallbacks", () => {
     sw.setOffline(true);
     const res = await sw.fetchEvent(nav("/p/saved"));
     expect(await res!.text()).toBe("saved article");
+  });
+
+  it("has the scripts and styles that /offline and the header need", async () => {
+    const sw = await boot();
+    sw.setOffline(true);
+    for (const path of ["/_next/static/chunks/off-1.js?dpl=x_1", "/_next/static/chunks/off-2.css", "/amr-network.css", "/amr-network.js"]) {
+      expect(await (await sw.fetchEvent(req(path)))!.text()).toContain(`precached ${path}`);
+    }
+    sw.setOffline(false);
+    expect(await (await sw.fetchEvent(req("/amr-network.css")))!.text()).toContain("network");
   });
 
   it("still serves /offline for an unknown page after heavy browsing", async () => {

@@ -14,7 +14,6 @@ import {
   buildSnippet,
   fuseResults,
   matchedTags,
-  rankSearchResults,
   sanitizeSearchQuery,
   type SearchResponse,
 } from "@/lib/search";
@@ -72,7 +71,7 @@ export async function GET(request: NextRequest) {
       searchThoughts(q),
       vectorArm(q, 12),
     ]);
-    let ranked = rankSearchResults(articleRows, q);
+    let ranked = articleRows;
     if (vecRows.length > 0) {
       const vecFiltered = category ? vecRows.filter((v) => v.category === category) : vecRows;
       ranked = fuseResults(ranked, vecFiltered, (a) => a.slug, 12);

@@ -13,16 +13,21 @@ export const MAX_HISTORY = 10;
 // this runs before the length check and rate limit in app/api/chat/route.ts.
 const MAX_SANITIZE_INPUT = 8192;
 
-/** Strip HTML tags and C0 control chars (keeping \t \n \r), then trim. */
-export function sanitize(str: unknown): string {
+/** Strip C0 control chars (keeping \t \n \r), then trim. For what was typed in the chat,
+ *  which is only ever shown as text: "<90 days late and >90 days late" has to stay whole. */
+export function clean(str: unknown): string {
   if (typeof str !== "string") return "";
-  // Bounded quantifier ({0,2048}) + the input cap keep this linear on hostile input;
-  // same ReDoS reasoning as lib/markdown stripMarkdown/cleanTldr.
   return str
     .slice(0, MAX_SANITIZE_INPUT)
-    .replace(/<[^>]{0,2048}>/g, "")
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
     .trim();
+}
+
+/** `clean`, without HTML tags. */
+export function sanitize(str: unknown): string {
+  // Bounded quantifier ({0,2048}) + the input cap keep this linear on hostile input;
+  // same ReDoS reasoning as lib/markdown stripMarkdown/cleanTldr.
+  return typeof str === "string" ? clean(str.slice(0, MAX_SANITIZE_INPUT).replace(/<[^>]{0,2048}>/g, "")) : "";
 }
 
 export type Msg = { role: "user" | "assistant"; content: string };
@@ -35,7 +40,7 @@ export function validateHistory(history: unknown): Msg[] {
         m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string",
     )
     .slice(-MAX_HISTORY)
-    .map((m) => ({ role: m.role, content: sanitize(m.content).slice(0, MAX_MSG_LEN * 2) }));
+    .map((m) => ({ role: m.role, content: clean(m.content).slice(0, MAX_MSG_LEN * 2) }));
 }
 
 /** Strip the ⟦⟧ sentinel chars so untrusted content can't forge a fence marker. */

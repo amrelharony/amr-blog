@@ -776,16 +776,11 @@ body:has(#blogView.active)::-webkit-scrollbar-thumb:hover {
 .lb-content ol {
   margin: 0 0 24px;
   padding-left: 28px;
-  list-style: none;
-  counter-reset: ol-counter
-}
-
-.lb-content ol>li {
-  counter-increment: ol-counter
+  list-style: none
 }
 
 .lb-content ol>li::before {
-  content: counter(ol-counter);
+  content: counter(list-item);
   position: absolute;
   left: -28px;
   top: .35em;
@@ -3333,6 +3328,8 @@ body:has(#blogView.active)::-webkit-scrollbar-thumb:hover {
 }
 
 .lb-comment-author {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
   font-weight: 700;
@@ -3367,7 +3364,8 @@ body:has(#blogView.active)::-webkit-scrollbar-thumb:hover {
   font-size: 15px;
   line-height: 1.7;
   color: var(--text);
-  margin-bottom: 8px
+  margin-bottom: 8px;
+  overflow-wrap: anywhere
 }
 
 .lb-comment-body p {
@@ -6504,8 +6502,20 @@ body[data-mood]:not([data-mood="neutral"]) .lb-cover-img {
   transition: opacity .15s
 }
 
-.lb-continue-card:hover .lb-continue-close {
+.lb-continue-card-title a {
+  color: inherit;
+  text-decoration: none
+}
+
+.lb-continue-card:hover .lb-continue-close,
+.lb-continue-card:focus-within .lb-continue-close {
   opacity: 1
+}
+
+@media (hover: none) {
+  .lb-continue-close {
+    opacity: 1
+  }
 }
 
 .light-mode .lb-continue-card:hover {
@@ -9709,6 +9719,21 @@ button.lb-share-icon {
 
 /* ── Print: article text only, ink-friendly ── */
 @media print {
+  /* Paper is white, whatever the screen was. The ids outweigh the theme's own rules. */
+  html:not(#x):not(#y) {
+    --text: #111;
+    --sub: #444;
+    --accent: #006b61;
+    --bg: #fff;
+    --bg2: #fff;
+    --border: #ccc;
+    background: #fff
+  }
+
+  [data-holiday] {
+    display: none !important
+  }
+
   .lb-nav,
   .lb-breadcrumbs,
   .lb-skip-link,

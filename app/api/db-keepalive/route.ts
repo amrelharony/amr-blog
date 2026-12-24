@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { logEvent } from "@/lib/log";
 import { secretMatches, bearerToken } from "@/lib/auth/secret";
+import { revalidateListings } from "@/lib/listing-pages";
 import { revalidateTagPages } from "@/lib/tag-pages";
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -37,16 +38,21 @@ export async function GET(req: NextRequest) {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     // 2. Auto-publish any scheduled posts now due
-    await fetch(`${SB_URL}/rest/v1/rpc/publish_scheduled_posts`, {
+    //    A failure is reported at the end (502), after the remaining steps have run,
+    //    so the GitHub Actions run that called this goes red instead of green.
+    const publishError = await fetch(`${SB_URL}/rest/v1/rpc/publish_scheduled_posts`, {
       method: "POST",
       headers: sbHeaders,
       body: "{}",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    }).catch(() => {});
+    }).then(
+      (res) => (res.ok ? null : `HTTP ${res.status}`),
+      (err: Error) => err.message,
+    );
     // 3. Refresh ISR so newly-published scheduled posts appear
     revalidatePath("/");
     revalidatePath("/thoughts");
-    // 3b. ...including their own /p/ pages and their tag pages, which nothing else
+    // 3b. ...including the lists and feeds, their own /p/ pages and their tag pages, which nothing else
     //     revalidates for a scheduled publish. The article page matters: a visit
     //     before go-live (the editor's View button) caches a 404 for the page's
     //     hour-long ISR window, and the LinkedIn post and subscriber email link
@@ -63,6 +69,7 @@ export async function GET(req: NextRequest) {
       );
       if (res.ok) {
         const rows = (await res.json()) as { slug: string | null; tags: string[] | null }[];
+        if (rows.length > 0) revalidateListings();
         for (const r of rows) if (r.slug) revalidatePath(`/p/${r.slug}`);
         revalidateTagPages(rows.flatMap((r) => r.tags || []));
       }
@@ -124,10 +131,13 @@ export async function GET(req: NextRequest) {
     logEvent("cron.keepalive.end", {
       ok: ping.ok,
       pingStatus: ping.status,
+      publishError,
       notified,
       resumed,
       durationMs: Date.now() - started,
     });
+    if (publishError)
+      return NextResponse.json({ ok: false, error: `publish_scheduled_posts: ${publishError}`, ts }, { status: 502 });
     return NextResponse.json({ ok: ping.ok, status: ping.status, ts });
   } catch (err) {
     logEvent("cron.keepalive.error", {

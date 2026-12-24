@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 import zlib
 
@@ -71,8 +72,13 @@ def due():
     for rank, article in enumerate(get("/api/voice")):
         before = done.get(article["slug"], "")
         watched = rank < WATCHED or rank % PARTS == part
-        if not before.startswith(f"{VOICE}.") or watched and label(get(f"/api/voice/{article['slug']}/script")) != before:
-            yield article
+        try:
+            if not before.startswith(f"{VOICE}.") or watched and label(get(f"/api/voice/{article['slug']}/script")) != before:
+                yield article
+        except urllib.error.HTTPError as error:
+            # Taken offline since the list was made. The others still need recording.
+            if error.code != 404:
+                raise
 
 
 def plan():

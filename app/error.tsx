@@ -23,7 +23,7 @@ export default function Error({
 
   return (
     <div className="lb-wrap" style={{ maxWidth: 900 }}>
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <div className="lb-empty" role="alert">
           <Engraving className="fb-medallion" seed="snapped" motif="snapped" focus={0.5} />
           Something broke while loading this page.

@@ -43,6 +43,25 @@ function lsSet(key: string, v: unknown) {
     /* quota */
   }
 }
+// Plain words. Every read and write is guarded: a browser that blocks site data throws, and
+// an error in an effect replaces the whole article with the error page.
+function remembered(key: string): string {
+  try {
+    return localStorage.getItem(key) || "";
+  } catch {
+    return "";
+  }
+}
+function remember(key: string, value: string) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    /* blocked or full */
+  }
+}
+
+const NOT_SENT = "Your comment could not be sent. Check your connection and try again.";
 
 function timeAgo(dateStr: string): string {
   const mins = Math.floor((Date.now() - new Date(dateStr).getTime()) / 60000);
@@ -101,15 +120,19 @@ export default function ArticleEngagement({
     setReactions(initialReactions || {});
     setMyRx(lsGet<Record<string, string[]>>("_lb_reactions", {})[articleId] || []);
     setLikedIds(lsGet<string[]>("_lb_comment_likes", []));
-    setName(localStorage.getItem("_lb_commenter") || "");
-    setNotifyEmail(localStorage.getItem("_lb_commenter_email") || "");
+    setName(remembered("_lb_commenter"));
+    setNotifyEmail(remembered("_lb_commenter_email"));
   }, [articleId, slug, initialReactions]);
 
   // view increment, once per session
   useEffect(() => {
     const key = "_lb_viewed_" + slug;
-    if (sessionStorage.getItem(key)) return;
-    sessionStorage.setItem(key, "1");
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      /* storage blocked: count the view all the same */
+    }
     sb.rpc("increment_article_views", { article_slug: slug }).then(
       () => {},
       () => {},
@@ -155,15 +178,24 @@ export default function ArticleEngagement({
     setReactions((prev) => ({ ...prev, [rk]: Math.max(0, (prev[rk] || 0) + (was ? -1 : 1)) }));
     setPickerOpen(false);
     if (!was) tell({ type: "reacted", key: rk });
-    try {
-      const { data } = await sb.rpc("update_article_reactions", {
-        p_article_id: articleId,
-        p_reaction_key: rk,
-        p_delta: was ? -1 : 1,
-      });
-      if (data) setReactions(data as Record<string, number>);
-    } catch {
-      /* keep optimistic */
+    // The client answers with an error and does not throw. An unsent reaction has to be taken
+    // back: the next press would otherwise subtract one that was never counted.
+    const { data, error } = await sb.rpc("update_article_reactions", {
+      p_article_id: articleId,
+      p_reaction_key: rk,
+      p_delta: was ? -1 : 1,
+    }).then((r: { data: unknown; error: unknown }) => r, () => ({ data: null, error: true }));
+    if (error) {
+      const now = lsGet<Record<string, string[]>>("_lb_reactions", {});
+      now[articleId] = was ? [...(now[articleId] || []), rk] : (now[articleId] || []).filter((k) => k !== rk);
+      lsSet("_lb_reactions", now);
+    }
+    // The reader may be in another article by now.
+    if (articleId !== articleIdRef.current) return;
+    if (data) setReactions(data as Record<string, number>);
+    else if (error) {
+      setMyRx((mine) => was ? [...mine, rk] : mine.filter((k) => k !== rk));
+      setReactions((prev) => ({ ...prev, [rk]: Math.max(0, (prev[rk] || 0) + (was ? 1 : -1)) }));
     }
   };
 
@@ -176,9 +208,9 @@ export default function ArticleEngagement({
     author: string,
   ): Promise<string | null> => {
     if (!content.trim()) return "Comment cannot be empty.";
-    await ensureAnonSession();
-    localStorage.setItem("_lb_commenter", author);
-    if (notifyEmail.trim()) localStorage.setItem("_lb_commenter_email", notifyEmail.trim());
+    // Without a session the database refuses the comment as "must be signed in", which
+    // means nothing to a reader: nobody signs in here.
+    if (!(await ensureAnonSession())) return NOT_SENT;
     setName(author);
     const base = {
       p_article_id: articleId,
@@ -197,8 +229,11 @@ export default function ArticleEngagement({
     }
     if (error) {
       tell({ type: "refused" });
-      return error.message;
+      // The database's own messages (length, name, too many) are meant for readers and carry a code.
+      return error.code === "P0001" ? error.message : NOT_SENT;
     }
+    remember("_lb_commenter", author);
+    remember("_lb_commenter_email", notifyEmail.trim());
     tell({ type: "commented" });
     // A reply may owe the parent commenter an email — the server decides
     // (subscription check + send-once claim); fire-and-forget.

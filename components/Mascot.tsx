@@ -145,7 +145,7 @@ function Assistant({ pathname }: { pathname: string }) {
       >
         <span className="amr-label">Ask Amr</span>
       </button>
-      {line && !open && !hidden && !inside && <CompanionBubble key={line.id} line={line} onGone={hush} />}
+      {line && !open && !hidden && (!inside || line.asked) && <CompanionBubble key={line.id} line={line} onGone={hush} />}
       <MascotChat
         open={open}
         draft={draft}

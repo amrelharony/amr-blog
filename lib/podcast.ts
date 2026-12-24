@@ -22,9 +22,14 @@ export async function getEpisodes() {
       next: { revalidate: 86400 },
       signal: AbortSignal.timeout(5500),
     });
-    if (response.ok) return episodesFromFeed(await response.text());
-  } catch {
-    // The two editorial picks and platform links remain usable during an outage.
+    const episodes = response.ok ? episodesFromFeed(await response.text()) : [];
+    if (episodes.length) return episodes;
+    throw new Error(`The podcast feed gave no episodes (HTTP ${response.status})`);
+  } catch (error) {
+    // A running site keeps the page it has, episodes included, when its refresh fails, and
+    // tries again on the next visit. An empty answer would take their place for a day.
+    if (process.env.NEXT_PHASE !== "phase-production-build") throw error;
+    // During a deploy the two editorial picks and platform links have to do.
   }
   return [];
 }

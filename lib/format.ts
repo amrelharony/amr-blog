@@ -24,8 +24,12 @@ export function readingTime(text: string | null | undefined): string {
   return `${Math.max(1, Math.ceil(w / 200))} min read`;
 }
 
-/** Human date, e.g. "January 5, 2026" (B.fmtDate). */
-export function fmtDate(d: string | number | Date): string {
+/**
+ * Human date, e.g. "January 5, 2026" (B.fmtDate). The same day everywhere: a list drawn in
+ * the browser must not disagree with the article's own page. `local` is for moments of the
+ * person looking, such as when they last read something.
+ */
+export function fmtDate(d: string | number | Date, local = false): string {
   try {
     const date = new Date(d);
     if (isNaN(date.getTime())) return "Unknown date";
@@ -33,6 +37,7 @@ export function fmtDate(d: string | number | Date): string {
       year: "numeric",
       month: "long",
       day: "numeric",
+      timeZone: local ? undefined : "UTC",
     });
   } catch {
     return "Unknown date";

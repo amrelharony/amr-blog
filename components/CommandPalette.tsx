@@ -154,7 +154,7 @@ export default function CommandPalette() {
           id: `thought-${t.id}`,
           icon: "fa-comment-dots",
           label: t.snippet,
-          action: { kind: "push", href: "/thoughts" },
+          action: { kind: "push", href: `/thoughts#note-${t.id}` },
         })),
       });
     }
@@ -303,6 +303,7 @@ export default function CommandPalette() {
                     value={query}
                     onChange={(e) => {
                       setQuery(e.target.value);
+                      setActiveIdx(0);
                       setThemed(null);
                     }}
                     role="combobox"
@@ -328,7 +329,8 @@ export default function CommandPalette() {
                             className={"cp-item" + (i === safeIdx ? " active" : "")}
                             role="option"
                             aria-selected={i === safeIdx}
-                            onMouseEnter={() => setActiveIdx(i)}
+                            // Not onMouseEnter: rows that scroll under a resting pointer would take the selection.
+                            onMouseMove={(e) => { if (e.movementX || e.movementY) setActiveIdx(i); }}
                             onClick={() => run(item)}
                           >
                             <i className={`fa-solid ${item.icon}`} aria-hidden="true" />

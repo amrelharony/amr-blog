@@ -11,6 +11,13 @@ interface Streak {
   streak: number;
 }
 
+/** The day by the reader's own clock, as YYYY-MM-DD. */
+function localDay(daysAgo = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+}
+
 export function recordReadingDay(): number {
   let s: Streak;
   try {
@@ -18,7 +25,7 @@ export function recordReadingDay(): number {
   } catch {
     s = { days: [], streak: 0 };
   }
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   if (!s.days.includes(today)) {
     s.days.push(today);
     if (s.days.length > 30) s.days = s.days.slice(-30);
@@ -43,11 +50,13 @@ export function getReaderStats(): { streak: number; read: number; completed: num
   try {
     h = JSON.parse(localStorage.getItem(HIST_LS) || "{}");
   } catch {}
-  let s: { streak?: number } = {};
+  let s: Partial<Streak> = {};
   try {
     s = JSON.parse(localStorage.getItem(STREAK_LS) || "{}");
   } catch {}
   const read = Object.keys(h).filter((k) => (h[k].progress || 0) > 0).length;
   const completed = Object.keys(h).filter((k) => h[k].completed).length;
-  return { streak: s.streak || 0, read, completed };
+  // A day without reading ends it. It is only counted again on the next article.
+  const last = s.days?.slice().sort().at(-1) ?? "";
+  return { streak: last >= localDay(1) ? s.streak || 0 : 0, read, completed };
 }

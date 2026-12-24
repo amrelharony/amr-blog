@@ -36,11 +36,23 @@ const KEEP = [RUNTIME, STATIC, PRECACHE, SAVED];
 const RUNTIME_MAX = 50;
 const STATIC_MAX = 150;
 
+// The styles and script of the header that every page shares (app/layout.tsx).
+const SHARED = ["/amr-network.css", "/amr-network.js"];
+
+// What /offline needs to run. Without its scripts, which a reader may never have loaded,
+// the page came up and was replaced by the error page a moment later.
+async function dress(cache) {
+  const page = await cache.match("/offline");
+  const html = page ? await page.text() : "";
+  const parts = new Set(html.match(/\/_next\/static\/[\w./~-]+\.(?:js|css)(?:\?dpl=[\w-]+)?/g) || []);
+  await Promise.all([...SHARED, ...parts].map((url) => cache.add(url).catch(() => {})));
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(PRECACHE)
-      .then((cache) => cache.addAll(["/offline"]))
+      .then((cache) => cache.addAll(["/offline"]).then(() => dress(cache)))
       .then(() => self.skipWaiting()),
   );
 });
@@ -136,10 +148,20 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       caches.match(req, { cacheName: STATIC }).then(async (hit) => {
         if (hit && canStore(hit)) return hit;
+        const kept = await caches.match(req, { cacheName: PRECACHE });
+        if (kept) return kept;
         const res = await fetch(req);
         if (canStore(res)) event.waitUntil(cacheWrite(STATIC, req, res.clone(), STATIC_MAX));
         return res;
       }),
+    );
+    return;
+  }
+
+  // Not hashed, so the network decides while there is one.
+  if (SHARED.includes(url.pathname)) {
+    event.respondWith(
+      fetch(req).catch(async () => (await caches.match(url.pathname, { cacheName: PRECACHE })) || Response.error()),
     );
     return;
   }

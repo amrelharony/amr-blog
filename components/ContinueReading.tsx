@@ -2,7 +2,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import Link from "next/link";
 import { relTime } from "@/lib/microblog-format";
+import { readName, removedNames, setRemoved } from "@/lib/reader/removed";
 
 // "Continue Reading" strip — ported from renderContinueReading in blog-reader-data.js.
 // Reads in-progress articles from localStorage (merged with cloud reading_history) and
@@ -63,7 +65,8 @@ export default function ContinueReading() {
         }[];
         if (!rows.length) return;
         const local = get();
-        const missing = rows.filter((r) => !local[r.article_id]).map((r) => r.article_id);
+        const removed = removedNames();
+        const missing = rows.map((r) => r.article_id).filter((id) => !local[id] && !removed.has(readName(id)));
         const meta: Record<string, { slug: string; title: string; cover_image: string }> = {};
         if (missing.length) {
           const { data: arts } = await sb.from("longform_articles").select("id,slug,title,cover_image").in("id", missing);
@@ -100,6 +103,7 @@ export default function ContinueReading() {
     const h = get();
     delete h[id];
     set(h);
+    setRemoved(readName(id));
     setItems((prev) => prev.filter((i) => i.articleId !== id));
   };
 
@@ -133,7 +137,10 @@ export default function ContinueReading() {
               ×
             </button>
             <div className="lb-continue-body">
-              <div className="lb-continue-card-title">{item.title}</div>
+              <div className="lb-continue-card-title">
+                {/* For the keyboard and screen readers. The card itself takes the click. */}
+                <Link href={`/p/${item.slug}`} prefetch={false} onClick={(e) => e.stopPropagation()}>{item.title}</Link>
+              </div>
               <div className="lb-continue-card-time">{relTime(item.last_read_at)}</div>
               <div className="lb-continue-progress">
                 <div className="lb-continue-progress-fill" style={{ width: Math.round(item.progress) + "%" }} />

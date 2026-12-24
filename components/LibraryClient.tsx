@@ -5,6 +5,8 @@ import { getLists, removeFromList, type ReadingList } from "@/lib/collections";
 import { tell } from "@/lib/companion/signals";
 import type { ToolEvent } from "@/lib/companion/tools";
 import { fmtDate } from "@/lib/format";
+import { getBrowserClient } from "@/lib/supabase/browser";
+import { noteName, readName, setRemoved, unsetRemoved } from "@/lib/reader/removed";
 import Engraving from "./Engraving";
 import {
   READER_KEYS,
@@ -32,6 +34,14 @@ function readStore<T>(key: string, fallback: T): T {
     return JSON.parse(localStorage.getItem(key) || "") as T;
   } catch {
     return fallback;
+  }
+}
+
+function raw(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null; // site data is blocked
   }
 }
 
@@ -70,10 +80,10 @@ export default function LibraryClient() {
 
   const exportAll = () => {
     const doc = buildExport({
-      lists: localStorage.getItem(READER_KEYS.lists),
-      annotations: localStorage.getItem(READER_KEYS.annotations),
-      history: localStorage.getItem(READER_KEYS.history),
-      theme: localStorage.getItem(READER_KEYS.theme),
+      lists: raw(READER_KEYS.lists),
+      annotations: raw(READER_KEYS.annotations),
+      history: raw(READER_KEYS.history),
+      theme: raw(READER_KEYS.theme),
     });
     const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
@@ -115,6 +125,15 @@ export default function LibraryClient() {
 
   const clearSection = (key: string, label: string) => {
     if (!window.confirm(`Clear ${label} on this device? This cannot be undone.`)) return;
+    // The copies in Supabase must not bring them back.
+    if (key === READER_KEYS.history) setRemoved(...Object.keys(history).map(readName));
+    else {
+      const names = Object.entries(anns).flatMap(([id, list]) => list.map((item) => noteName(id, item)));
+      setRemoved(...names);
+      // Row security limits this to the reader's own rows.
+      getBrowserClient().from("reader_annotations").delete().not("id", "is", null)
+        .then(({ error }: { error: unknown }) => { if (!error) unsetRemoved(...names); }, () => {});
+    }
     try {
       localStorage.removeItem(key);
     } catch {}
@@ -260,7 +279,7 @@ export default function LibraryClient() {
                   </Link>
                   <span className="lb-library-hmeta">
                     {e.completed ? "finished" : `${Math.round(e.progress || 0)}%`}
-                    {e.last_read_at ? ` · ${fmtDate(e.last_read_at)}` : ""}
+                    {e.last_read_at ? ` · ${fmtDate(e.last_read_at, true)}` : ""}
                   </span>
                 </li>
               ))}

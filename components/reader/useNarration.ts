@@ -193,6 +193,8 @@ export function useNarration(prefs: Prefs, title: string, recording: ArticleReco
     if (next && line && playing.current) paint("rd-sentence", both(line.start, line.start + line.spoken.length));
   }, [both]);
 
+  const dismiss = useCallback(() => setFailed(false), []);
+
   const reveal = useCallback(() => {
     touched.current = 0;
     const line = script.current[place.current.line];
@@ -240,12 +242,17 @@ export function useNarration(prefs: Prefs, title: string, recording: ArticleReco
     addEventListener("wheel", looking, { passive: true });
     addEventListener("touchmove", looking, { passive: true });
     // Speech outlives the page in some browsers.
-    addEventListener("pagehide", hush);
+    const leave = () => {
+      hush();
+      // The page may come back as it was, with the Back button.
+      setStatus((now) => now === "playing" ? "paused" : now);
+    };
+    addEventListener("pagehide", leave);
     return () => {
       speech?.removeEventListener?.("voiceschanged", list);
       removeEventListener("wheel", looking);
       removeEventListener("touchmove", looking);
-      removeEventListener("pagehide", hush);
+      removeEventListener("pagehide", leave);
       hush();
       clear();
     };
@@ -266,7 +273,7 @@ export function useNarration(prefs: Prefs, title: string, recording: ArticleReco
     offset: status === "off" ? -1 : now?.start ?? -1,
     /** The sentence being read. */
     saying: now?.spoken ?? "",
-    start, toggle, stop, jump, seek, follow, reveal,
+    start, toggle, stop, jump, seek, follow, reveal, dismiss,
   };
 }
 export type Narration = ReturnType<typeof useNarration>;

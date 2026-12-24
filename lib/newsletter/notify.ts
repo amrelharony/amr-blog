@@ -8,6 +8,7 @@
 // policies. Callers treat this as fail-open — any error just logs.
 import { createServiceClient } from "@/lib/supabase/service";
 import { logEvent } from "@/lib/log";
+import { deliverAll } from "@/lib/newsletter/mail";
 import { withRetry } from "@/lib/retry";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fintechbilinguals.amrelharony.com";
@@ -127,15 +128,14 @@ export function resolveClaim(
   return nowMs - heartbeatMs >= staleMs ? "reclaim" : "skip";
 }
 
-/** Reply-notification email (comment subscriptions). Exported for tests. */
-export function replyEmailHTML(input: {
-  articleTitle: string;
-  articleSlug: string;
-  parentExcerpt: string;
-  replyAuthor: string;
-  replyExcerpt: string;
-  unsubUrl: string;
-}): string {
+/**
+ * Reply-notification email (comment subscriptions). Exported for tests.
+ *
+ * It leaves out the names and the comments on purpose. A commenter can enter any
+ * address and then reply from a second session, so quoting them let a stranger send
+ * their own words to anyone from this domain.
+ */
+export function replyEmailHTML(input: { articleTitle: string; articleSlug: string; unsubUrl: string }): string {
   const mono = "'JetBrains Mono',monospace";
   const sans = "'Inter',system-ui,-apple-system,sans-serif";
   const link = `${SITE}/p/${encodeURIComponent(input.articleSlug)}#comments`;
@@ -150,9 +150,7 @@ export function replyEmailHTML(input: {
   <tr><td style="padding:0 0 24px">
     <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#0c1018;border-radius:15px;border:1px solid rgba(0,225,255,0.15)">
       <tr><td style="padding:26px 28px">
-        <p style="margin:0 0 14px;color:#8a95a8;font-size:13px;font-family:${sans}"><strong style="color:#f0f2f5">${esc(input.replyAuthor)}</strong> replied to your comment on <a href="${link}" style="color:#00e1ff;text-decoration:none">${esc(input.articleTitle)}</a>:</p>
-        <blockquote style="margin:0 0 14px;padding:10px 16px;border-left:3px solid rgba(0,225,255,0.4);color:#c9d3e0;font-size:14px;line-height:1.7;font-family:${sans}">${esc(input.replyExcerpt.slice(0, 300))}${input.replyExcerpt.length > 300 ? "…" : ""}</blockquote>
-        <p style="margin:0 0 18px;color:#64748b;font-size:12px;font-family:${sans}">Your comment: “${esc(input.parentExcerpt.slice(0, 140))}${input.parentExcerpt.length > 140 ? "…" : ""}”</p>
+        <p style="margin:0 0 18px;color:#8a95a8;font-size:14px;line-height:1.7;font-family:${sans}">Someone replied to your comment on <a href="${link}" style="color:#00e1ff;text-decoration:none">${esc(input.articleTitle)}</a>.</p>
         <a href="${link}" style="display:inline-block;padding:10px 24px;color:#06080f;font-weight:700;font-size:11px;text-decoration:none;letter-spacing:1.2px;text-transform:uppercase;font-family:${mono};border-radius:8px;background:linear-gradient(135deg,#00e1ff,#6366f1)">VIEW THE CONVERSATION →</a>
       </td></tr>
     </table>
@@ -176,14 +174,14 @@ export async function runReplyNotify(replyCommentId: string): Promise<void> {
 
     const { data: reply } = await sb
       .from("article_comments")
-      .select("id,article_id,parent_id,author_id,author_name,content,status")
+      .select("id,article_id,parent_id,author_id,status")
       .eq("id", replyCommentId)
       .maybeSingle();
     if (!reply || !reply.parent_id || reply.status !== "approved") return;
 
     const { data: parent } = await sb
       .from("article_comments")
-      .select("id,author_id,content,status")
+      .select("id,author_id,status")
       .eq("id", reply.parent_id)
       .maybeSingle();
     if (!parent || parent.status !== "approved") return;
@@ -229,9 +227,6 @@ export async function runReplyNotify(replyCommentId: string): Promise<void> {
           html: replyEmailHTML({
             articleTitle: article.title,
             articleSlug: article.slug,
-            parentExcerpt: parent.content || "",
-            replyAuthor: reply.author_name || "Anonymous",
-            replyExcerpt: reply.content || "",
             unsubUrl,
           }),
         }),
@@ -297,8 +292,8 @@ export async function runArticleNotify(articleId: string): Promise<void> {
       if (decision === "skip" || !row) return;
 
       // Optimistic single-winner lock. For 'resume' the guard is status='pending';
-      // for 'reclaim' it's status='in_progress' AND a stale/absent heartbeat, and
-      // the winner bumps sent_at so a concurrent reclaimer's predicate stops matching.
+      // for 'reclaim' it's status='in_progress' AND the same heartbeat, which the
+      // winner bumps so a concurrent reclaimer's predicate stops matching.
       let take = sb
         .from("article_notification_log")
         .update({ status: "in_progress", sent_at: now() })
@@ -306,8 +301,11 @@ export async function runArticleNotify(articleId: string): Promise<void> {
       if (decision === "resume") {
         take = take.eq("status", "pending");
       } else {
-        const cutoff = new Date(Date.now() - STALE_CLAIM_MS).toISOString();
-        take = take.eq("status", "in_progress").or(`sent_at.is.null,sent_at.lt.${cutoff}`);
+        // The heartbeat must still be the one read above. Don't filter with .or() here:
+        // PostgREST applies that to the returned row as well, whose heartbeat is new by
+        // then, so nobody would ever win.
+        take = take.eq("status", "in_progress");
+        take = row.sent_at ? take.eq("sent_at", row.sent_at) : take.is("sent_at", null);
       }
       const { data: taken, error: takeErr } = await take.select("id").maybeSingle();
       if (takeErr) throw takeErr;
@@ -344,37 +342,24 @@ export async function runArticleNotify(articleId: string): Promise<void> {
     }
 
     if (!recipientTotal) recipientTotal = recipients.length;
-    const { offset, size, remainingAfter } = batchWindow(
+    const { offset, size } = batchWindow(
       recipientTotal,
       resumeRemaining || recipientTotal,
     );
     const batch = recipients.slice(offset, offset + size);
 
-    let sent = 0;
-    let failed = 0;
-    for (const r of batch) {
-      const unsubUrl = `${SITE}/api/newsletter/unsubscribe?token=${encodeURIComponent(r.unsubscribe_token)}`;
-      try {
-        const res = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            from: "Amr Elharony <noreply@updates.amrelharony.com>",
-            to: [r.email],
-            subject: `New article: ${article.title}`.slice(0, 160),
-            html: articleEmailHTML(article, unsubUrl),
-          }),
-          // An unbounded hung send is exactly what leaves a wedged 'in_progress'
-          // row for the reclaim path to recover — cap it, count it as unsent.
-          signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
-        });
-        if (res.ok) sent++;
-        else failed++;
-      } catch {
-        failed++;
-      }
-    }
-    logEvent("notify.batch", { articleId, offset, size, sent, failed, remaining: remainingAfter });
+    const { done, sent, down } = await deliverAll(RESEND_KEY, batch, (r) => ({
+      mail: {
+        from: "Amr Elharony <noreply@updates.amrelharony.com>",
+        to: [r.email],
+        subject: `New article: ${article.title}`.slice(0, 160),
+        html: articleEmailHTML(article, `${SITE}/api/newsletter/unsubscribe?token=${encodeURIComponent(r.unsubscribe_token)}`),
+      },
+      key: `article/${articleId}/${r.unsubscribe_token}`,
+    }));
+    // The next sweep goes on from the first person who still needs the email.
+    const remainingAfter = offset + done >= recipients.length ? 0 : Math.max(0, recipientTotal - offset - done);
+    logEvent("notify.batch", { articleId, offset, size, sent, failed: done - sent, down, remaining: remainingAfter });
 
     // Emails are already out; a lost write here wedges the row until the 2h
     // reclaim re-sends the batch — retry a few times before letting it throw.

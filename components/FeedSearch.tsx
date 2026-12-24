@@ -10,6 +10,13 @@ import { MIN_SEARCH_QUERY, useSearch } from "@/lib/use-search";
 import { useTellSearch } from "./useTellSearch";
 import Engraving from "./Engraving";
 
+function showInAddress(words: string) {
+  const url = new URL(window.location.href);
+  if (words.trim()) url.searchParams.set("q", words.trim());
+  else url.searchParams.delete("q");
+  if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+}
+
 // Wires the homepage search box to the /api/search full-text endpoint. The
 // feed (hero + cards) is static server markup, so — like FeedAnimations /
 // ArticleExtras — this client layer enhances the existing DOM: it hides
@@ -39,20 +46,29 @@ export default function FeedSearch() {
     setHost(hostEl);
     setWrap(wrapEl);
 
+    // The words are in the address too, so that Back from a result finds them again.
+    const search = (words: string) => {
+      setQ(words);
+      showInAddress(words);
+    };
+    // What was typed before this script arrived, or what the address asks for.
+    if (!input.value) input.value = new URLSearchParams(window.location.search).get("q") ?? "";
+    if (input.value) search(input.value);
+
     const onInput = () => {
-      if (!composing.current) setQ(input.value);
+      if (!composing.current) search(input.value);
     };
     const onCompStart = () => {
       composing.current = true;
     };
     const onCompEnd = () => {
       composing.current = false;
-      setQ(input.value);
+      search(input.value);
     };
     const latest = document.querySelector<HTMLAnchorElement>('#articles a[href="#lbGrid"]');
     const reset = () => {
       input.value = "";
-      setQ("");
+      search("");
     };
     latest?.addEventListener("click", reset);
     // Android Chrome can leave the layout viewport unchanged when the keyboard
@@ -146,6 +162,7 @@ export default function FeedSearch() {
     }
     abort();
     setQ("");
+    showInAddress("");
   };
 
   const terms = useMemo(() => queryTerms(q.trim()), [q]);
@@ -195,7 +212,7 @@ export default function FeedSearch() {
               <div className="lb-sr-group">
                 <div className="lb-sr-label">THOUGHTS</div>
                 {res.thoughts.map((t) => (
-                  <Link key={t.id} className="lb-search-result" href="/thoughts">
+                  <Link key={t.id} className="lb-search-result" href={`/thoughts#note-${t.id}`}>
                     <div className="lb-sr-snippet">{highlight(t.snippet, terms)}</div>
                     <div className="lb-sr-meta">
                       <span>{fmtDate(t.created_at)}</span>

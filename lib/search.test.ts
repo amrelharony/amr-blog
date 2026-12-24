@@ -72,6 +72,26 @@ describe("rankSearchResults", () => {
     expect(out.map((r) => r.title)).toEqual(["agile c", "agile b", "agile a"]);
   });
 
+  it("only counts a term at the start of a word, and short terms as whole words", () => {
+    const rows = [
+      row({ title: "Retail chains and airlines", views: 999 }),
+      row({ title: "What AI's boom means" }),
+      row({ title: "Generative AI at work", views: 5 }),
+    ];
+    expect(rankSearchResults(rows, "ai").map((r) => r.title)).toEqual([
+      "Generative AI at work",
+      "What AI's boom means",
+      "Retail chains and airlines",
+    ]);
+    const banks = [row({ title: "Embankment", views: 9 }), row({ title: "Banking" })];
+    expect(rankSearchResults(banks, "bank")[0].title).toBe("Banking");
+  });
+
+  it("takes regular-expression characters literally", () => {
+    const rows = [row({ title: "Java", views: 9 }), row({ title: "C++ at the bank" })];
+    expect(rankSearchResults(rows, "c++")[0].title).toBe("C++ at the bank");
+  });
+
   it("does not mutate the input", () => {
     const rows = [row({ title: "b agile" }), row({ title: "a", content: "agile" })];
     rankSearchResults(rows, "agile");
@@ -134,8 +154,12 @@ describe("matchedTags", () => {
   });
 
   it("caps the result count", () => {
-    const rows = [{ tags: ["a1", "a2", "a3"] }];
-    expect(matchedTags(rows, "a", 2)).toEqual(["a1", "a2"]);
+    const rows = [{ tags: ["bank 1", "bank 2", "bank 3"] }];
+    expect(matchedTags(rows, "bank", 2)).toEqual(["bank 1", "bank 2"]);
+  });
+
+  it("does not offer Retail or Supply Chain for ai", () => {
+    expect(matchedTags([{ tags: ["Retail", "Supply Chain", "Generative AI"] }], "ai")).toEqual(["Generative AI"]);
   });
 });
 
