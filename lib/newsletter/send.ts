@@ -26,7 +26,7 @@ export interface BulletinArticle {
   created_at: string;
   tags: string[] | null;
 }
-interface Subscriber {
+export interface Subscriber {
   email: string;
   unsubscribe_token: string;
   job_title: string | null;
@@ -52,7 +52,7 @@ function esc(s: string) {
 const RPC_TIMEOUT_MS = 10_000;
 const RESEND_TIMEOUT_MS = 15_000;
 
-async function rpc<T>(fn: string, params?: unknown): Promise<T> {
+export async function rpc<T>(fn: string, params?: unknown): Promise<T> {
   const res = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", Accept: "application/json" },
@@ -67,7 +67,7 @@ async function rpc<T>(fn: string, params?: unknown): Promise<T> {
 // reads that must return EVERY row (the full recipient list), page with the Range header
 // until a short page comes back. Relies on the RPC having a deterministic ORDER BY, which
 // the offset-based resume in runBulletinSend already assumes.
-async function rpcAll<T>(fn: string, params?: unknown): Promise<T[]> {
+export async function rpcAll<T>(fn: string, params?: unknown): Promise<T[]> {
   const PAGE = 1000;
   const out: T[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -197,52 +197,6 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
     status: 200,
     result: { ok: true, articles: articles.length, sent, totalSubscribers: subscribers.length, remaining: Math.max(0, remaining) },
   };
-}
-
-export interface BulletinPreview {
-  html: string;
-  subject: string;
-  /** The articles in the letter, in its order. */
-  articles: BulletinArticle[];
-  subscriberCount: number;
-  /** The letter holds what came out after this. */
-  since: string;
-  /** Nothing is new, so the letter shows the latest articles instead and says so. */
-  example: boolean;
-}
-
-/** The next newsletter as readers would get it, for the admin preview and the test (no send, no log). */
-export async function previewBulletin(): Promise<BulletinPreview> {
-  const last = await rpc<{ sent_at: string }[]>("get_last_bulletin", { p_status: "sent" });
-  const since = Array.isArray(last) && last.length ? last[0].sent_at : new Date(Date.now() - 14 * 86400000).toISOString();
-  const [fresh, subscribers] = await Promise.all([
-    rpc<BulletinArticle[]>("get_bulletin_articles", { p_since: since }),
-    rpcAll<Subscriber>("get_bulletin_subscribers"),
-  ]);
-  let articles = Array.isArray(fresh) ? fresh : [];
-  const example = articles.length === 0;
-  if (example) articles = await latestArticles(5);
-  // The link in it belongs to nobody, so pressing it can't unsubscribe a reader.
-  const unsubUrl = `${SITE}/api/newsletter/unsubscribe?token=PREVIEW`;
-  const quiet = Array.isArray(last) && last.length ? "since the last newsletter" : "in the last two weeks";
-  const note = example ? `This is an example. Nothing new has come out ${quiet}, so it shows the latest articles.` : undefined;
-  return {
-    html: articles.length ? bulletinHTML(articles, unsubUrl, note) : "",
-    subject: bulletinSubject(articles.length),
-    articles,
-    subscriberCount: Array.isArray(subscribers) ? subscribers.length : 0,
-    since,
-    example,
-  };
-}
-
-async function latestArticles(limit: number): Promise<BulletinArticle[]> {
-  const res = await fetch(`${SB_URL}/rest/v1/longform_articles?select=title,slug,excerpt,cover_image,created_at,tags&published=eq.true&order=created_at.desc&limit=${limit}`, {
-    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, Accept: "application/json" },
-    signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`Reading the latest articles failed: ${res.status}`);
-  return res.json() as Promise<BulletinArticle[]>;
 }
 
 /** `note` is a line above the letter, which only a preview or a test has. */

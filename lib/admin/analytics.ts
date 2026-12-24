@@ -30,45 +30,15 @@ export const spanOf = (days: number, now = Date.now()) => ({ from: utcDay(now - 
 /* ── Visits ── */
 
 export interface FairPeriod extends Period {
-  /** Stretches without counting in the days before. */
-  beforeGaps: Gap[];
-  /** Days of this period on which visits were counted. */
-  counted: number;
   /** Whether the two periods can be set side by side at all. */
   fair: boolean;
   best: Point | null;
 }
 
-const missing = (gaps: Gap[]) => gaps.reduce((n, g) => n + g.days, 0);
-
-/**
- * The period and the one before it, with the days without counting found in everything
- * the table holds. `period()` looks only at the days it compares, so a stretch that began
- * earlier looks to it like the time before the first visit, and its empty days would
- * count as days when nobody came.
- */
+/** The period with its best day and whether it can be compared with the one before. */
 export function fairPeriod(rows: ViewRow[], days: number, now = Date.now()): FairPeriod {
   const p = period(rows, days, now);
-  const { from, to } = spanOf(days, now);
-  const oldest = rows.reduce((min, r) => (r.day < min ? r.day.slice(0, 10) : min), to);
-  const all = findGaps(daily(rows, oldest, to));
-  // Days from before the table begins were not counted either.
-  if (rows.length && oldest > from) all.unshift({ from, to: utcDay(Date.parse(oldest) - DAY), days: 0 });
-  const within = (a: string, b: string) => all.flatMap((g) => {
-    const lo = g.from > a ? g.from : a, hi = g.to < b ? g.to : b;
-    return lo <= hi ? [{ from: lo, to: hi, days: (Date.parse(hi) - Date.parse(lo)) / DAY + 1 }] : [];
-  });
-  const gaps = within(from, to);
-  const beforeGaps = p.before ? within(p.before[0].day, p.before[p.before.length - 1].day) : [];
-  const rate = (total: number, g: Gap[]) => total / Math.max(1, days - missing(g));
-  const out = {
-    ...p, gaps, beforeGaps, beforeMissing: missing(beforeGaps), counted: days - missing(gaps),
-    perDay: rate(p.total, gaps), beforePerDay: p.beforeTotal == null ? null : rate(p.beforeTotal, beforeGaps),
-  };
-  return {
-    ...out, fair: visitsSay(out).share != null,
-    best: p.now.reduce<Point | null>((top, d) => (d.views > (top?.views ?? 0) ? d : top), null),
-  };
+  return { ...p, fair: visitsSay(p).share != null, best: p.now.reduce<Point | null>((top, d) => (d.views > (top?.views ?? 0) ? d : top), null) };
 }
 
 const add = (sums: Map<string, number>, id: string, n: number) => sums.set(id, (sums.get(id) ?? 0) + n);

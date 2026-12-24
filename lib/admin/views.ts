@@ -92,8 +92,12 @@ export interface Period {
   perDay: number;
   beforePerDay: number | null;
   gaps: Gap[];
+  /** Stretches without counting in the days before. */
+  beforeGaps: Gap[];
   /** Days without counting in the days before. */
   beforeMissing: number;
+  /** Days of this period on which visits were counted. */
+  counted: number;
   today: number;
 }
 
@@ -106,7 +110,10 @@ export function period(rows: { day: string; views: number | null }[], days: numb
   const current = daily(rows, from, to);
   const wasTo = addDays(from, -1), wasFrom = addDays(from, -days);
   const before = oldest <= wasFrom ? daily(rows, wasFrom, wasTo) : null;
-  const all = findGaps([...(before ?? []), ...current]);
+  // Looked for in everything the table holds. A stretch without counting that began before
+  // these days would otherwise look like the time before the first visit.
+  const all = findGaps(daily(rows, oldest < from ? oldest : from, to));
+  if (rows.length && oldest > from) all.unshift({ from, to: addDays(oldest, -1), days: 0 }); // the table begins later
   const cut = (a: string, b: string) => all.flatMap((g) => {
     const lo = g.from > a ? g.from : a, hi = g.to < b ? g.to : b;
     return lo <= hi ? [{ from: lo, to: hi, days: (Date.parse(hi) - Date.parse(lo)) / DAY + 1 }] : [];
@@ -117,7 +124,8 @@ export function period(rows: { day: string; views: number | null }[], days: numb
   return {
     days, now: current, before, total: sum(current), beforeTotal: before && sum(before),
     perDay: rate(current, gaps), beforePerDay: before && rate(before, beforeGaps),
-    gaps, beforeMissing: missing(beforeGaps), today: sum(rows.filter((r) => r.day.slice(0, 10) === today) as Point[]),
+    gaps, beforeGaps, beforeMissing: missing(beforeGaps), counted: days - missing(gaps),
+    today: sum(rows.filter((r) => r.day.slice(0, 10) === today) as Point[]),
   };
 }
 

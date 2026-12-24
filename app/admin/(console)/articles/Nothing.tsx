@@ -22,8 +22,8 @@ export default function Nothing({ state, library, go }: { state: ListState; libr
         </>
       }>{state.status || state.needs || state.category ? `Only ${KIND[state.status]}${inside}${state.needs === "category" ? " without a category" : state.needs ? " with something missing" : ""} were searched.` : "Neither a title nor a text has these words. Fewer words find more."}</Empty>
     )
-    : state.needs === "category" ? <Empty icon="live" title={state.status ? `None of the ${KIND[state.status]} lacks a category` : "Every article has its category"} action={all}>Nothing is left to sort.</Empty>
-    : state.needs === "details" ? <Empty icon="live" title={`Nothing is missing${inside}`} action={all}>{state.status || inside ? `All ${KIND[state.status]}${inside} have` : "Every article has"} an excerpt, a summary and tags.</Empty>
+    : state.needs === "category" ? <Empty icon="live" tone="ok" title={state.status ? `None of the ${KIND[state.status]} lacks a category` : "Every article has its category"} action={all}>Nothing is left to sort.</Empty>
+    : state.needs === "details" ? <Empty icon="live" tone="ok" title={`Nothing is missing${inside}`} action={all}>{state.status || inside ? `All ${KIND[state.status]}${inside} have` : "Every article has"} an excerpt, a summary and tags.</Empty>
     : state.category ? <Empty icon="folder" title={`No ${KIND[state.status]}${inside}`} action={<Button onClick={() => go({ category: "" })}>See every category</Button>} />
     : state.status === "scheduled" ? <Empty icon="clock" title="Nothing is scheduled" action={library.drafts ? <Button onClick={() => go({ status: "draft" })}>See the drafts</Button> : write}>Give an article a day and an hour when you save it, and it waits here until then.</Empty>
     : state.status === "draft" ? <Empty icon="draft" title="No drafts" action={write}>What you save without publishing is kept here until it is ready.</Empty>

@@ -58,7 +58,7 @@ it("gives settings as yes or no, never their value", () => {
 });
 
 it("names one cause once on the overview", () => {
-  const work = { live: 1, drafts: 0, scheduled: 0, commentsWaiting: 0, uncategorised: 2, incomplete: 0 };
+  const work = { live: 1, drafts: 0, scheduled: 0, commentsWaiting: 0, unanswered: 0, uncategorised: 2, incomplete: 0 };
   const list = todos(work, judge({ ...fine, settings: { ...ON, cron: false } }));
   expect(list.map((t) => t.id)).toEqual(["schedule", "categories"]);
 });

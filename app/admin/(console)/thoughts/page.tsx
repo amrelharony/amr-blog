@@ -10,7 +10,7 @@ import { requireAdmin } from "@/lib/auth/require-admin";
 import { thoughtState, type ThoughtState } from "@/lib/admin/status";
 import { PER_PAGE, readShow, stateFilter, type Show, type ThoughtRow } from "@/lib/admin/thought-form";
 import NewThought from "./NewThought";
-import Tabs from "./Tabs";
+import Tabs from "@/components/admin/Tabs";
 import ThoughtList from "./ThoughtList";
 
 export const metadata: Metadata = { title: "Thoughts" };

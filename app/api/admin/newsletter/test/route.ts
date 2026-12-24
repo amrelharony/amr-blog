@@ -7,7 +7,8 @@ import { isAdminId } from "@/lib/auth/is-admin";
 import { createIpWindow } from "@/lib/rate-limit/ip-window";
 import { logActivity } from "@/lib/activity";
 import { logEvent } from "@/lib/log";
-import { FROM, previewBulletin } from "@/lib/newsletter/send";
+import { FROM } from "@/lib/newsletter/send";
+import { previewBulletin } from "@/lib/newsletter/preview";
 import { maskEmail } from "@/lib/admin/subscribers";
 
 export const runtime = "nodejs";

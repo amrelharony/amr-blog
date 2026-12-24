@@ -2,10 +2,10 @@
 // never confirmed. Admin only. The request names a row; the address and the link come
 // from the database, so nothing can be sent to anyone who did not sign up.
 import { NextRequest, NextResponse } from "next/server";
-import { POST as sendConfirmation } from "@/app/api/newsletter/confirm/route";
 import { isAdminUser } from "@/lib/auth/require-admin";
 import { createClient } from "@/lib/supabase/server";
 import { logActivity } from "@/lib/activity";
+import { sendConfirmation } from "@/lib/newsletter/confirmation";
 import { ASK_AGAIN_HOURS, askedLately } from "@/lib/admin/subscribers";
 
 export const runtime = "nodejs";
@@ -33,18 +33,10 @@ export async function POST(req: NextRequest) {
   if (row.unsubscribed_at) return no("This person has unsubscribed.", 409);
   if (askedLately(last.data?.created_at, Date.now())) return no(`It went out less than ${ASK_AGAIN_HOURS === 1 ? "an hour" : `${ASK_AGAIN_HOURS} hours`} ago. Give it time to arrive.`, 429);
 
-  // Whether the link in the message will still work. The route below asks as well, but
-  // answers "ok" either way, so that strangers can't test addresses with it.
-  const valid = await sb.rpc("validate_pending_subscription", { p_email: row.email, p_token: row.confirmation_token });
-  if (valid.error) return no("The sign-up could not be checked. Nothing was sent.", 502);
-  if (valid.data !== true) return no("The link of this sign-up no longer works, so nothing was sent. They have to sign up again.", 409);
-
-  const res = await sendConfirmation(new NextRequest(new URL("/api/newsletter/confirm", req.url), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: row.email, token: row.confirmation_token }),
-  }));
-  if (!res.ok) return no("The mail service did not take it. Try again in a moment.", 502);
+  // Someone still waiting can always confirm with the token on their row, which is all that
+  // confirm_newsletter() asks for.
+  if (!row.confirmation_token) return no("This sign-up has no link to confirm with, so nothing was sent. They have to sign up again.", 409);
+  if (!(await sendConfirmation(row.email, row.confirmation_token))) return no("The mail service did not take it. Try again in a moment.", 502);
   await logActivity(sb, "send", "subscriber", id, "the confirmation to 1 subscriber again");
   return NextResponse.json({ ok: true });
 }

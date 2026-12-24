@@ -19,7 +19,10 @@ export interface Work {
   live: number;
   drafts: number;
   scheduled: number;
+  /** Hidden, until they are approved or thrown out. */
   commentsWaiting: number;
+  /** From the last two weeks, live and without a word back. */
+  unanswered: number;
   uncategorised: number;
   incomplete: number;
 }
@@ -32,9 +35,10 @@ export function todos(work: Work, checks: Check[]): Todo[] {
     const inside = c.link && !c.link.external ? c.link : null;
     out.push({ id: c.id, tone: c.verdict, says: `${c.title}: ${c.says.charAt(0).toLowerCase()}${c.says.slice(1)}`, href: inside?.href ?? `/admin/health#${c.id}`, label: inside?.label ?? (c.fix ? "What to do" : "See the details") });
   }
-  if (work.commentsWaiting) out.push({ id: "comments", tone: "info", icon: "comments", says: `${count(work.commentsWaiting, "comment")} ${work.commentsWaiting === 1 ? "waits" : "wait"} for your answer.`, href: "/admin/comments", label: "Read them" });
-  if (work.uncategorised) out.push({ id: "categories", tone: "info", icon: "folder", says: `${count(work.uncategorised, "live article")} ${work.uncategorised === 1 ? "has" : "have"} no category.`, why: "They are missing from the category pages.", href: "/admin/articles?needs=category", label: "Sort them" });
-  if (work.incomplete) out.push({ id: "incomplete", tone: "info", icon: "tag", says: `${count(work.incomplete, "live article")} ${work.incomplete === 1 ? "lacks" : "lack"} an excerpt, a summary or tags.`, href: "/admin/articles?needs=details", label: "Complete them" });
+  if (work.commentsWaiting) out.push({ id: "comments", tone: "info", icon: "comments", says: `${count(work.commentsWaiting, "comment")} ${work.commentsWaiting === 1 ? "is" : "are"} hidden until you decide.`, href: "/admin/comments?show=pending", label: "Decide" });
+  if (work.unanswered) out.push({ id: "answers", tone: "info", icon: "reply", says: `${count(work.unanswered, "new comment")} ${work.unanswered === 1 ? "has" : "have"} no answer from you.`, why: "From the last two weeks.", href: "/admin/comments?show=approved", label: "Read them" });
+  if (work.uncategorised) out.push({ id: "categories", tone: "info", icon: "folder", says: `${count(work.uncategorised, "live article")} ${work.uncategorised === 1 ? "has" : "have"} no category.`, why: "They are missing from the category pages.", href: "/admin/articles?status=live&needs=category", label: "Sort them" });
+  if (work.incomplete) out.push({ id: "incomplete", tone: "info", icon: "tag", says: `${count(work.incomplete, "live article")} ${work.incomplete === 1 ? "lacks" : "lack"} an excerpt, a summary or tags.`, href: "/admin/articles?status=live&needs=details", label: "Complete them" });
   const rank = { bad: 0, warn: 1, info: 2, ok: 3 };
   return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
 }

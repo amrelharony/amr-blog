@@ -15,13 +15,15 @@ import { briefing, todos, visitsSay, type Work } from "@/lib/admin/overview";
 import { INCOMPLETE } from "@/lib/admin/articles";
 import { period, topArticles, viewRows } from "@/lib/admin/views";
 import { describeActivity } from "@/lib/admin/activity-words";
+import { unanswered, type Asked } from "@/lib/admin/comments";
+import { nameOf } from "@/lib/admin/thought-form";
 import { count } from "@/lib/admin/time";
 
 export const dynamic = "force-dynamic";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 interface Named extends Timed { id: string; title: string }
-interface Short extends Timed { id: string; content: string }
+interface Short extends Timed { id: string; content: string; poll: { question: string } | null }
 
 const amount = (q: PromiseLike<{ count: number | null }>) => Promise.resolve(q).then((r) => r.count ?? 0, () => 0);
 const list = <T,>(q: PromiseLike<{ data: unknown }>) => Promise.resolve(q).then((r) => (r.data ?? []) as T[], () => [] as T[]);
@@ -32,7 +34,7 @@ async function Briefing({ sb, work, yesterday }: { sb: Client; work: Work; yeste
 
 async function Attention({ sb, work }: { sb: Client; work: Work }) {
   const items = todos(work, await health(sb).catch(() => []));
-  if (!items.length) return <Empty icon="live" title="All clear">Every automatic job is running and nothing waits for a decision.</Empty>;
+  if (!items.length) return <Empty icon="live" tone="ok" title="All clear">Every automatic job is running and nothing waits for a decision.</Empty>;
   return (
     <ul className="adm-list ov-todo">
       {items.map((t) => (
@@ -52,7 +54,7 @@ export default async function Overview() {
   const service = serviceOrNull();
   const head = { count: "exact" as const, head: true };
   const articles = () => sb.from("longform_articles").select("id", head);
-  const [live, drafts, scheduled, commentsWaiting, uncategorised, incomplete, readers, comments, thoughts, visits, coming, soon, open, recent] = await Promise.all([
+  const [live, drafts, scheduled, commentsWaiting, uncategorised, incomplete, readers, comments, thoughts, visits, coming, soon, open, recent, said] = await Promise.all([
     amount(articles().eq("published", true)),
     amount(articles().eq("published", false).is("scheduled_at", null)),
     amount(articles().eq("published", false).not("scheduled_at", "is", null)),
@@ -64,11 +66,12 @@ export default async function Overview() {
     amount(sb.from("microblog").select("id", head)),
     service ? viewRows(service).catch(() => null) : null,
     list<Named>(sb.from("longform_articles").select("id,title,published,scheduled_at").eq("published", false).not("scheduled_at", "is", null).order("scheduled_at").limit(6)),
-    list<Short>(sb.from("microblog").select("id,content,published,scheduled_at").eq("published", true).gt("scheduled_at", new Date().toISOString()).order("scheduled_at").limit(6)),
+    list<Short>(sb.from("microblog").select("id,content,poll,published,scheduled_at").eq("published", true).gt("scheduled_at", new Date().toISOString()).order("scheduled_at").limit(6)),
     list<{ id: string; title: string; updated_at: string }>(sb.from("longform_articles").select("id,title,updated_at").eq("published", false).is("scheduled_at", null).order("updated_at", { ascending: false }).limit(4)),
     list<{ id: string; action: string; entity_type: string | null; entity_id: string | null; summary: string | null; created_at: string }>(sb.from("activity_log").select("*").order("created_at", { ascending: false }).limit(6)),
+    list<Asked>(sb.from("article_comments").select("id,parent_id,author_id,created_at").eq("status", "approved").gte("created_at", new Date(Date.now() - 14 * 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(500)),
   ]);
-  const work: Work = { live, drafts, scheduled, commentsWaiting, uncategorised, incomplete };
+  const work: Work = { live, drafts, scheduled, commentsWaiting, unanswered: unanswered(said), uncategorised, incomplete };
 
   const month = visits?.length ? period(visits, 30) : null;
   const say = month && visitsSay(month);
@@ -76,7 +79,7 @@ export default async function Overview() {
   const names = top.length ? await list<{ id: string; title: string; slug: string; category: string | null }>(sb.from("longform_articles").select("id,title,slug,category").in("id", top.map((t) => t.id))) : [];
   const next = [
     ...coming.map((a) => ({ id: a.id, title: a.title || "Untitled", at: a.scheduled_at!, href: `/admin/write/${a.id}`, state: ARTICLE_STATE[articleState(a)] })),
-    ...soon.map((t) => ({ id: t.id, title: t.content, at: t.scheduled_at!, href: "/admin/thoughts?show=scheduled", state: { ...THOUGHT_STATE[thoughtState(t)], label: "Thought" } })),
+    ...soon.map((t) => ({ id: t.id, title: nameOf(t), at: t.scheduled_at!, href: "/admin/thoughts?show=scheduled", state: { ...THOUGHT_STATE[thoughtState(t)], label: "Thought" } })),
   ].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 6);
   const yesterday = month ? month.now[month.now.length - 1].views : null;
 
@@ -99,7 +102,7 @@ export default async function Overview() {
                     {say.note} {count(month.today, "visit")} so far today.
                   </div>
                 </div>
-                <Trend points={month.now} before={month.before} gaps={month.gaps} name="Visits per day, last 30 days" height={236} />
+                <Trend points={month.now} before={month.before} gaps={month.gaps} beforeGaps={month.beforeGaps} name="Visits per day, last 30 days" height={236} />
                 {month.before && <div className="adm-legend"><span><i />Last 30 days</span><span className="was"><i />The 30 days before</span></div>}
               </div>
             ) : (

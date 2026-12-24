@@ -49,7 +49,7 @@ export function Categories({ groups, average, days }: { groups: Group[]; average
   return (
     <Card title="By category" sub={bestSay(best, average, days, "in")}>
       <Amounts groups={groups} first="Category" caption="Visits by category, and visits per live article in each"
-        link={(g, inside) => (g.name === null ? <Link href="/admin/articles?needs=category">{inside}</Link>
+        link={(g, inside) => (g.name === null ? <Link href="/admin/articles?status=live&needs=category">{inside}</Link>
           : categoryByLabel(g.name) ? <Link href={`/admin/articles?category=${encodeURIComponent(g.name)}`}>{inside}</Link> : inside)} />
     </Card>
   );

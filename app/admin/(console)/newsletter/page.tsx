@@ -12,7 +12,8 @@ import { requireAdmin } from "@/lib/auth/require-admin";
 import { readSettings } from "@/lib/admin/health";
 import { serviceOrNull } from "@/lib/admin/health-read";
 import { runState, type Facts, type Run } from "@/lib/admin/newsletter";
-import { BATCH, FROM, previewBulletin } from "@/lib/newsletter/send";
+import { BATCH, FROM } from "@/lib/newsletter/send";
+import { previewBulletin } from "@/lib/newsletter/preview";
 
 export const metadata: Metadata = { title: "Newsletter" };
 export const dynamic = "force-dynamic";

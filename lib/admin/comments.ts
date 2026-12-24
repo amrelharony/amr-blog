@@ -127,3 +127,19 @@ export const cannot = (message: string): string =>
     : /not available for comments/i.test(message) ? "the article is not live, so nothing can be added under it."
       : /invalid parent/i.test(message) ? "the comment is hidden or no longer there. Load the page again."
         : /fetch|network|load failed/i.test(message) ? "there was no connection. Try again in a moment." : message;
+
+/** What is needed to see whether a comment was answered. */
+export type Asked = Pick<Node, "id" | "parent_id" | "author_id"> & { created_at: string };
+
+/** Readers' comments that Amr has not written anything after, in the same thread. */
+export function unanswered(rows: Asked[]): number {
+  const up = new Map(rows.map((r) => [r.id, r.parent_id]));
+  const thread = (id: string) => {
+    let at = id;
+    for (let i = 0; i < 50; i++) { const over = up.get(at); if (!over) break; at = over; }
+    return at;
+  };
+  const answered = new Map<string, string>();
+  for (const r of rows) if (isAmr(r)) { const t = thread(r.id); if ((answered.get(t) ?? "") < r.created_at) answered.set(t, r.created_at); }
+  return rows.filter((r) => !isAmr(r) && r.created_at > (answered.get(thread(r.id)) ?? "")).length;
+}

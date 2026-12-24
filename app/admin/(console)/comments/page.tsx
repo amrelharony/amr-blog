@@ -11,7 +11,7 @@ import { serviceOrNull } from "@/lib/admin/health-read";
 import { PER_PAGE, address, commentSearch, firstShow, readId, readShow, type CommentCard, type CommentRow, type CommentStatus, type Node, type Show } from "@/lib/admin/comments";
 import Inbox from "./Inbox";
 import SearchComments from "./SearchComments";
-import Tabs from "../thoughts/Tabs";
+import Tabs from "@/components/admin/Tabs";
 
 export const metadata: Metadata = { title: "Comments" };
 export const dynamic = "force-dynamic";

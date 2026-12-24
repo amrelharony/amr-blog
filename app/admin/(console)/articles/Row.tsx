@@ -1,5 +1,4 @@
 "use client";
-import { useState, type MouseEvent, type SyntheticEvent } from "react";
 import Link from "next/link";
 import Icon from "@/components/admin/Icon";
 import Menu from "@/components/admin/Menu";
@@ -11,31 +10,19 @@ import { markWords, missingWords, type ArticleRow, type ListState, type Order } 
 import Plate from "./Plate";
 import type { Work } from "./work";
 
-/** Focus goes back to the menu's button first, so that it is still there after a question. */
-const act = (run: () => unknown) => (e: MouseEvent<HTMLElement>) => {
-  e.currentTarget.closest(".adm-menu")?.querySelector<HTMLElement>(":scope > button")?.focus({ preventScroll: true });
-  void run();
-};
-
 function Actions({ row, work }: { row: ArticleRow; work: Work }) {
-  // The list opens upwards where there is no room for it below.
-  const [up, setUp] = useState(false);
-  const place = (e: SyntheticEvent<HTMLElement>) => {
-    const { top, bottom } = e.currentTarget.getBoundingClientRect();
-    setUp(window.innerHeight - bottom < 340 && top > 340);
-  };
   if (work.busy.has(row.id)) return <span className="ar-menu"><span className="adm-spin" role="status" aria-label="Saving" /></span>;
   return (
-    <span className="ar-menu" onPointerDown={place} onFocus={place}>
-      <Menu label={`More for “${row.title}”`} small up={up}>
+    <span className="ar-menu">
+      <Menu label={`More for “${row.title}”`} small>
         <Link href={`/admin/write/${row.id}`} prefetch={false}><Icon name="write" size={17} />Edit</Link>
         {row.published && <a href={`/p/${row.slug}`} target="_blank" rel="noopener"><Icon name="out" size={17} />Open on the site</a>}
-        {row.state !== "draft" && <button type="button" onClick={act(() => work.copyLink(row))}><Icon name="link" size={17} />Copy the link</button>}
+        {row.state !== "draft" && <button type="button" onClick={() => void work.copyLink(row)}><Icon name="link" size={17} />Copy the link</button>}
         <Link href={`/admin/write?copy=${row.id}`} prefetch={false}><Icon name="copy" size={17} />Make a copy</Link>
         <hr />
-        {!row.published && <button type="button" onClick={act(() => work.publish([row]))}><Icon name="live" size={17} />{row.state === "draft" ? "Publish" : "Publish now"}</button>}
-        {row.state !== "draft" && <button type="button" onClick={act(() => work.takeOffline([row]))}><Icon name="ban" size={17} />{row.published ? "Take offline" : "Cancel the schedule"}</button>}
-        <button type="button" className="danger" onClick={act(() => work.remove([row]))}><Icon name="trash" size={17} />Delete</button>
+        {!row.published && <button type="button" onClick={() => void work.publish([row])}><Icon name="live" size={17} />{row.state === "draft" ? "Publish" : "Publish now"}</button>}
+        {row.state !== "draft" && <button type="button" onClick={() => void work.takeOffline([row])}><Icon name="ban" size={17} />{row.published ? "Take offline" : "Cancel the schedule"}</button>}
+        <button type="button" className="danger" onClick={() => void work.remove([row])}><Icon name="trash" size={17} />Delete</button>
       </Menu>
     </span>
   );

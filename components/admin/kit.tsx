@@ -109,9 +109,9 @@ export function Notice({ tone = "info", icon, title, action, children }: {
   );
 }
 
-export function Empty({ icon = "spark", title, action, children }: { icon?: IconName; title: ReactNode; action?: ReactNode; children?: ReactNode }) {
+export function Empty({ icon = "spark", tone, title, action, children }: { icon?: IconName; /** For an empty list that is good news. */ tone?: "ok"; title: ReactNode; action?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="adm-empty">
+    <div className={`adm-empty ${tone ?? ""}`}>
       <Icon name={icon} size={30} />
       <b>{title}</b>
       {children && <p>{children}</p>}

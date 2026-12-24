@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADMIN_UUID } from "@/lib/constants";
-import { address, answered, cannot, commentSearch, firstShow, nameOf, reach, readId, readShow, repliesUnder, underHidden, undoSteps, withReplies, type CommentStatus, type Node } from "./comments";
+import { address, answered, cannot, commentSearch, firstShow, nameOf, reach, readId, readShow, repliesUnder, underHidden, undoSteps, withReplies, type CommentStatus, type Node, unanswered } from "./comments";
 
 const node = (id: string, parent_id: string | null = null, status: CommentStatus = "approved", author_id: string | null = null): Node => ({ id, parent_id, status, author_id, article_id: "a" });
 //  a ─ b ─ d
@@ -83,5 +83,18 @@ describe("words", () => {
   it("explains a refusal", () => {
     expect(cannot("rate limit: too many comments, please slow down")).toContain("five replies");
     expect(cannot("something else")).toBe("something else");
+  });
+});
+
+describe("what still wants an answer", () => {
+  const said = (id: string, parent_id: string | null, author_id: string | null, hour: number) => ({ id, parent_id, author_id, created_at: `2026-12-20T${String(hour).padStart(2, "0")}:00:00Z` });
+  it("counts what readers wrote after the last answer in the same thread", () => {
+    const rows = [said("a", null, null, 1), said("b", "a", ADMIN_UUID, 2), said("c", "b", "reader", 3), said("d", null, "reader", 4)];
+    expect(unanswered(rows)).toBe(2);
+    expect(unanswered(rows.slice(0, 2))).toBe(0);
+    expect(unanswered([])).toBe(0);
+  });
+  it("knows a thread whose first comment is older than what was read", () => {
+    expect(unanswered([said("b", "old", null, 1), said("c", "old", ADMIN_UUID, 2)])).toBe(0);
   });
 });
