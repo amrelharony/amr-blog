@@ -1,0 +1,23 @@
+/* Site health. */
+.he-sum { display: flex; align-items: center; gap: 18px }
+.he-sum > svg { width: 46px; height: 46px; stroke-width: 1.2; color: var(--tone, var(--ok)) }
+.he-sum b { display: block; font: 400 23px/1.25 var(--serif); letter-spacing: -.01em }
+.he-sum p { color: var(--sub); text-wrap: pretty }
+.he-area { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 28px; padding-top: 22px; border-top: 1px solid var(--border) }
+.he-area > h2 { font: 400 19px/1.3 var(--serif); padding-top: 13px }
+.he-check { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 2px 14px; padding: 14px 0; border-top: 1px solid var(--border); scroll-margin: 90px }
+.he-check:first-child { border-top: 0 }
+.he-check > svg { margin-top: 2px; color: var(--tone, var(--dim)) }
+.he-check h3 { font-size: 15px; font-weight: 600 }
+.he-check > :is(.body, .steps) { grid-column: 2 / -1 }
+.he-check p { text-wrap: pretty; max-width: 72ch; overflow-wrap: anywhere }
+.he-check .why { font-size: 14px; color: var(--sub); margin-top: 2px }
+.he-check .steps { margin-top: 10px; padding: 13px 16px; border-radius: var(--r-s); background: var(--cardH); font-size: 14.5px }
+.he-check .steps b { font-weight: 600 }
+.adm .he-check ol { list-style: decimal; padding-left: 20px; margin: 6px 0 0; display: grid; gap: 5px }
+.he-check .steps .adm-btn { margin-top: 12px }
+.he-check:target { background: linear-gradient(90deg, transparent, var(--cardH) 12% 88%, transparent) }
+.he-check a.adm-link { font-size: 14px; white-space: nowrap }
+.he-ok { --tone: var(--ok) } .he-warn { --tone: var(--warn) } .he-bad { --tone: var(--bad) }
+@media (max-width: 1080px) { .he-area { grid-template-columns: minmax(0, 1fr); padding-top: 12px } }
+@media (max-width: 900px) { .he-check > a { grid-column: 2; justify-self: start; padding: 4px 0 } }

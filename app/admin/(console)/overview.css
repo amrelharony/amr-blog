@@ -1,0 +1,29 @@
+/* The overview. */
+.ov { display: grid; gap: 18px; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); align-items: start }
+.ov-visits { display: grid; gap: 14px }
+.ov-lead { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 6px 26px }
+.ov-lead > div:first-child b { display: block; font-size: 46px; line-height: 1; font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums }
+.ov-lead > div:first-child span { color: var(--sub) }
+.ov-lead > div:last-child { flex: 1 1 220px; font-size: 14px; color: var(--sub); text-wrap: pretty }
+.ov-lead .adm-delta { font-size: 15px; display: flex }
+.ov-todo > li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 12px; padding: 13px 0 }
+.ov-todo > li:first-child { padding-top: 2px } .ov-todo > li:last-child { padding-bottom: 0 }
+.ov-todo svg { margin-top: 3px; color: var(--tone) }
+.ov-todo .bad { --tone: var(--bad) } .ov-todo .warn { --tone: var(--warn) } .ov-todo .info { --tone: var(--copper) }
+.ov-todo p { text-wrap: pretty; overflow-wrap: anywhere }
+.ov-todo small { display: block; font-size: 13.5px; color: var(--sub) }
+.ov-todo a { grid-column: 2; font-size: 14px; justify-self: start; padding: 3px 0 }
+.ov-top { counter-reset: n }
+.ov-top a { display: flex; align-items: center; gap: 14px; padding: 9px 0 }
+.ov-top a:hover .adm-row-t { color: var(--accent) }
+.ov-top .fb-plate, .adm-plate { width: 66px; height: 46px; flex: none; border-radius: 7px; border: 1px solid var(--border) }
+.ov-top b { font-variant-numeric: tabular-nums; font-weight: 600 }
+.ov-when { flex: none; width: 74px; font-size: 13.5px; color: var(--sub) }
+@media (max-width: 1080px) {
+  .ov { grid-template-columns: minmax(0, 1fr) }
+  .ov > .adm-stack { display: contents }
+  .ov .ov-first { order: -1 }
+}
+@media (max-width: 900px) {
+  .ov-lead > div:first-child b { font-size: 38px }
+}

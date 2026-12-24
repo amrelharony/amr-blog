@@ -78,7 +78,8 @@ function CommunityNav({ pathname }: { pathname: string }) {
 
 export default function SiteControls() {
   const pathname = usePathname();
-  if (/^\/(admin|auth|review)(\/|$)/.test(pathname)) {
+  if (/^\/admin(\/|$)/.test(pathname)) return null; // the console has its own menu and finder
+  if (/^\/(auth|review)(\/|$)/.test(pathname)) {
     return (
       <div className="site-controls">
         <CommandPalette />
