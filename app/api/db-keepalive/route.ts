@@ -38,12 +38,17 @@ export async function GET(req: NextRequest) {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     // 2. Auto-publish any scheduled posts now due
-    await fetch(`${SB_URL}/rest/v1/rpc/publish_scheduled_posts`, {
+    //    A failure is reported at the end (502), after the remaining steps have run,
+    //    so the GitHub Actions run that called this goes red instead of green.
+    const publishError = await fetch(`${SB_URL}/rest/v1/rpc/publish_scheduled_posts`, {
       method: "POST",
       headers: sbHeaders,
       body: "{}",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    }).catch(() => {});
+    }).then(
+      (res) => (res.ok ? null : `HTTP ${res.status}`),
+      (err: Error) => err.message,
+    );
     // 3. Refresh ISR so newly-published scheduled posts appear
     revalidatePath("/");
     revalidatePath("/thoughts");
@@ -126,10 +131,13 @@ export async function GET(req: NextRequest) {
     logEvent("cron.keepalive.end", {
       ok: ping.ok,
       pingStatus: ping.status,
+      publishError,
       notified,
       resumed,
       durationMs: Date.now() - started,
     });
+    if (publishError)
+      return NextResponse.json({ ok: false, error: `publish_scheduled_posts: ${publishError}`, ts }, { status: 502 });
     return NextResponse.json({ ok: ping.ok, status: ping.status, ts });
   } catch (err) {
     logEvent("cron.keepalive.error", {
