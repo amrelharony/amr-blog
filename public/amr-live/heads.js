@@ -1,4 +1,4 @@
-// His head turns for real. Twelve drawn heads (heads.webp) lie on a plane: how far he looks to the side, from
+// His head turns for real. Thirteen drawn heads (heads.webp) lie on a plane: how far he looks to the side, from
 // -1 to 1, and from -1, up, to 1, down. The one that looks straight ahead is put together in live.js and lies in
 // the middle. Every head has the same knots on it (heads.json), so in between he has a face between those around
 // that point, and one picture gives way to the next on the same face.
@@ -6,7 +6,7 @@
 const ROWS = [
   [['up', -1], ['up-half', -.55], ['up-front', 0], ['up-right', 1]],
   [['left', -1], ['left-half', -.55], ['', 0], ['right-half', .35], ['right', 1]],
-  [['down', -1], ['down-half', -.55], ['down-front', 0], ['down-right', 1]]
+  [['down', -1], ['down-half', -.55], ['down-front', 0], ['down-right-half', .55], ['down-right', 1]]
 ];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -42,7 +42,7 @@ export function openHeads(image, arrived) {
   })().catch(() => { asked = undefined; return false; });
 }
 
-// What he says and feels while his head is turned (faces.webp, faces.json): the middle of a face, laid over the head.
+// What he says and feels while his head is turned or lowered (faces.webp, faces.json): the middle of a face, laid over the head.
 // Every one of these hangs on the knots of the head it was made for, so it goes along with every head on that side.
 let felt = null, sought;
 export const faces = () => felt;
@@ -82,9 +82,12 @@ export function feeling(eyes, brows, mouth) {
   if (/^(?:proud|cheeky|half-left|half-right)$/.test(mouth)) return 'proud';
   return mouth === 'rest' ? 'plain' : mouth === 'smile' ? 'closed' : '';
 }
-/** The set that a head takes them from, and what that set calls it: [set, name], or null for a head that looks up or down at us. */
+// A head that looks down has fewer of them. These come closest.
+export const LOW = { oo: 'oh', f: 'm', plain: 'closed', proud: 'closed', doubtful: 'm', stern: 'm', worried: 'm', laugh: 'ah' };
+/** The set that a head takes them from, and what that set calls it: [set, name], or null for a head that looks up at us. */
 export function worn(head, name) {
-  if (!felt || !name || !head || head.endsWith('-front')) return null;
+  if (!felt || !name || !head || head === 'up-front') return null;
+  if (head.startsWith('down')) return [head === 'down-front' ? 'f' : head.includes('right') ? 'e' : 'd', LOW[name] ?? name];
   const set = head.includes('right') ? 'r' : head.startsWith('up') && Object.hasOwn(felt.sets.u.faces, name) && name !== 'plain' ? 'u' : 'l';
   return Object.hasOwn(felt.sets[set].faces, name) ? [set, name] : null;
 }

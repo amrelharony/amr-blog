@@ -3,7 +3,7 @@
 // travels from one gesture to the next, the eyes lead the head, and he breathes between.
 // amr-sprite.js decides what he does and when; this file decides how it looks.
 // Measures are units of the 192 × 256 stage. Left and right are those of the screen.
-import { takes, keeps, again, alike, cue, sheet as drawn, ready, prepare, fetchAhead } from './takes.js';
+import { takes, keeps, again, alike, cue, sheet as drawn, known as movement, has, through, gone, ready, prepare, fetchAhead } from './takes.js';
 export { prepare, fetchAhead };
 export * from './wind.js';
 /** Where he holds on to an edge while he climbs, as a share of the height of his stage. And where these files are. */
@@ -252,13 +252,19 @@ export { acts, alias, beat, decks };
 export const supports = name => name === 'walk' || find(name) !== null || ready(name);
 export { ready };
 /** Whether a movement is played from a drawn sheet, once that is loaded. */
-export const played = name => Object.hasOwn(takes, name);
+export const played = has;
+/** Where his open palm is in a beat, in units of his stage, and how long it takes to get there. */
+export function palm(name, index) {
+  if (!name.startsWith('with-') || !ready(name)) return null;
+  const { sheet, cell, move } = cue(takes.with[index]);
+  return { place: drawn(sheet).palms[cell], time: move };
+}
 /** What someone finds who goes on pressing his name. */
 export const gallery = Object.freeze('snap dance laugh count strong joke whistle good-luck selfie jump sneeze gift microphone flashlight medal wow love meet ears eyes facepalm sunglasses phew goodbye'.split(' '));
 /** How long each beat lasts, the beat that a long press keeps and the one a lasting reaction repeats from. */
 export function timing(name) {
   if (name === 'walk') return { times: [900], hold: 0, loop: 0 };
-  if (ready(name)) return { times: takes[name].map(line => cue(line).time), hold: keeps[name] ?? takes[name].length - 1, loop: again[name] ?? -1, take: true };
+  if (ready(name)) { const own = movement(name), lines = takes[own]; return { times: lines.map(line => cue(line).time), hold: keeps[own] ?? lines.length - 1, loop: again[own] ?? -1, take: true }; }
   const act = find(name);
   return act && { times: act.map(line => beat(line).time), hold: holds[name] ?? 0, loop: loops[name] ?? (/^(say|with)-/.test(name) ? 0 : -1) };
 }
@@ -293,10 +299,11 @@ uniform vec4 stage; in vec2 at, from, kind; in vec4 frame; out vec2 uv; flat out
 void main() { uv = from; box = frame; sheet = kind.x; seen = kind.y; vec2 place = (at - stage.xy) / stage.zw; gl_Position = vec4(place.x * 2. - 1., 1. - place.y * 2., 0., 1.); }`;
 const FRAGMENT = `#version 300 es
 precision mediump float;
-uniform sampler2D live, face, film, turned, felt; in vec2 uv; flat in float sheet; flat in vec4 box; in float seen; out vec4 color;
+uniform sampler2D live, face, film, turned, felt, film2, film3, film4; in vec2 uv; flat in float sheet; flat in vec4 box; in float seen; out vec4 color;
 void main() {
   if (uv.x < box.x || uv.y < box.y || uv.x > box.z || uv.y > box.w) discard; // the picture next to it
-  color = (sheet < .5 ? texture(live, uv) : sheet < 1.5 ? texture(face, uv) : sheet < 2.5 ? texture(film, uv) : sheet < 3.5 ? texture(turned, uv) : texture(felt, uv)) * seen; }`;
+  if (sheet > 8.) { color = vec4(seen); return; }
+  color = (sheet < .5 ? texture(live, uv) : sheet < 1.5 ? texture(face, uv) : sheet < 2.5 ? texture(film, uv) : sheet < 3.5 ? texture(turned, uv) : sheet < 4.5 ? texture(felt, uv) : sheet < 5.5 ? texture(film2, uv) : sheet < 6.5 ? texture(film3, uv) : texture(film4, uv)) * seen; }`;
 const FLOATS = 10, vertices = new Float32Array(FLOATS * 21000);
 /** What a canvas shows of the world around him: left, top, width and height. An umbrella needs more of it than he does. */
 const STAGE = [0, 0, 192, 256];
@@ -305,7 +312,7 @@ function start() {
   if (gl) return !broken;
   const canvas = document.createElement('canvas');
   canvas.width = 384; canvas.height = 512;
-  gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
+  gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: true, powerPreference: 'low-power' });
   if (!gl) { broken = true; return false; }
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); broken = true; });
   canvas.addEventListener('webglcontextrestored', () => { if (build() && art) upload(); });
@@ -333,10 +340,11 @@ function build() {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  ['live', 'face', 'film', 'turned', 'felt'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, name), i));
+  ['live', 'face', 'film', 'turned', 'felt', 'film2', 'film3', 'film4'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, name), i));
   view = gl.getUniformLocation(program, 'stage');
   textures = [];
   films.clear();
+  for (const slot of slots) slot.image = null;
   return true;
 }
 function texture(unit, image) {
@@ -346,19 +354,23 @@ function texture(unit, image) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
   for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
 }
-// The last few pictures of whole figures stay with the graphics card.
-const films = new Map();
-function project(image) {
-  textures[2] = films.get(image);
-  if (!textures[2]) {
-    texture(2, image);
-    if (films.size > 5) { const [oldest, made] = films.entries().next().value; gl.deleteTexture(made); films.delete(oldest); }
-  } else {
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, textures[2]);
-    films.delete(image);
+// The last few pictures of whole figures stay with the graphics card, and four of them can be used at once.
+const films = new Map(), slots = [2, 5, 6, 7].map(unit => ({ unit, image: null }));
+/** Puts a picture on the unit that was not used for longest, unless it still has one. */
+function film(image) {
+  let i = slots.findIndex(slot => slot.image === image);
+  if (i < 0) {
+    i = 0;
+    const slot = slots[0], made = films.get(image);
+    if (made) { gl.activeTexture(gl.TEXTURE0 + slot.unit); gl.bindTexture(gl.TEXTURE_2D, made); films.delete(image); }
+    else { textures[slot.unit] = undefined; texture(slot.unit, image); }
+    slot.image = image;
+    films.set(image, made ?? textures[slot.unit]);
+    if (films.size > 7) { const [oldest, gone] = films.entries().next().value; gl.deleteTexture(gone); films.delete(oldest); for (const other of slots) if (other.image === oldest) other.image = null; }
   }
-  films.set(image, textures[2]);
+  const [slot] = slots.splice(i, 1);
+  slots.push(slot);
+  return slot.unit;
 }
 function upload() {
   texture(0, art.sheet);
@@ -366,10 +378,32 @@ function upload() {
   if (heads()) texture(3, heads().picture);
   if (faces()) texture(4, faces().picture);
 }
-/** Loads his twelve turned heads, for later. Without them his own one bends. */
+/** Loads his thirteen turned heads, for later. Without them his own one bends. */
 export const turnHeads = () => openHeads(picture, () => { if (gl && !broken && art) texture(3, heads().picture); });
 /** Loads what he says and feels while his head is turned, for later. */
 export const turnFaces = () => openFaces(picture, () => { if (gl && !broken && art) { texture(3, heads().picture); texture(4, faces().picture); } });
+
+// Corners that are laid over what is there, that cut a hole into it, or that go under it where such a hole is.
+let runs = [], mode = 'over';
+function lay(next) {
+  if (count > (runs.at(-1)?.[1] ?? 0)) runs.push([mode, count]);
+  mode = next;
+}
+function clean() { count = 0; runs = []; mode = 'over'; }
+const LAYING = { over: () => [gl.ONE, gl.ONE_MINUS_SRC_ALPHA], cut: () => [gl.ZERO, gl.ONE_MINUS_SRC_ALPHA], under: () => [gl.ONE_MINUS_DST_ALPHA, gl.ONE], behind: () => [gl.ONE_MINUS_DST_ALPHA, gl.ONE] };
+function flush() {
+  lay('over');
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices.subarray(0, count * FLOATS));
+  let from = 0;
+  for (const [how, to] of runs) {
+    gl.blendFunc(...LAYING[how]());
+    if (how === 'cut') { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 1); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
+    else if (how === 'under') { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 1, 1); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); }
+    else gl.disable(gl.STENCIL_TEST);
+    gl.drawArrays(gl.TRIANGLES, from, to - from);
+    from = to;
+  }
+}
 
 const point = new Float64Array(2), frame = new Float32Array(4);
 const within = (width, height, x, y, w, h) => frame.set([x / width, y / height, (x + w) / width, (y + h) / height]);
@@ -415,6 +449,20 @@ function limb(side, name) {
   known.set(key, found);
   return found;
 }
+/** The arm of a drawn figure, cut out of its picture, so that it can go on to where the next one has it. */
+function drawnArm(sheet, cell, side) {
+  const i = side === 'l' ? 0 : 1, joints = sheet.arms?.[cell]?.[i], right = side === 'r';
+  if (!joints) return null;
+  const limbs = sheet.limbs ??= new Map(), key = cell + side;
+  if (limbs.has(key)) return limbs.get(key);
+  const part = ([x, y, w, h, left, top]) => ({ x, y, w, h, left: sheet.stage[0] + left / 2, top: sheet.stage[1] + top / 2, image: sheet.image, size: sheet.size, scale: 2 });
+  const hand = sheet.hands[cell]?.[i], [, , , , , , , , reach, behind] = joints;
+  const found = { name: `${sheet.name}#${cell + 1}`, part: part(sheet.cells[cell]), alone: hand ? part(hand) : null, bones: bones(joints, right), hand: reach, right, drawn: true, tucked: !hand, thing: sheet.name === 'coffee' && !right ? 'coffee' : '', behind: !!behind };
+  limbs.set(key, found);
+  return found;
+}
+/** What an arm holds. */
+const thing = arm => arm.thing ?? (objects.has(arm.name) ? same[arm.name] ?? arm.name : '');
 const BEHIND = [66, 97, 60, 123, 76, 136, 90, 138];
 const turned = (from, to) => ((to - from) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
 const elbow = b => turned(b[2], b[4]), wrist = b => turned(b[4], b[6]);
@@ -426,11 +474,12 @@ function hinge(from, to) {
 const FOLDED = 2.6;
 /** Whether a hand can be seen without the picture of its arm. */
 const shows = arm => !hidden(arm) && (!objects.has(arm.name) || !!arm.alone);
-const hidden = arm => arm.name === 'pocket' || arm.name === 'pockets';
+const hidden = arm => arm.name === 'pocket' || arm.name === 'pockets' || !!arm.tucked;
 /** The way from one position of the arm to another. The hand follows the arm. */
 function travel(a, b, t, out, first = 0, end = 1) {
   const go = v => { const from = ease(first); return (ease(mix(first, end, clamp(v, 0, 1))) - from) / (ease(end) - from); };
-  const s = go(t * 1.12), f = go(t * 1.12 - .05), h = go(t * 1.15 - .15);
+  // The hand comes last, unless the arm is on its way through.
+  const whole = first === 0 && end === 1, s = go(whole ? t * 1.12 : t), f = whole ? go(t * 1.12 - .05) : s, h = whole ? go(t * 1.15 - .15) : s;
   out[0] = mix(a[0], b[0], s); out[1] = mix(a[1], b[1], s);
   const upper = turned(a[2], b[2]), fore = upper + hinge(elbow(a), elbow(b)), hand = fore + wrist(b) - wrist(a);
   // Seen from the front, a forearm that swings up comes toward the viewer and looks shorter.
@@ -445,7 +494,8 @@ function travel(a, b, t, out, first = 0, end = 1) {
  * A picture of a sleeve only bends a little before it looks torn.
  */
 function path(start, first, to) {
-  // A hand in a pocket is not in its picture.
+  // A hand in a pocket is not in its picture, and stays there if it can.
+  if (hidden(first) && hidden(to)) return { leave: 1, change: .5 };
   const now = [], off = b => Math.abs(turned(elbow(now), elbow(b))) + Math.abs(Math.log(now[5] / b[5])) * .6;
   let leave = hidden(first) ? .1 : 1, arrive = 0;
   for (let t = .04; t < 1; t += .04) {
@@ -454,9 +504,12 @@ function path(start, first, to) {
     if (off(to.bones) > BENT) arrive = t;
   }
   if (hidden(to)) { leave = Math.min(leave, .3); arrive = Math.max(arrive, .74); }
-  return leave < 1 && arrive > leave ? { leave, change: Math.min(.9, arrive) } : { leave: 1, change: clamp(arrive, .4, .9) };
+  // In front of his own sleeve a hand is in the picture of that sleeve, and an arm that points at us is too short to be stretched.
+  if (folded(first)) leave = Math.min(leave, .02);
+  if (folded(to)) arrive = Math.max(arrive, .86);
+  return leave < 1 && arrive > leave ? { leave, change: Math.min(.92, arrive) } : { leave: 1, change: clamp(arrive, .4, .9) };
 }
-const BENT = .22;
+const BENT = .22, folded = arm => !!arm.drawn && (Math.abs(elbow(arm.bones)) > 1.9 || arm.bones[5] < 15);
 const STATIONS = [-1, -.5, 0, .2, .4, .6, .75, .88, 1, 1.12, 1.25, 1.45, 1.65, 1.82, 2, 2.2, 2.5, 2.8, 3, 3.35, 3.7, 4];
 const across = [-1, -.84, 0, .84, 1];
 const places = [new Float64Array(STATIONS.length * 3), new Float64Array(STATIONS.length * 3)];
@@ -481,10 +534,10 @@ function skeleton(b, hand, out, own = b) {
 }
 /** A strip of a picture, laid along other points than the ones it was drawn on. */
 function ribbon(part, from, to, count, wide, seen, mirrored, place) {
-  const [width, height] = art.size, k = art.scale;
+  const { image, size: [width, height] = art.size, scale: k = art.scale } = part;
   let n = 0;
   for (let i = 0; i < count; i++) for (const v of across) {
-    const o = i * 3, w = wide(i) * v;
+    const o = i * 3, w = wide(i, v) * v;
     const ux = from[o] - Math.sin(from[o + 2]) * w, uy = from[o + 1] + Math.cos(from[o + 2]) * w;
     place(to[o] - Math.sin(to[o + 2]) * w, to[o + 1] + Math.cos(to[o + 2]) * w);
     net[n++] = point[0]; net[n++] = point[1];
@@ -493,12 +546,50 @@ function ribbon(part, from, to, count, wide, seen, mirrored, place) {
     net[n++] = seen(i, v);
   }
   within(width, height, part.x - 1, part.y - 1, part.w + 2, part.h + 2);
-  weave(0, across.length - 1, count - 1);
+  weave(image ? film(image) : 0, across.length - 1, count - 1);
 }
+/** Cuts an arm out of the picture it is in, a little further than it goes. */
+function cutArm(arm, side, bend, seen) {
+  if (seen <= .003) return;
+  const place = (x, y) => bend(side < 0 ? x : 2 * MIDDLE - x, y), line = skeleton(arm.bones, 12, places[0]);
+  let n = 0;
+  for (let i = 0; i < STATIONS.length; i++) for (const v of across) {
+    const o = i * 3, w = (WIDE(STATIONS[i]) + 2.2) * v, u = STATIONS[i];
+    place(line[o] - Math.sin(line[o + 2]) * w, line[o + 1] + Math.cos(line[o + 2]) * w);
+    net[n++] = point[0]; net[n++] = point[1]; net[n++] = net[n++] = 0;
+    // His shoulder stays.
+    net[n++] = Math.abs(v) === 1 || u > 2.2 ? 0 : seen * clamp((u - .1) * 3, 0, 1);
+  }
+  frame.fill(0);
+  weave(WHITE, across.length - 1, STATIONS.length - 1);
+  // A bent sleeve bulges at the elbow, and the cuff is wider than the wrist.
+  const [sx, sy, a1, l1, a2, l2] = arm.bones, ex = sx + Math.cos(a1) * l1, ey = sy + Math.sin(a1) * l1, bent = Math.min(1, Math.abs(elbow(arm.bones)) + Math.max(0, 1 - l2 / 20));
+  for (const [x, y, r] of [[ex, ey, mix(11, 16, bent)], [ex + Math.cos(a2) * l2, ey + Math.sin(a2) * l2, mix(11.5, 14.5, bent)]]) {
+    n = 0;
+    for (const v of [0, .84, 1]) for (let i = 0; i <= 12; i++) {
+      place(x + Math.cos(i * Math.PI / 6) * r * v, y + Math.sin(i * Math.PI / 6) * r * v);
+      net[n++] = point[0]; net[n++] = point[1]; net[n++] = net[n++] = 0; net[n++] = v === 1 ? 0 : seen;
+    }
+    weave(WHITE, 12, 2);
+  }
+  if (arm.alone) for (let i = 0; i < 8; i++) { const x = Math.cos(i * Math.PI / 4) * 2.4, y = Math.sin(i * Math.PI / 4) * 2.4; drawHand(arm, arm.bones, seen, (u, v) => place(u + x, v + y)); }
+}
+/** How much wider this figure is than the plain body that fills it in, at this place. */
+function broader(hips, x, y) {
+  if (!hips) return 0;
+  const [first, by, left, right] = hips, at = clamp((y - first) / by, 0, left.length - 1), i = Math.min(left.length - 2, Math.floor(at)), out = clamp((x - 95) / 26, -1, 1), side = out < 0 ? left : right;
+  return mix(side[i], side[i + 1], at - i) * Math.abs(out);
+}
+const WHITE = 9;
+/** Half as wide as a sleeve in a drawn figure. */
+const WIDE = u => mix(12, 10.6, clamp(u / 2, 0, 1));
+/** Next to a sleeve that hangs down is the jacket, which is not to come along. */
+const CLOSE = (u, v) => v < 0 ? mix(12, 9, clamp(u * 3, 0, 1)) : WIDE(u);
+const hangs = b => Math.sin(b[2]) > .85 && Math.sin(b[4]) > .8;
 /** A sleeve or a trouser leg that follows other bones. It fades into the jacket along its sides. */
-function strip(part, own, goal, room, wide, seen, sides, mirrored, place) {
-  ribbon(part, skeleton(own, room, places[0]), skeleton(goal, room, places[1], own), STATIONS.length, i => wide(STATIONS[i]),
-    (i, v) => STATIONS[i] === -1 || STATIONS[i] < sides && Math.abs(v) === 1 ? 0 : seen, mirrored, place);
+function strip(part, own, goal, room, wide, seen, sides, mirrored, place, end = 9) {
+  ribbon(part, skeleton(own, room, places[0]), skeleton(goal, room, places[1], own), STATIONS.length, (i, v) => wide(STATIONS[i], v),
+    (i, v) => STATIONS[i] === -1 || STATIONS[i] > end || STATIONS[i] < sides && Math.abs(v) === 1 ? 0 : seen, mirrored, place);
 }
 /**
  * The upper and the lower half of a sleeve, each straight and with a round end at the elbow. They turn
@@ -511,24 +602,26 @@ const HALVES = [
 ];
 // The joints of an arm are not in the middle of its sleeve: so far to the side is it, at the shoulder, the elbow and the wrist.
 const MIDST = [3.4, 3.8, .6];
-function sleeves(now, seen, place) {
-  const [sx, sy, a1, l1, a2, l2] = now, turn = [Math.sin(a1), -Math.cos(a1), Math.sin(a2), -Math.cos(a2)];
+/** `drawn` is how far the hand is one of a drawn figure. Its cuff is narrower, and the end of the sleeve lies along it. */
+function sleeves(now, seen, place, drawn = 0) {
+  const [sx, sy, a1, l1, a2, l2, a3] = now, turn = [Math.sin(a1), -Math.cos(a1), Math.sin(a2), -Math.cos(a2)];
   const ex = sx + Math.cos(a1) * l1, ey = sy + Math.sin(a1) * l1, wx = ex + Math.cos(a2) * l2, wy = ey + Math.sin(a2) * l2;
   const spots = [[sx + turn[0] * MIDST[0], sy + turn[1] * MIDST[0]], [ex + turn[0] * MIDST[1], ey + turn[1] * MIDST[1]], [wx + turn[2] * MIDST[2], wy + turn[3] * MIDST[2]]];
+  const narrow = f => 1 - .2 * drawn * f * f, slant = clamp(turned(a2, a3), -.8, .8) * drawn;
   HALVES.forEach(({ name, zero, long, lines }, half) => {
     const [x, y] = spots[half], [u, v] = spots[half + 1], angle = Math.atan2(v - y, u - x), reach = Math.hypot(u - x, v - y), [from, to] = places, part = art.parts[name];
     lines.forEach(([f, , more = 0], i) => {
       from[i * 3] = 9.5; from[i * 3 + 1] = zero + f * long + more; from[i * 3 + 2] = Math.PI / 2;
-      to[i * 3] = x + Math.cos(angle) * (f * reach + more); to[i * 3 + 1] = y + Math.sin(angle) * (f * reach + more); to[i * 3 + 2] = angle;
+      to[i * 3] = x + Math.cos(angle) * (f * reach + more); to[i * 3 + 1] = y + Math.sin(angle) * (f * reach + more); to[i * 3 + 2] = angle + (half ? slant * f ** 3 : 0);
     });
-    ribbon(part, from, to, lines.length, i => lines[i][1], (i, v) => i === 0 && !half || Math.abs(v) === 1 ? 0 : seen, false, place);
+    ribbon(part, from, to, lines.length, i => lines[i][1] * (half ? narrow(lines[i][0]) : 1), (i, v) => i === 0 && !half || Math.abs(v) === 1 ? 0 : seen, false, place);
   });
 }
 /** Only the hand of an arm's picture, with the cuff and what it holds. */
 const CUFF = STATIONS.indexOf(1.65);
 function drawHand(arm, now, seen, place) {
   if (seen <= .003) return;
-  const reach = room(arm.hand), goal = Float64Array.from(now);
+  const reach = room(arm.hand) + (arm.drawn ? 6 : 0), goal = Float64Array.from(now);
   goal[7] = arm.bones[7];
   if (arm.alone) {
     // Cut out without its sleeve, together with what it holds. Things do not bend.
@@ -549,9 +642,15 @@ function drawArm(arm, now, side, bend, seen) {
   const place = (x, y) => bend(side < 0 ? x : 2 * MIDDLE - x, y);
   if (arm.hands) {
     const { hands: [one, other], turn } = arm;
-    sleeves(now, seen, place);
+    sleeves(now, seen, place, mix(one.drawn ? 1 : 0, other.drawn ? 1 : 0, turn));
     drawHand(one, now, seen * clamp((1 - turn) * 2, 0, 1), place);
     drawHand(other, now, seen * clamp(turn * 2, 0, 1), place);
+    return;
+  }
+  if (arm.drawn) {
+    // What is behind the sleeve is in the picture too, so it is cut out closely, and the hand comes on its own.
+    strip(arm.part, arm.bones, now, room(arm.hand), hangs(arm.bones) ? CLOSE : WIDE, seen, 9, arm.right, place, arm.tucked ? 2.3 : 1.85);
+    if (arm.alone) drawHand(arm, now, seen, place);
     return;
   }
   const reach = room(arm.hand), cuff = Math.min(reach, 16), goal = arm.goal ??= new Float64Array(8);
@@ -626,13 +725,16 @@ export function create(canvas, feel = () => null) {
   let name = 'rest', still = false, sitting = 0, clock = Math.random() * 60, hopping = 0, started = false;
   let move = '', moved = 0, lip = null, stress = 0, leaf = null, deck = null, prop = null;
   let worn = false, sway = 0, look = null, lookUntil = 0, wander = null, blinkAt = 1.5, blinking = -1, shiftAt = 2, fidgetAt = 9, glanceAt = 3, tilt = null, roomy = STAGE;
-  let lookedAt = 0, hiddenNow = false, steps = 0, pace = 0, film = null, take = null, parting = null, flipped = false, musing = null, leftward = false, before = null, fade = 1, fadeTime = .14, shown = 'live';
+  let lookedAt = 0, hiddenNow = false, steps = 0, pace = 0, portrait = null, take = null, parting = null, flipped = false, musing = null, leftward = false, before = null, fade = 1, fadeTime = .14, shown = 'live';
   const ghost = document.createElement('canvas');
   let stage = STAGE, fine = canvas.height, goal = null;
   const aimed = spring(), turn = { x: spring(), y: spring() }, facing = { now: '', before: '', t: 1 };
   // What his turned head says or feels, and what it did before.
   const mood = { now: '', before: '', t: 1, time: .14, chin: 0 };
   let passing = null, attentive = 0;
+  // On some sheets only his body is drawn. His own head goes along on it, so that it can speak, look and blink.
+  const headed = () => shown === 'take' && !!take.sheet.heads;
+  let bare = false, plain = false, left = null;
 
   /** As many pixels as the 256 units of his height get. */
   function size(pixels) {
@@ -671,16 +773,21 @@ export function create(canvas, feel = () => null) {
   }
   /** Sends an arm to another gesture, by way of his back if it comes with an object or leaves one. */
   function send(side, to) {
-    const next = limb(side, to), arm = arms[side];
-    if (!arm || still) { arms[side] = { now: next.bones.slice(), from: next.bones, to: next, seen: next, old: null, t: 1, time: 1, via: 0, back: false }; return; }
+    swingTo(side, limb(side, to));
+  }
+  const settled = next => ({ now: next.bones.slice(), from: next.bones, to: next, seen: next, old: null, mixed: 1, t: 1, time: 1, via: 0, back: false });
+  /** The same for any arm. `pace` is how long it takes, if that is given, and which part of a movement without a stop this is. */
+  function swingTo(side, next, pace) {
+    const arm = arms[side];
+    if (!arm || still) { arms[side] = settled(next); return; }
     if (arm.to === next) return;
     // On his head they stay where they are, and only the hands go.
-    const was = arm.seen.name || arm.to.name, worn = to === 'headphones' ? was === 'ears' : was === 'headphones' && to === 'ears';
-    const thing = !worn && (objects.has(to) && (same[to] ?? to) !== (same[was] ?? was) || objects.has(was) && (same[was] ?? was) !== (same[to] ?? to));
+    const was = arm.seen.name ? arm.seen : arm.to, worn = next.name === 'headphones' ? was.name === 'ears' : was.name === 'headphones' && next.name === 'ears';
+    const other = !worn && thing(next) !== thing(was);
     const start = arm.now.slice();
     const reach = b => [b[0] + Math.cos(b[2]) * b[3] + Math.cos(b[4]) * b[5] + Math.cos(b[6]) * b[7], b[1] + Math.sin(b[2]) * b[3] + Math.sin(b[4]) * b[5] + Math.sin(b[6]) * b[7]];
     const [x, y] = reach(start), [u, v] = reach(next.bones), way = Math.hypot(u - x, v - y);
-    arms[side] = { now: start, from: start, to: next, seen: arm.seen, old: null, mixed: 1, t: 0, time: (worn ? 90 : thing ? 620 : 250 + way * 3.4) / 1000 * between(.94, 1.08), via: thing ? 1 : 0, ...path(start, arm.seen, next), sleeves: { name: '', hands: [held(arm, side), shows(next) ? next : limb(side, 'rest')], turn: 0 }, back: arm.back, wait: side === 'r' && Math.random() < .5 ? .05 : 0 };
+    arms[side] = { now: start, from: start, first: was, to: next, seen: arm.seen, old: null, mixed: 1, t: 0, time: pace ? other ? Math.max(.52, pace.time) : pace.time : (worn ? 90 : other ? 620 : 250 + way * 3.4) / 1000 * between(.94, 1.08), glide: pace?.glide ?? [0, 1], via: other ? 1 : 0, ...path(start, arm.seen, next), sleeves: { name: '', hands: [held(arm, side), shows(next) ? next : limb(side, 'rest')], turn: 0 }, back: arm.back, wait: !pace && side === 'r' && Math.random() < .5 ? .05 : 0 };
   }
   function pose(spec) {
     let left = spec, right;
@@ -715,12 +822,13 @@ export function create(canvas, feel = () => null) {
     still = !!options.still;
     if (shown === 'live' && flipped) keep(.2);
     if (shown !== 'live') {
-      const way = shown === 'take' && !still && !flipped && act[0].split(' ')[1] !== 'sit' && take.t >= 1 && take.sheet.ways.get(take.cell + '-r');
-      if (way) before = null, parting = { sheet: take.sheet, cell: take.cell, way: way[0], t: 0, time: .3 };
+      const own = headed(), swings = own && !!arms.l && !still, moving = own && (take.t < 1 || take.loose), way = shown === 'take' && !still && !flipped && act[0].split(' ')[1] !== 'sit' && (own || take.t >= 1) && take.sheet.ways.get(take.cell + '-r');
+      left = way && own ? { x: neckX, y: neckY } : null;
+      if (way) { parting = { sheet: moving ? photo(take.sheet, true, swings) : take.sheet, cell: moving ? 0 : take.cell, way: way[0], t: 0, time: own ? .36 : .3, bare: own, loose: swings, over: own && !swings && { sheet: take.sheet.fronts, cell: take.cell } }; before = null; }
       else keep(.16);
-      shown = 'live'; film = null;
-      if (!still) { arms.l = arms.r = null; body.crouch.x = way ? 0 : 3; }
-      if (way) { send('l', 'rest'); send('r', 'pocket'); }
+      shown = 'live'; portrait = null;
+      if (!still) { if (!way || !swings) arms.l = arms.r = null; body.crouch.x = way ? 0 : 3; }
+      if (way && !swings) { send('l', 'rest'); send('r', 'pocket'); }
     }
     flipped = false;
     const fresh = name !== next || !started;
@@ -761,44 +869,78 @@ export function create(canvas, feel = () => null) {
   }
   /** One figure of a sheet after the other. */
   function playTake(next, index) {
-    const { sheet: name_, cell, move: time } = cue(takes[next][Math.min(index, takes[next].length - 1)]), sheet = drawn(name_);
+    const lines = takes[movement(next)], line = cue(lines[Math.min(index, lines.length - 1)]), { sheet: name_, cell, move: time, eyes, brows, mouth } = line, sheet = drawn(name_), was = shown === 'take' ? take : null, own = !!sheet.heads;
     roomy = sheet.stage; fit(widest(stage, roomy));
-    const flows = shown === 'take' && !still && !flipped && take.sheet === sheet, way = fromJoints(sheet, cell, clamp(time * 1.15 / 1000, .07, .28));
-    if (!way && !flows) keep(shown === 'take' && alike.has(`${take.sheet.name}#${take.cell + 1}>${name_}#${cell + 1}`) ? .3 : .17);
-    else if (flows && take.cell !== cell && !sheet.ways.has(take.cell + '-' + cell)) keep(Math.min(.2, time / 1000));
-    if (shown !== 'take') { shown = 'take'; film = null; arms.l = arms.r = null; prop = deck = leaf = null; worn = false; sitting = 0; move = ''; for (const s of Object.values(body)) s.to = 0; }
-    take = { sheet, from: way ? 'r' : flows ? take.cell : cell, cell, t: way || flows ? 0 : 1, time: way ? clamp(time * 1.15 / 1000, .07, .28) : Math.max(.001, time / 1000) };
+    // One figure flows into the next. If he is still on his way, or they do not know each other, what he looks like now does.
+    const known = !!was && !still && !flipped && was.sheet === sheet, flows = known && (!own || was.t > .9 && (was.cell === cell || sheet.ways.has(was.cell + '-' + cell)));
+    const goals = own && started && !still && !flipped ? [drawnArm(sheet, cell, 'l'), drawnArm(sheet, cell, 'r')] : null, swings = !!(goals?.[0] && arms.l) && !sitting;
+    const soon = own ? clamp(time / 1000, .11, .6) : clamp(time * 1.15 / 1000, .07, .28), ways = flows ? null : leave(sheet, cell, soon, swings);
+    if (!ways && !flows) keep(was && alike.has(`${was.sheet.name}#${was.cell + 1}>${name_}#${cell + 1}`) ? .3 : .17);
+    else if (flows && was.cell !== cell && !sheet.ways.has(was.cell + '-' + cell)) keep(Math.min(.2, time / 1000));
+    // A figure he only passes is no stop.
+    const glide = own ? [was?.through ? .3 : 0, line.through && index < lines.length - 1 ? .7 : 1] : [0, 1], loose = swings && (flows || !!ways);
+    if (parting) parting.glide = glide;
+    // His head goes on from where it is, unless another one is drawn there.
+    const goesOn = !still && started && (flows && own || !!parting?.bare);
+    left = goesOn ? { x: neckX, y: neckY } : null;
+    if (!was) { shown = 'take'; portrait = null; prop = deck = leaf = null; worn = false; sitting = 0; move = ''; for (const s of Object.values(body)) s.to = 0; }
+    take = { sheet, from: ways ? 'r' : flows ? was.cell : cell, cell, ways, t: ways || flows ? 0 : 1, time: ways ? soon : Math.max(.001, time / 1000), glide, through: glide[1] < 1, loose };
+    for (const side of ['l', 'r']) {
+      const to = own && drawnArm(sheet, cell, side);
+      if (loose) swingTo(side, to, take); else arms[side] = to ? settled(to) : null;
+    }
+    if (own) {
+      wander = null; if (name !== next && !next.startsWith('say-') && !free.has(next)) look = null;
+      if (eyes) Object.assign(base, { eyes, brows, mouth });
+      carry(look);
+      if (!goesOn) for (const s of [...Object.values(head), turn.x, turn.y]) { s.x = s.to; s.v = 0; }
+      if (!still && name !== next && Math.random() < .5 && blinking < 0 && !SHUT.has(base.eyes)) blinking = 0;
+      expression(still ? 0 : .11);
+    }
     name = next; started = true;
     paint();
     return true;
   }
+  /** Turns his head to where the drawing has it, and half of the way to what he looks at. */
+  function carry(to) {
+    const [, , roll, x, y] = take.sheet.heads[take.cell], a = to ? mix(x, to.x, .55) : x, b = to ? mix(y, to.y, .55) : y;
+    head.yaw.to = a * .62; head.pitch.to = b * .62; head.roll.to = roll + a - x;
+    turn.x.to = a; turn.y.to = b;
+  }
   function walk(speed, at) {
     const first = shown !== 'walk';
-    if (first) { keep(.14); shown = 'walk'; started = true; film = null; arms.l = arms.r = null; prop = deck = leaf = null; worn = false; sitting = 0; steps = STRIDE * .05; }
+    if (first) { keep(.14); shown = 'walk'; started = true; portrait = null; arms.l = arms.r = null; prop = deck = leaf = null; worn = false; sitting = 0; steps = STRIDE * .05; }
     pace = speed;
     if (at !== undefined) steps = at;
     if (first) paint();
   }
-  /** From his joints into a figure of a sheet: what he looks like now is the first picture. Tells whether there is a way. */
-  function fromJoints(sheet, cell, time) {
-    const way = !still && !flipped && started && shown === 'live' && !sitting && sheet.ways.get('r-' + cell);
-    if (!way) return false;
-    const image = document.createElement('canvas'); image.width = canvas.width; image.height = canvas.height;
-    image.getContext('2d').drawImage(canvas, 0, 0);
-    before = null;
+  /** What he looks like now, as a sheet of one figure that moves on the net of another sheet. */
+  function photo({ net, stage: [l, t, w, h] }, headless, armless) {
+    if (headless) { bare = true; plain = !!armless; paint(); }
     // As large as if there were two pixels to a unit, like in a sheet.
-    const [left, top, wide, high] = stage, [l, t, w, h] = sheet.stage;
-    const print = document.createElement('canvas'); print.width = w * 2; print.height = h * 2;
-    print.getContext('2d').drawImage(image, (left - l) * 2, (top - t) * 2, wide * 2, high * 2);
-    parting = { sheet: { image: print, size: [w * 2, h * 2], cells: [[0, 0, w * 2, h * 2, 0, 0]], net: sheet.net, stage: sheet.stage }, cell: 0, way: way[0], t: 0, time };
-    return true;
+    const [left, top, wide, high] = stage, print = document.createElement('canvas');
+    print.width = w * 2; print.height = h * 2;
+    print.getContext('2d').drawImage(canvas, (left - l) * 2, (top - t) * 2, wide * 2, high * 2);
+    if (headless) { bare = plain = false; paint(); }
+    return { image: print, size: [w * 2, h * 2], cells: [[0, 0, w * 2, h * 2, 0, 0]], net, stage: [l, t, w, h] };
+  }
+  /** From what he does now into a figure of a sheet. What he looks like now goes along and fades. Gives the way there and back, or null if there is none. */
+  function leave(sheet, cell, time, armless) {
+    if (still || flipped || !started) return null;
+    const own = !!sheet.heads, was = shown === 'take' ? take : null;
+    const ways = was ? own || was.sheet.heads ? through(was.sheet, was.cell, sheet, cell) : null : shown === 'live' && !sitting ? sheet.ways.get('r-' + cell) : null;
+    if (!ways) return null;
+    const headless = own && (!was || headed()), stands = armless && was && was.t >= 1 && !was.loose && was.sheet.net.join() === sheet.net.join() && was.sheet.stage.join() === sheet.stage.join();
+    parting = { sheet: stands ? was.sheet : photo(sheet, headless, armless), cell: stands ? was.cell : 0, way: ways[0], t: 0, time, bare: headless, loose: armless, over: headless && was && !armless && { sheet: was.sheet.fronts, cell: was.cell } };
+    before = null;
+    return ways;
   }
   /** A cell of a sheet that shows the whole of him. */
   function whole(image, cell, { fade: time = .1, still: quiet = false } = {}) {
-    if (film?.image === image && film.cell.join() === cell.join()) return;
+    if (portrait?.image === image && portrait.cell.join() === cell.join()) return;
     still = quiet;
     if (started) keep(shown === 'live' ? .16 : time);
-    film = { image, cell }; shown = 'film'; started = true; deck = null; leaf = null;
+    portrait = { image, cell }; shown = 'film'; started = true; deck = null; leaf = null;
     paint();
   }
   function expression(time) {
@@ -849,6 +991,15 @@ export function create(canvas, feel = () => null) {
     if (broken || now > lookedAt + 400 && (lookedAt = now, hiddenNow = canvas.checkVisibility ? !canvas.checkVisibility({ visibilityProperty: true }) : false) || hiddenNow) return;
     clock += dt;
     tilt = feel();
+    const own = headed();
+    if (own) {
+      if (blinking >= 0 && (blinking += dt) > .2) { blinking = -1; blinkAt = clock + (Math.random() < .16 ? .12 : between(2, 6.2)); }
+      if (blinking < 0 && clock > blinkAt) { if (SHUT.has(base.eyes)) blinkAt = clock + 1; else blinking = 0; }
+      if (look && clock > lookUntil) look = null;
+      expression(.11);
+      stress = Math.max(0, stress - dt * 2.2);
+      for (const slot of Object.values(face)) slot[2] = Math.min(1, slot[2] + dt / (slot[3] || .1));
+    }
     if (shown === 'live') {
       if (blinking >= 0 && (blinking += dt) > .2) { blinking = -1; blinkAt = clock + (Math.random() < .16 ? .12 : between(2, 6.2)); }
       if (blinking < 0 && clock > blinkAt) { if (SHUT.has(base.eyes)) blinkAt = clock + 1; else blinking = 0; }
@@ -867,6 +1018,12 @@ export function create(canvas, feel = () => null) {
     if (musing && (clock > musing.at || look)) muse(look ? Infinity : musing.next);
     if (shown === 'take') take.t = Math.min(1, take.t + dt / take.time);
     if (parting && (parting.t += dt / parting.time) >= 1) parting = null;
+    if (own && take.loose) {
+      const both = [arms.l, arms.r];
+      both.forEach((arm, i) => stepArm(arm, i ? 'r' : 'l', dt));
+      // Once everything is where it was drawn, the picture as it was drawn takes over.
+      if (take.t === 1 && !parting && both.every(arm => arm.t >= 1 && arm.mixed >= 1)) take.loose = false;
+    }
     if (shown === 'walk') steps += pace * dt;
     if (hopping && body.crouch.x > 2.2) { body.hop.v = hopping * 19; hopping = 0; body.crouch.to = 0; }
     // He is in the air for as long as gravity takes, and gives in the knees when he lands.
@@ -876,17 +1033,18 @@ export function create(canvas, feel = () => null) {
     }
     if (shown === 'film') { pull(swing, 60, 4.5, dt); sway = swing.x; } else { swing.x = swing.v = swing.to = sway = 0; }
     pull(body.hip, 26, 8.6, dt); pull(body.lean, 60, 12, dt); pull(body.crouch, 190, 17, dt); pull(body.lift, 80, 13, dt);
-    const seen = look ?? wander, follow = look ? .62 : .34;
+    if (own) carry(look);
+    const seen = own ? null : look ?? wander, follow = look ? .62 : .34;
     const target = { yaw: head.yaw.to, pitch: head.pitch.to, roll: head.roll.to };
     if (seen) { head.yaw.to = clamp(head.yaw.to + seen.x * follow, -1.1, 1.1); head.pitch.to = clamp(head.pitch.to + seen.y * follow, -1, 1); head.roll.to += seen.x * follow * 1.6; }
     if (tilt) { head.yaw.to += tilt.yaw * .8; head.pitch.to += tilt.pitch * .7; head.roll.to -= tilt.roll * 7; }
     aimed.to = goal && arms.l?.to.name === 'point' ? turnTo(goal, arms.l.to.bones) : 0;
     pull(aimed, 130, 19, dt);
-    const talks = lip !== null || name.startsWith('say-'), all = !!faces() && !ownFace.has(base.eyes), turns = heads() && shown === 'live' && !sitting && !worn && !still && (all || !talks && !SHUT.has(base.eyes));
+    const talks = lip !== null || name.startsWith('say-'), all = !!faces() && !ownFace.has(base.eyes), turns = heads() && (own || shown === 'live') && !sitting && !worn && !still && (all || !talks && !SHUT.has(base.eyes));
     const to = !turns ? null : free.has(name) || all && talks && look ? look ?? wander : all && !props.has(name) || turning.has(name) ? { x: head.yaw.to * 1.1, y: head.pitch.to * .9 } : null;
-    turn.x.to = to ? to.x * (look ? 1 : .8) : 0; turn.y.to = to ? to.y * (look ? 1 : .8) : 0;
+    if (!own) { turn.x.to = to ? to.x * (look ? 1 : .8) : 0; turn.y.to = to ? to.y * (look ? 1 : .8) : 0; }
     // While he speaks he only turns as far as his mouth can be seen well.
-    if (talks) { turn.x.to = clamp(turn.x.to, -.72, .72); turn.y.to = clamp(turn.y.to, -.3, .3); }
+    if (talks) { turn.x.to = clamp(turn.x.to, -.72, .72); turn.y.to = clamp(turn.y.to, -.3, faces() ? .8 : .3); }
     feels(dt);
     pull(turn.x, 92, 17, dt); pull(turn.y, 92, 17, dt);
     facing.t = Math.min(1, facing.t + dt / .13);
@@ -894,7 +1052,7 @@ export function create(canvas, feel = () => null) {
     Object.entries(target).forEach(([key, value]) => { head[key].to = value; });
     if (fade < 1) { fade = Math.min(1, fade + dt / fadeTime); if (fade === 1) before = null; }
     if (shown !== 'take') roomy = STAGE;
-    if (fade === 1 && !parting) fit(roomy);
+    if (fade === 1 && !parting && !(shown === 'live' && (arms.l?.t < 1 || arms.r?.t < 1))) fit(roomy);
     paint();
   }
   /** What shows on his face when his head is turned. */
@@ -911,12 +1069,14 @@ export function create(canvas, feel = () => null) {
   function stepArm(arm, side, dt) {
     if (!arm) return;
     if (arm.wait > 0) { arm.wait -= dt; return; }
-    if (arm.mixed < 1) arm.mixed = Math.min(1, arm.mixed + dt / (arm.seen.hands ? .05 : .085));
+    if (arm.mixed < 1) arm.mixed = Math.min(1, arm.mixed + dt / (arm.seen.hands ? .034 : .07));
     if (arm.t >= 1) return;
     arm.t = Math.min(1, arm.t + dt / arm.time);
     const change = to => { if (arm.seen !== to) { arm.old = arm.seen; arm.seen = to; arm.mixed = 0; } };
     if (!arm.via) {
-      travel(arm.from, arm.to.bones, arm.t, arm.now);
+      travel(arm.from, arm.to.bones, arm.t, arm.now, ...arm.glide);
+      // His shoulders go with his body.
+      if (arm.to.drawn) { const s = along(arm.t, arm.glide); arm.now[0] = mix(arm.from[0], arm.to.bones[0], s); arm.now[1] = mix(arm.from[1], arm.to.bones[1], s); }
       arm.sleeves.turn = clamp((arm.t - .4) / .2, 0, 1);
       if (arm.t > arm.change) change(arm.to); else if (arm.t > arm.leave) change(arm.sleeves);
       if (arm.t > .3) arm.back = false;
@@ -924,7 +1084,7 @@ export function create(canvas, feel = () => null) {
       // Behind his back it is only an arm. What it holds comes out in front of him.
       if (arm.t < .46) travel(arm.from, bones(BEHIND, false), arm.t / .46, arm.now, 0, .72);
       else travel(bones(BEHIND, false), arm.to.bones, (arm.t - .46) / .54, arm.now, .28, 1);
-      arm.sleeves.turn = clamp((arm.t - (objects.has(arm.to.name) ? .53 : .34)) / .06, 0, 1);
+      arm.sleeves.turn = clamp((arm.t - (thing(arm.to) ? .53 : .34)) / .06, 0, 1);
       change(arm.t > (shows(arm.to) ? .92 : .64) ? arm.to : arm.sleeves);
       arm.back = arm.t > .24 && arm.t < .64;
     }
@@ -974,9 +1134,17 @@ export function create(canvas, feel = () => null) {
   let neckX, neckY, turnC, turnS, yaw, pitch, crown = STAND;
   function settleHead() {
     crown = sitting ? SIT : STAND;
-    bendBody(...NECK);
-    // The head stays level when the shoulders go up.
-    neckX = point[0] - NECK[0]; neckY = point[1] - NECK[1] + lifted * .5;
+    if (headed()) {
+      const [x, y] = take.sheet.heads[take.cell];
+      bendFilm(NECK[0] + x, NECK[1] + y);
+      neckX = point[0] - NECK[0]; neckY = point[1] - NECK[1];
+    } else {
+      bendBody(...NECK);
+      // The head stays level when the shoulders go up.
+      neckX = point[0] - NECK[0]; neckY = point[1] - NECK[1] + lifted * .5;
+    }
+    const far = left ? shown === 'take' ? along(take.t, take.glide) : parting ? along(parting.t) : 1 : 1;
+    if (far < 1) { neckX = mix(left.x, neckX, far); neckY = mix(left.y, neckY, far); } else left = null;
     const nod = lip !== null && !still ? stress * .32 : 0;
     yaw = clamp(head.yaw.x + (still ? 0 : Math.sin(clock * .53 + 2) * .05), -1.3, 1.3);
     pitch = clamp(head.pitch.x + nod + (still ? 0 : Math.sin(clock * .71) * .05), -1.2, 1.2);
@@ -1025,8 +1193,8 @@ export function create(canvas, feel = () => null) {
     // The new one lies under the old one, which fades away. Both have the same outline, so nothing shines through.
     for (const [name, seen] of [[facing.now, 1], [facing.before, 1 - ease(facing.t)]]) {
       if (seen < .01) continue;
-      // A head that looks up or down at us has no mouth to speak with but his own.
-      if (name && !(faces() && name.endsWith('-front'))) drawTurned(name, seen); else drawOwn(own, seen);
+      // A head that looks up over us has no mouth to speak with but his own.
+      if (name && !(faces() && name === 'up-front')) drawTurned(name, seen); else drawOwn(own, seen);
     }
     [yaw, pitch] = before;
   }
@@ -1076,6 +1244,7 @@ export function create(canvas, feel = () => null) {
     const arm = arms[side];
     if (!arm) return;
     swung.set(arm.now);
+    if (shown === 'take') { drawSwung(arm, side, bendFilm, seen); return; }
     // Arms hang from a body that moves, and are never quite still.
     const loose = arm.t < 1 ? .4 : 1, hanging = Math.max(0, Math.sin(arm.now[2])) * Math.max(0, Math.sin(arm.now[4])), out = side === 'l' ? 1 : -1;
     if (!still) {
@@ -1092,12 +1261,17 @@ export function create(canvas, feel = () => null) {
       if (lip !== null && stress > 0 && !hanging) { swung[4] -= stress * .1; swung[6] -= stress * .12; }
     }
     if (side === 'l' && arm.to.name === 'point') for (const i of [2, 4, 6]) swung[i] += aimed.x * ease(clamp(arm.t * 1.4 - .4, 0, 1)) * (i === 2 ? .8 : 1);
+    drawSwung(arm, side, bendBody, seen);
+  }
+  function drawSwung(arm, side, bend, seen) {
+    const way = side === 'l' ? -1 : 1;
     // One picture gives way to the other while both hang on the same bones.
     if (arm.old && arm.mixed < 1) {
-      drawArm(arm.old, swung, side === 'l' ? -1 : 1, bendBody, seen * clamp((1 - arm.mixed) * 2, 0, 1));
-      drawArm(arm.seen, swung, side === 'l' ? -1 : 1, bendBody, seen * clamp(arm.mixed * 2, 0, 1));
-    } else drawArm(arm.seen, swung, side === 'l' ? -1 : 1, bendBody, seen);
+      drawArm(arm.old, swung, way, bend, seen * clamp((1 - arm.mixed) * 2, 0, 1));
+      drawArm(arm.seen, swung, way, bend, seen * clamp(arm.mixed * 2, 0, 1));
+    } else drawArm(arm.seen, swung, way, bend, seen);
   }
+  const behind = arm => (arm.t < .5 && arm.first ? arm.first : arm.to).behind;
   function drawProp(item, t) {
     if (!item?.name) return;
     // It comes up with the hands that bring it.
@@ -1134,60 +1308,102 @@ export function create(canvas, feel = () => null) {
     if (!canvas.width || broken || !started) return;
     const { width, height } = canvas, scale = Math.min(3, Math.max(2, height / stage[3])), w = Math.round(stage[2] * scale), h = Math.round(stage[3] * scale);
     if (gl.canvas.width < w || gl.canvas.height < h) { gl.canvas.width = Math.max(w, gl.canvas.width); gl.canvas.height = Math.max(h, gl.canvas.height); }
-    count = 0;
+    clean();
     settleBody();
+    const develop = strength => {
+      gl.viewport(0, 0, w, h);
+      gl.uniform4f(view, ...stage);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+      flush();
+      context.globalAlpha = strength;
+      context.drawImage(gl.canvas, 0, gl.canvas.height - h, w, h, 0, 0, width, height);
+      clean();
+    };
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalCompositeOperation = 'source-over';
+    context.clearRect(0, 0, width, height);
+    context.imageSmoothingQuality = 'high';
+    // On his way into a sheet or out of it, the picture before goes along with the next one while it fades.
+    const s = parting ? along(parting.t, parting.glide) : 1, late = clamp((s - .3) / .4, 0, 1);
+    // A strength a hair above one or below zero would be ignored, and both would shine at once.
+    const there = clamp(ease(fade), 0, 1), strength = before ? there : clamp(late * 2, 0, 1);
+    // While one body turns into another one his head stays as it is, on top of both. So do his arms, if they are on their way.
+    const own = headed(), loose = own ? take.loose || plain && !!arms.l : shown === 'live' && !!parting?.loose, apart = loose || !!parting?.bare && (own || shown === 'live');
     if (shown === 'walk') drawWalk();
-    else if (shown === 'take') drawTake();
-    else if (shown === 'film') {
-      project(film.image);
-      const { naturalWidth: iw, naturalHeight: ih } = film.image;
-      spread(2, [iw, ih], film.cell, [0, 0, 192, 256], 6, 10, bendFilm);
+    else if (shown === 'take') {
+      if (loose) {
+        const { sheet, from, cell, t } = take, way = take.ways ?? (from === cell ? null : sheet.ways.get(from + '-' + cell)), s = along(t, take.glide), late = clamp((s - .3) / .4, 0, 1);
+        if (way && t < 1 && from !== 'r') {
+          drawBare(sheet, from, way[0], s); develop(strength * clamp((1 - late) * 2, 0, 1));
+          drawBare(sheet, cell, way[1], 1 - s); hideArms(); develop(strength * clamp(late * 2, 0, 1));
+        } else { drawBare(sheet, cell, way && t < 1 ? way[1] : null, 1 - s); hideArms(); }
+      } else drawTake();
+      if (own) { settleHead(); if (!bare && !apart) { drawFace(); drawFront(); } }
+    } else if (shown === 'film') {
+      const { naturalWidth: iw, naturalHeight: ih } = portrait.image;
+      spread(film(portrait.image), [iw, ih], portrait.cell, [0, 0, 192, 256], 6, 10, bendFilm);
     } else {
       settleHead();
-      for (const side of ['r', 'l']) if (arms[side]?.back) drawLimb(side);
+      if (!plain) for (const side of ['r', 'l']) if (arms[side]?.back) drawLimb(side);
       if (sitting) slice('sitting', 8, 10, bendBody);
       else slice('body', 8, 20, bendBody);
       if (worn) slice('band', 8, 6, bendHead);
-      drawFace();
+      if (!bare && !apart) drawFace();
       if (worn) slice('cups', 8, 3, bendHead);
       if (leaf && (sitting || arms.l?.seen.name === 'read')) drawPage();
       if (prop?.old) drawProp(prop.old, prop.t);
       drawProp(prop, prop?.t);
       if (deck) drawDeck();
-      for (const side of ['r', 'l']) if (arms[side] && !arms[side].back) drawLimb(side);
+      if (!loose && !plain) for (const side of ['r', 'l']) if (arms[side] && !arms[side].back) drawLimb(side);
     }
-    const develop = () => {
-      gl.viewport(0, 0, w, h);
-      gl.uniform4f(view, ...stage);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices.subarray(0, count * FLOATS));
-      gl.drawArrays(gl.TRIANGLES, 0, count);
-      context.drawImage(gl.canvas, 0, gl.canvas.height - h, w, h, 0, 0, width, height);
-    };
-    // On his way into a sheet or out of it, the picture before goes along with the next one while it fades.
-    const s = parting ? along(parting.t) : 1, late = clamp((s - .3) / .4, 0, 1);
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.globalCompositeOperation = 'source-over';
-    context.clearRect(0, 0, width, height);
-    context.imageSmoothingQuality = 'high';
-    // A strength a hair above one or below zero would be ignored, and both would shine at once.
-    const there = clamp(ease(fade), 0, 1);
-    context.globalAlpha = before ? there : clamp(late * 2, 0, 1);
-    develop();
+    develop(strength);
     if (before) {
       context.globalCompositeOperation = 'lighter';
       context.globalAlpha = 1 - there;
       context.drawImage(before, 0, 0, width, height);
-    } else if (late < 1) {
-      count = 0;
-      project(parting.sheet.image);
-      drawFigure(parting.sheet, parting.cell, parting.way, s, 1);
       context.globalCompositeOperation = 'source-over';
-      context.globalAlpha = clamp((1 - late) * 2, 0, 1);
-      develop();
+    } else if (late < 1) {
+      if (parting.loose && parting.sheet.heads) drawBare(parting.sheet, parting.cell, parting.way, s);
+      else drawFigure(parting.sheet, parting.cell, parting.way, s, 1);
+      develop(clamp((1 - late) * 2, 0, 1));
+    }
+    if (apart && !bare) {
+      const nearer = side => arms[side] && !arms[side].back;
+      if (loose) for (const side of ['r', 'l']) if (nearer(side) && behind(arms[side])) drawLimb(side);
+      drawFace();
+      const { over, way } = parting ?? {};
+      if (over?.sheet?.cells[over.cell] && late < 1) drawFigure(over.sheet, over.cell, way, s, clamp((1 - late) * 2, 0, 1));
+      if (own && !loose) drawFront();
+      if (loose) for (const side of ['r', 'l']) if (nearer(side) && !behind(arms[side])) drawLimb(side);
+      develop(1);
     }
     context.globalAlpha = 1;
+  }
+  /** An arm behind his back is only seen where it sticks out. */
+  function hideArms() {
+    if (plain) return;
+    lay('behind');
+    for (const side of ['r', 'l']) if (arms[side]?.back) drawLimb(side);
+    lay('over');
+  }
+  /** A drawn figure without its arms, which are on their way on their own. What was behind them is filled in. */
+  function drawBare(sheet, cell, way, s) {
+    const put = (x, y) => { if (way) { const [dx, dy] = gone(way, sheet, x, y); x += dx * s; y += dy * s; } bendFilm(x, y); };
+    drawFigure(sheet, cell, way, s, 1);
+    lay('cut');
+    for (const side of ['l', 'r']) { const arm = drawnArm(sheet, cell, side); if (arm) cutArm(arm, side === 'l' ? -1 : 1, put, plain ? 1 : clamp(apartness(arm, arms[side], side, put) / 2, 0, 1)); }
+    lay('under');
+    const from = sheet.ways.get('r-' + cell)[0], hips = sheet.hips?.[cell];
+    // A little to both sides as well, or a gap would show where his own outline is wider.
+    for (const wider of [0, -.9, .9]) slice('body', 8, 20, (x, y) => { const [dx, dy] = gone(from, sheet, x, y); put(x + dx + wider + broader(hips, x, y + dy), y + dy); });
+    lay('over');
+  }
+  /** How far an arm on its way is from where it was drawn. Close to it, it is in the picture again. */
+  function apartness(arm, { now }, side, put) {
+    const spots = b => [0, 2, 4, 6].reduce((all, i) => { const [x, y] = all.at(-1) ?? [b[0], b[1]]; return i ? [...all, [x + Math.cos(b[i]) * b[i + 1], y + Math.sin(b[i]) * b[i + 1]]] : [[x, y]]; }, []);
+    const seen = (b, bend) => spots(b).map(([x, y]) => { bend(side === 'l' ? x : 2 * MIDDLE - x, y); return [point[0], point[1]]; }), drawn = seen(arm.bones, put), here = seen(now, bendFilm);
+    return Math.max(...drawn.map(([x, y], i) => i ? Math.hypot(x - here[i][0], y - here[i][1]) : 0));
   }
   function drawWalk() {
     const phase = steps / STRIDE, round = phase * 2 * Math.PI;
@@ -1229,25 +1445,34 @@ export function create(canvas, feel = () => null) {
   /** A figure of a sheet, as a net whose corners have gone a part of their way. */
   function drawFigure(from, cell, way, s, seen) {
     if (seen <= .003) return;
-    const [width, height] = from.size, [cols, rows] = from.net, [px, py, w, h, left, top] = from.cells[cell], [x0, y0, wide, high] = from.stage, square = wide / cols, tall = high / rows;
+    const [width, height] = from.size, [cols, rows] = from.net, [px, py, w, h, left, top] = from.cells[cell], [x0, y0, wide, high] = from.stage, square = wide / cols, tall = high / rows, unit = film(from.image);
     within(width, height, px, py, w, h);
     const corner = (i, j) => {
       const at = (j * (cols + 1) + i) * 2, x = i * square, y = j * tall;
       bendFilm(x0 + (way ? x + way[at] * s : x), y0 + (way ? y + way[at + 1] * s : y));
-      vertex(point[0], point[1], (px + x * 2 - left) / width, (py + y * 2 - top) / height, 2, seen);
+      vertex(point[0], point[1], (px + x * 2 - left) / width, (py + y * 2 - top) / height, unit, seen);
     };
     for (let j = Math.floor(top / 2 / tall); j * tall * 2 < top + h && j < rows; j++) for (let i = Math.floor(left / 2 / square); i * square * 2 < left + w && i < cols; i++) {
       corner(i, j); corner(i + 1, j); corner(i, j + 1); corner(i, j + 1); corner(i + 1, j); corner(i + 1, j + 1);
     }
   }
-  const along = t => ease(t) * .7 + t * .3;
+  const slope = t => ease(t) * .7 + t * .3;
+  /** How far a body is on its way. On its way through, it takes only the quick part of the way. */
+  const along = (t, [first, end] = [0, 1]) => (slope(mix(first, end, t)) - slope(first)) / (slope(end) - slope(first));
   function drawTake() {
-    const { sheet, from, cell, t } = take, way = from === cell ? null : sheet.ways.get(from + '-' + cell);
-    project(sheet.image);
+    const { sheet, from, cell, t } = take, way = take.ways ?? (from === cell ? null : sheet.ways.get(from + '-' + cell));
     if (!way || t >= 1) return drawFigure(sheet, cell, null, 0, 1);
-    const s = along(t), late = clamp((s - .3) / .4, 0, 1);
+    const s = along(t, take.glide), late = clamp((s - .3) / .4, 0, 1);
     if (from !== 'r') drawFigure(sheet, from, way[0], s, clamp((1 - late) * 2, 0, 1));
     drawFigure(sheet, cell, way[1], 1 - s, from === 'r' ? 1 : clamp(late * 2, 0, 1));
+  }
+  /** A hand at his chin, or a cup: what is nearer to us than his face. */
+  function drawFront() {
+    const { sheet: { fronts, ways }, from, cell, t } = take;
+    if (!fronts) return;
+    const way = take.ways ?? (from === cell ? null : ways.get(from + '-' + cell)), s = along(t, take.glide), late = !way || t >= 1 ? 1 : clamp((s - .3) / .4, 0, 1);
+    if (late < 1 && fronts.cells[from]) drawFigure(fronts, from, way[0], s, clamp((1 - late) * 2, 0, 1));
+    if (fronts.cells[cell]) drawFigure(fronts, cell, late < 1 || t < 1 ? way?.[1] : null, 1 - s, clamp(late * 2, 0, 1));
   }
   function bendFilm(x, y) {
     const up = clamp((FLOOR - y) / 150, 0, 1);
@@ -1277,7 +1502,7 @@ export function create(canvas, feel = () => null) {
     },
     /** Where the pointer is from his eyes, from -1 to 1. His eyes go there at once and his head after them. */
     look(x, y, time = 1.6) {
-      if (!free.has(name) && !name.startsWith('say-') || !Number.isFinite(x + y)) return;
+      if (!free.has(name) && !name.startsWith('say-') && !headed() || !Number.isFinite(x + y)) return;
       const jump = !look || Math.hypot(look.x - x, look.y - y) > .9;
       look = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) }; lookUntil = clock + time;
       if (jump && Math.random() < .3 && blinking < 0) blinking = 0;
@@ -1287,10 +1512,12 @@ export function create(canvas, feel = () => null) {
     aim(x, y) { goal = x === null || !Number.isFinite(x + y) ? null : { x, y }; },
     /** The visitor pressed something: his knees and his eyelids feel it at once, whatever he does. */
     dip() {
-      if (still || shown !== 'live') return;
+      if (still || shown !== 'live' && !headed()) return;
       body.crouch.v += 34; head.pitch.v += 1.6;
       if (blinking < 0 && !SHUT.has(base.eyes)) blinking = 0;
     },
+    /** For the tools that make his sheets: paints his body without his head, and without his arms. */
+    bare(on, armless = false) { bare = on; plain = armless; paint(); },
     run(on) { run(live, on); },
     /** For tests: moves his time on without waiting for it. */
     advance(ms) { for (let left = ms; left > 0; left -= 16) live(0, Math.min(16, left) / 1000); },

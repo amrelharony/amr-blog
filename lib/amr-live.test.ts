@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { acts, alias, beat, decks, gallery, mouths, supports, timing } from "../public/amr-live/live.js";
-import { again, cue, keeps, ready, takes } from "../public/amr-live/takes.js";
-import { around, feeling, LID, spoken } from "../public/amr-live/heads.js";
+import { again, cue, has, keeps, ready, takes, through } from "../public/amr-live/takes.js";
+import { around, feeling, LID, LOW, spoken } from "../public/amr-live/heads.js";
 import { blown, CALM, createWind, HEIGHTS } from "../public/amr-live/wind.js";
 import { THINGS } from "./companion/things";
 
@@ -105,7 +105,7 @@ test("a word gives his mouth something to do", () => {
 });
 
 describe("the drawn sheets", () => {
-  type Sheet = { size: [number, number]; cells: number[][]; net: [number, number]; stage?: number[]; ways: Record<string, [number, string]> };
+  type Sheet = { size: [number, number]; cells: (number[] | null)[]; net: [number, number]; stage?: number[]; ways: Record<string, [number, string]>; heads?: (number[] | null)[]; front?: Record<string, number[]>; palms?: [number, number][] };
   const drawn = takes as Record<string, string[]>;
   const sheets = new Map([...new Set(Object.values(drawn).flat().map((line) => cue(line).sheet))]
     .map((name): [string, Sheet] => [name, JSON.parse(file(`amr-live/takes/${name}.json`).toString())]));
@@ -117,8 +117,8 @@ describe("the drawn sheets", () => {
       const data = file(`amr-live/takes/${name}.webp`);
       expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1], name).toEqual(size);
       expect(data[20] & 16, `${name} needs transparency`).toBeTruthy();
-      expect(cells.length, name).toBeGreaterThanOrEqual(8);
-      for (const [x, y, w, h, left, top] of cells) {
+      expect(cells.filter(Boolean).length, name).toBeGreaterThanOrEqual(5);
+      for (const [x, y, w, h, left, top] of cells.filter((cell) => cell !== null)) {
         expect(x >= 0 && y >= 0 && x + w <= size[0] && y + h <= size[1] && left >= 0 && top >= 0 && left + w <= wide * 2 && top + h <= high * 2, name).toBe(true);
       }
     }
@@ -126,7 +126,8 @@ describe("the drawn sheets", () => {
 
   test("each figure is in some movement", () => {
     const shown = new Set(Object.values(drawn).flat().map((line) => line.split(" ")[0]));
-    for (const [name, { cells }] of sheets) for (let figure = 1; figure <= cells.length; figure++) expect(shown.has(`${name}#${figure}`), `${name}#${figure}`).toBe(true);
+    // A figure that he does not need keeps its number, but not its picture.
+    for (const [name, { cells }] of sheets) for (const [i, cell] of cells.entries()) expect(shown.has(`${name}#${i + 1}`), `${name}#${i + 1}`).toBe(cell !== null);
   });
 
   test("every figure flows into the one that follows it", () => {
@@ -145,12 +146,49 @@ describe("the drawn sheets", () => {
     }
   });
 
+  test("where only his body is drawn, his own head has a place on every figure and a look for every beat", () => {
+    const bodies = [...sheets].filter(([, { heads }]) => heads);
+    expect(bodies).toHaveLength(18);
+    for (const [name, { cells, heads, front = {}, ways, net, stage }] of bodies) {
+      expect([net, stage], name).toEqual([[28, 32], [-16, 0, 224, 256]]);
+      for (const [i, cell] of cells.entries()) {
+        if (!cell) { expect(heads![i], `${name}#${i + 1}`).toBeNull(); continue; }
+        const [x, y, roll, across, down] = heads![i]!;
+        expect(Math.abs(x) < 24 && Math.abs(y) < 16 && Math.abs(roll) < 40 && Math.abs(across) <= 1 && Math.abs(down) <= 1, `${name}#${i + 1}`).toBe(true);
+        // From any gesture into any other one, he goes by way of how he stands.
+        expect(ways[`r-${i}`], `${name}#${i + 1}`).toBeDefined();
+      }
+      for (const i of Object.keys(front)) expect(cells[Number(i)], `${name} front ${i}`).toBeTruthy();
+    }
+    for (const [name, lines] of Object.entries(drawn)) for (const line of lines) {
+      const { sheet, eyes, brows, mouth } = cue(line);
+      if (!sheets.get(sheet)!.heads) { expect(eyes, `${name}: ${line}`).toBeUndefined(); continue; }
+      for (const look of [`eyes-${eyes}`, `brows-${brows}`, `mouth-${mouth}`]) expect(look in faces, `${name}: ${look}`).toBe(true);
+    }
+  });
+
+  test("what floats over his palm has a place in every beat", () => {
+    const { palms, cells } = sheets.get("say-hold")!;
+    expect(palms).toHaveLength(cells.length);
+    expect(has("with-card") && has("say-open")).toBe(true);
+    expect(has("with") && has("toString")).toBe(false);
+  });
+
+  test("two ways after each other are one way", () => {
+    const flat = (x: number, y: number) => Float32Array.from({ length: 18 }, (_, i) => i % 2 ? y : x), net = [2, 2], stage = [0, 0, 16, 16];
+    const from = { name: "a", net, stage, ways: new Map([["0-r", [flat(3, 1), flat(-3, -1)]]]) }, to = { name: "b", net, stage, ways: new Map([["r-1", [flat(2, -4), flat(-2, 4)]]]) };
+    const [there, back] = through(from, 0, to, 1)!;
+    expect([...there.slice(0, 2), ...back.slice(0, 2)]).toEqual([5, -3, -5, 3]);
+    expect(through(from, 1, to, 1)).toBeNull();
+  });
+
   test("a long press and what lasts find their beat", () => {
     for (const [name, beat] of [...Object.entries(keeps), ...Object.entries(again)]) expect(drawn[name]?.[beat], name).toBeDefined();
   });
 
   test("he does something alike on his joints for as long as they are not here", () => {
-    for (const name of Object.keys(drawn)) {
+    // How he holds something up is a movement only once it is known what.
+    for (const name of Object.keys(drawn).filter((name) => name !== "with")) {
       expect(ready(name), name).toBe(false);
       expect(timing(name)?.times.length, name).toBeGreaterThan(0);
     }
@@ -234,7 +272,7 @@ describe("the heads he turns to", () => {
   test("all have the same knots, and every knot lies on its own picture", () => {
     const data = file("amr-live/heads.webp");
     expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1]).toEqual(size);
-    expect(Object.keys(heads)).toHaveLength(12);
+    expect(Object.keys(heads)).toHaveLength(13);
     expect(Math.max(...order)).toBeLessThan(front.length / 2);
     for (const [name, { at: [x, y, w, h], knots, uv }] of Object.entries(heads)) {
       expect([knots.length, uv.length], name).toEqual([front.length, front.length]);
@@ -262,7 +300,7 @@ describe("what he says and feels with his head turned", () => {
   const { size, sets }: Faces = JSON.parse(file("amr-live/faces.json").toString());
   const { front, heads }: { front: number[]; heads: Record<string, unknown> } = JSON.parse(file("amr-live/heads.json").toString());
 
-  test("there are forty faces, each inside its picture and none over another", () => {
+  test("there are 64 faces, each inside its picture and none over another", () => {
     const data = file("amr-live/faces.webp");
     expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1]).toEqual(size);
     const places: number[][] = [];
@@ -275,7 +313,13 @@ describe("what he says and feels with his head turned", () => {
         places.push([x, y, w, h]);
       }
     }
-    expect(places).toHaveLength(40);
+    expect(places).toHaveLength(64);
+  });
+
+  test("looking down, he has a face for all of them too", () => {
+    for (const set of ["d", "e", "f"]) expect(Object.keys(sets[set].faces).sort(), set).toEqual(["ah", "closed", "ee", "eh", "m", "oh", "shut", "surprised"]);
+    for (const name of Object.keys(sets.l.faces)) expect((LOW as Record<string, string>)[name] ?? name in sets.f.faces, name).toBeTruthy();
+    expect(Object.values(LOW).every((name) => name in sets.f.faces)).toBe(true);
   });
 
   test("every mouth that speaks and every mood that he shows from the front has a face on both sides", () => {

@@ -175,7 +175,9 @@
   const urgent = new Set(['standup','walk','carried','tumble','land','dangle','dropped','landed','startle','hush']);
   // The drawn sheets he always needs. They come once the page has nothing else to do. The others come when he is asked for them,
   // and he waits this many milliseconds for one before he does something alike on his joints.
-  const sheets = ['setoff','shift'];
+  const sheets = ['setoff','shift','wave'];
+  // And those for someone he talks to, in the order in which he will probably need them.
+  const speech = ['say-open','with-card','say-easy','say-point','say-up','say-care','say-ask','say-heart','say-firm','say-grow','say-two','approve','sorry'];
   const PATIENCE = 260;
   const whenIdle = work => window.requestIdleCallback ? requestIdleCallback(work,{timeout:6000}) : setTimeout(work,2500);
   // Drawn toward the page from the right side of the screen.
@@ -852,7 +854,7 @@
     async function loadFigure() {
       if (navigator.connection?.saveData || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=live-6',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=live-7',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || navigator.connection?.saveData) return;
@@ -900,7 +902,7 @@
     // The original gaze sheet can paint immediately, even if this import fails.
     async function loadPortrait() {
       if (portrait || navigator.connection?.saveData || !live()) return;
-      library.art ||= import(new URL('../amr-279/renderer.js?v=live-6',folder).href).catch(() => null);
+      library.art ||= import(new URL('../amr-279/renderer.js?v=live-7',folder).href).catch(() => null);
       const api = await library.art;
       if (!api?.supports || !api.paint || !api.timing || disposed || navigator.connection?.saveData) return;
       portrait = api;
@@ -982,10 +984,11 @@
       const cell = cells.get(key);
       sprite.dataset.frame = key;
       sprite.dataset.pose = figure.dataset.pose = name;
-      const mirror = name==='walk' ? heading<0 && !puppet : side==='left' && sided.has(name);
+      // In a chat he always stands the same way round, towards the conversation: up close one would see him swap sides.
+      const mirror = name==='walk' ? heading<0 && !puppet : side==='left' && (inline || sided.has(name));
       if (puppet && facing!==(mirror?-1:1)) puppet.flip();
       sprite.style.transform = 'translateX(-50%)'+(mirror?' scaleX(-1)':'');
-      present(name,mirror);
+      present(name,mirror,slot);
       if (facing!==(facing=mirror?-1:1) && performance.now()-looked.at<2500) lookAt(looked.x,looked.y);
       if (file==='live') {
         step();
@@ -1036,9 +1039,15 @@
     }
     let held;
     // What he shows is a picture of its own beside him, so that it turns at its own speed.
-    function present(name,mirror) {
-      const thing=name.startsWith('with-') ? name.slice(5) : '';
-      if (held?.thing===thing && held.mirror===mirror) return;
+    function present(name,mirror,beat) {
+      const thing=name.startsWith('with-') ? name.slice(5) : '', palm=thing && puppet && !quiet() ? joints.palm(name,beat) : null;
+      // It goes along with his hand.
+      const follow=float=>{
+        const [x,y]=palm?.place ?? [24,100];
+        float.style.transition='transform '+(palm?.time ?? 0)+'ms cubic-bezier(.35,.1,.65,.9)';
+        float.style.transform='translate('+(x-24)*(mirror?-1:1)/.6912+'%,'+(y-100)/.6912+'%)';
+      };
+      if (held?.thing===thing && held.mirror===mirror) { if (thing) follow(held.float); return; }
       if (held) {
         const {stage}=held;
         held=undefined;
@@ -1053,7 +1062,8 @@
       picture.style.cssText='position:absolute;inset:0;background:0 0/400% 300% no-repeat;filter:drop-shadow(0 2px 2px #061e1e55)';
       float.append(picture);
       stage.append(float);
-      const mine=held={thing,mirror,stage};
+      follow(float);
+      const mine=held={thing,mirror,stage,float};
       load(film+'things/'+thing).then(image=>{
         if (!image || held!==mine || disposed) return;
         picture.style.backgroundImage='url("'+image.src+'")';
@@ -1085,7 +1095,7 @@
       },180);
     }
     /** What he does once he is on his feet, and whether the sheets he always needs were asked for. */
-    let rising='', stocked=false;
+    let rising='', stocked=false, eloquent=false;
     async function play(name,slotOverride) {
       if (!live()) return;
       let first=0, resumed=false;
@@ -1123,9 +1133,16 @@
         // On a phone he is often gone again soon, because an article has a small one of him beside the text.
         setTimeout(()=>{
           if (disposed) return;
-          if (onStage()) whenIdle(async()=>{ if (disposed) return; await joints.turnHeads(); if (!disposed) joints.fetchAhead(sheets); if (!disposed && !slow()) joints.turnFaces(); });
+          if (onStage()) whenIdle(async()=>{ if (disposed) return; await joints.turnHeads(); if (disposed) return;
+            // In the chat he will soon have something to say.
+            if (inline && !slow()) { eloquent=true; await joints.turnFaces(); if (!disposed) joints.fetchAhead([...speech,...sheets]); }
+            else { joints.fetchAhead(sheets); if (!slow()) joints.turnFaces(); } });
           else stocked=false;
         },innerWidth<600?6000:0);
+      }
+      if (puppet && !quiet() && speaks(name) && !eloquent && !slow()) {
+        eloquent=true;
+        whenIdle(()=>{ if (!disposed) joints.fetchAhead(speech); });
       }
       if (puppet && !quiet() && joints.played(name) && !joints.ready(name)) {
         // His drawn sheet for this is still on its way. Without it he does something alike on his joints.
