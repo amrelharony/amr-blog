@@ -278,7 +278,14 @@ export async function searchArticles(
       .order("id", { ascending: false })
       .limit(SEARCH_WINDOW);
   };
-  const [inTitle, anywhere] = await Promise.all([matching("title"), matching("search_vector")]);
+  // After some hours without a search the index and the rows have to come from disk, and
+  // that can pass the anon role's 3 s limit. By then they are in memory, so asking once
+  // more is quick. 57014 is Postgres's code for a cancelled statement.
+  const patiently = async (column: "search_vector" | "title") => {
+    const first = await matching(column);
+    return first.error?.code === "57014" ? await matching(column) : first;
+  };
+  const [inTitle, anywhere] = await Promise.all([patiently("title"), patiently("search_vector")]);
   if (inTitle.error) throw inTitle.error;
   if (anywhere.error) throw anywhere.error;
 
