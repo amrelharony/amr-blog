@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { createDirector, fresh } from "./director";
+import { createDirector, fresh, IDLE } from "./director";
 import { supports } from "../../public/amr-live/live.js";
 import { onTell, onTellFirst, tell, type Signal } from "./signals";
 
@@ -47,6 +47,34 @@ describe("what Amr does", () => {
     expect(director.decide({ type: "liked" }, 2_500)).not.toBeNull();
   });
 
+  test("catches what is copied or taken along", () => {
+    const director = createDirector();
+    expect(director.decide({ type: "copied" }, 0)).toMatchObject({ pose: "catch", thrown: "paper", direct: true });
+    expect(director.decide({ type: "copied", what: "link" }, 5_000)).toMatchObject({ pose: "catch", thrown: "link" });
+    expect(director.decide({ type: "downloaded" }, 10_000)).toMatchObject({ pose: "catch", thrown: "book" });
+  });
+
+  test("knows what a button means by what it says, and lets the others be", () => {
+    const pose = (label: string) => createDirector().decide({ type: "pressed", label }, 0)?.pose;
+    expect(pose("Play episode 12")).toBe("microphone");
+    expect(pose("Open menu")).toBe("present");
+    expect(pose("Show all details")).toBe("lens");
+    expect(pose("Next slide")).toBe("point");
+    expect(pose("Close")).toBe("easy");
+    expect(pose("عربي")).toBeUndefined();
+    const director = createDirector();
+    director.decide({ type: "pressed", label: "Next" }, 0);
+    expect(director.decide({ type: "pressed", label: "Close" }, 1_000)).toBeNull();
+  });
+
+  test("finds something else to do each time nothing happens", () => {
+    const director = createDirector();
+    const pose = (stage: number, now: number) => director.decide({ type: "idle", stage }, now)?.pose;
+    expect(IDLE.map((_, i) => pose(i + 1, i * 30_000))).toEqual(["turned", "lean", "climb", "stretch", "coffee", "floor", "doze"]);
+    expect(IDLE.map((_, i) => pose(i + 1, 900_000 + i * 30_000))).toEqual(["turned", "folded", "look-around", "sneeze", "coffee", "floor", "doze"]);
+    expect(IDLE.every(({ after }, i) => !i || after > IDLE[i - 1].after)).toBe(true);
+  });
+
   test("dresses for the weather once in a visit", () => {
     const director = createDirector();
     const rain: Signal = { type: "weather", temp: 14, code: 61, isDay: true };
@@ -60,7 +88,7 @@ describe("what Amr says", () => {
     const read = createDirector().decide(finished("a"), 0);
     expect(read).toMatchObject({ pose: "cheer", act: { href: "/p/next" } });
     const skipped = createDirector().decide(finished("a", 0.05), 0);
-    expect(skipped).toMatchObject({ pose: "inform", act: { walk: true } });
+    expect(skipped).toMatchObject({ pose: "tell", act: { walk: true } });
     expect(skipped?.say).toContain("4 parts");
   });
 
@@ -120,7 +148,7 @@ test("he keeps a reader company, and asks once whether a hard paragraph needs ex
   expect(director.decide({ type: "rereading" }, 200)).toBeNull();
   expect(director.decide({ type: "term", name: "KYC" }, 300)).toMatchObject({ pose: "lens", direct: true });
   const stuck = { type: "stuck", slug: "a", text: "A long sentence about ledgers." } as const;
-  expect(director.decide(stuck, 90_000)).toMatchObject({ pose: "think", act: { ask: "Can you explain this part: “A long sentence about ledgers.”" } });
+  expect(director.decide(stuck, 90_000)).toMatchObject({ pose: "ponder", act: { ask: "Can you explain this part: “A long sentence about ledgers.”" } });
   expect(director.decide(stuck, 200_000)?.say).toBeUndefined();
   expect(director.decide({ type: "reading", on: false }, 200_100)).toMatchObject({ pose: "standup" });
 });
@@ -128,12 +156,12 @@ test("he keeps a reader company, and asks once whether a hard paragraph needs ex
 test("beside a reader he stays seated: he turns a page, and laughs about one now and then", () => {
   const director = createDirector();
   const pose = (signal: Signal, now: number) => director.decide(signal, now)?.pose;
-  expect(pose({ type: "idle", stage: 1 }, 0)).toBe("look-around");
+  expect(pose({ type: "idle", stage: 3 }, 0)).toBe("climb");
   director.decide({ type: "reading", on: true }, 10_000);
-  expect([1, 2, 3].map((stage) => pose({ type: "idle", stage: stage as 1 | 2 | 3 }, stage * 60_000))).toEqual(["turn", "chuckle", "doze"]);
+  expect(IDLE.map((_, i) => pose({ type: "idle", stage: i + 1 }, 20_000 + i * 30_000)).filter(Boolean)).toEqual(["turn", "chuckle", "doze"]);
   expect([4, 5, 6, 7].map((minute) => pose({ type: "section" }, minute * 60_000))).toEqual(["turn", "turn", "chuckle", "turn"]);
   director.decide({ type: "reading", on: false }, 480_000);
-  expect(pose({ type: "idle", stage: 2 }, 540_000)).toBe("coffee");
+  expect(pose({ type: "idle", stage: 5 }, 540_000)).toBe("coffee");
 });
 
 test("he types along with a comment, and is done when it is sent", () => {

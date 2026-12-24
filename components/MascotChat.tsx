@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import Link from "next/link";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { PICK } from "./CompanionBubble";
@@ -67,6 +67,15 @@ async function renderMarkdown(text: string): Promise<string> {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>");
   }
 }
+
+/** Room for him to stand beside the conversation, at the same width and height as in app/amr.css. */
+const WIDE = "(min-width: 760px) and (min-height: 560px)";
+const watchWide = (changed: () => void) => {
+  const media = window.matchMedia(WIDE);
+  media.addEventListener("change", changed);
+  return () => media.removeEventListener("change", changed);
+};
+const isWide = () => window.matchMedia(WIDE).matches;
 
 function articlePageContext(): string {
   if (!location.pathname.startsWith("/p/")) return "";
@@ -232,13 +241,20 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const request = useRef<AbortController | null>(null);
   const related = useRef<AbortController | null>(null);
+  // Another size of him, so another figure.
+  const wide = useSyncExternalStore(watchWide, isWide, () => false);
   const welcome = !msgs.length;
   const reading = pathname.startsWith("/p/");
   const prompts = reading ? article : community;
   const typing = Boolean(input);
   const answering = streaming && Boolean(msgs.at(-1)?.text);
-  // What the visitor is writing about, as soon as it can be told.
-  const about = typing ? thingFor(input) : null;
+  // What the visitor is writing about. It has to last for a moment, because "open bank" is on the way to "open banking".
+  const topic = typing ? thingFor(input) : null;
+  const [about, setAbout] = useState(topic);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAbout(topic), !typing ? 0 : topic ? 350 : 900);
+    return () => window.clearTimeout(timer);
+  }, [topic, typing]);
 
   useEffect(() => {
     const sw = window as SpeechWindow;
@@ -336,13 +352,13 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
 
   useLayoutEffect(() => {
     if (!ready || !open || !mascot.current || !window.AmrSprite) return;
-    const sprite = window.AmrSprite.mount(mascot.current, { assets: "/amr/", site: "blog", inline: true });
+    const sprite = window.AmrSprite.mount(mascot.current, { assets: "/amr/", site: "blog", inline: true, side: "left" });
     inline.current = sprite;
     return () => {
       sprite.destroy();
       inline.current = null;
     };
-  }, [ready, open]);
+  }, [ready, open, wide]);
 
   useEffect(() => {
     if (!open) {
@@ -353,9 +369,19 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
       return;
     }
     // While he answers, his voice below decides.
-    const mood: Reaction | null = listening ? "listen" : answering ? null : streaming ? "lookup" : typing ? about ? `with-${about}` : "write" : null;
+    const mood: Reaction | null = listening ? "listen" : answering ? null : streaming ? "ponder" : typing ? about ? `with-${about}` : "listen" : null;
     if (mood) inline.current?.react(mood);
-  }, [open, listening, streaming, answering, typing, about, ready]);
+  }, [open, listening, streaming, answering, typing, about, ready, wide]);
+
+  // He looks at whoever he talks to, and now and then at the conversation beside him.
+  useEffect(() => {
+    if (!open || !ready) return;
+    let timer = window.setTimeout(function glance() {
+      if (!document.hidden) inline.current?.look?.(scroller.current);
+      timer = window.setTimeout(glance, 5_000 + Math.random() * 4_000);
+    }, streaming ? 250 : 3_200);
+    return () => window.clearTimeout(timer);
+  }, [open, ready, wide, streaming]);
 
   // He says the answer while it arrives, with his mouth on the words and in his hand what they are about.
   const talker = useRef<Talker | null>(null);
@@ -363,7 +389,11 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
   useEffect(() => {
     if (!talking || !open) return;
     let gesture: Gesture | undefined, thing: Thing | null = null, line = 0;
+    // First his finger goes up: he has it. Then he begins.
+    let pause = 3;
+    inline.current?.react("idea");
     const timer = window.setInterval(() => {
+      if (pause-- > 0) return;
       const voice = talker.current, amr = inline.current;
       const said = voice?.next();
       if (said?.sentence) {
@@ -640,6 +670,7 @@ export default function MascotChat({ open, draft, close, pathname, actor, ready,
       }}
       onClick={(e) => { if (e.target === e.currentTarget && beside.current) close(); }}>
       <div className="amr-sheet">
+        <div className="amr-panel" />
         <header className="amr-top">
           <div className="amr-tile" aria-hidden="true"><div ref={mascot} className="amr-host" /></div>
           <h2 id="amr-title"><span aria-hidden="true" />Ask Amr</h2>

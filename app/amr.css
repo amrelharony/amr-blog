@@ -257,18 +257,19 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   .amr-options .amr-gestures { display: none }
 }
 .amr-options button[aria-pressed=true] span { color: var(--amr-key) }
-/* In a conversation he is close enough to see him speak, with room for what he holds up. */
+/* All of him, from head to shoes, with room for what he holds up. */
 .amr-tile {
+  --high: 138px;
   grid-area: figure;
   position: relative;
-  width: 112px;
-  height: 84px;
+  width: calc(var(--high) * .8);
+  height: calc(var(--high) + 6px);
   margin-left: -4px;
   overflow: hidden;
   border-radius: 18px;
-  background: radial-gradient(circle at 54% 30%, var(--amr-panel), transparent 75%), var(--amr-wash);
+  background: radial-gradient(circle at 54% 36%, var(--amr-panel), transparent 75%), var(--amr-wash);
 }
-.amr-host { position: absolute; left: 5px; top: 5px; width: 126px; height: 168px }
+.amr-host { position: absolute; left: 50%; bottom: 2px; width: calc(var(--high) * .75); height: var(--high); translate: -50% }
 .amr-start .amr-top {
   grid-template-columns: 94px minmax(0, 1fr) auto auto;
   grid-template-areas: "title title settings close" "figure intro intro intro";
@@ -277,7 +278,7 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   padding-bottom: 0;
 }
 .amr-start .amr-tile { width: 80px; height: 128px; margin: 0; justify-self: center; overflow: visible; border-radius: 0; background: none }
-.amr-start .amr-host { inset: 0; width: 100%; height: 100% }
+.amr-start .amr-host { inset: 0; width: 100%; height: 100%; translate: none }
 .amr-start .amr-tile::before {
   content: "";
   position: absolute;
@@ -429,10 +430,15 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   .amr-prompts button { font-size: 13px; gap: 10px; padding: 10px 12px }
 }
 @container amr (min-height: 740px) {
-  .amr-start .amr-tile { width: 88px; height: 142px }
-  .amr-start .amr-tile::before { top: 22px; left: -3px }
+  .amr-tile { --high: 156px }
+  .amr-start .amr-top { grid-template-columns: 112px minmax(0, 1fr) auto auto }
+  .amr-start .amr-tile { width: 112px; height: 166px }
+  .amr-start .amr-tile::before { width: 112px; height: 112px; top: 24px; left: 0 }
   .amr-prompts { gap: 14px; margin-top: 20px }
   .amr-prompts button { min-height: 70px; font-size: 15px }
+}
+@container amr (max-height: 640px) {
+  .amr-tile { --high: 104px }
 }
 @container amr (max-height: 600px) {
   .amr-start .amr-top { row-gap: 6px }
@@ -445,8 +451,7 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   .amr-start .amr-top { grid-template-areas: "figure title settings close"; grid-template-columns: auto 1fr auto auto }
   .amr-start .amr-tile::before, .amr-intro { display: none }
   .amr-top, .amr-start .amr-top { padding: 4px 12px }
-  .amr-tile { width: 80px; height: 56px; border-radius: 14px }
-  .amr-host { width: 90px; height: 120px; top: 2px; left: 0 }
+  .amr-tile { --high: 72px; border-radius: 14px }
   .amr-start .amr-tile { width: 38px; height: 52px }
   .amr-scroll { padding: 10px 16px }
   .amr-footer { padding: 6px 14px }
@@ -456,6 +461,59 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   .amr-compose { padding: 2px }
   .amr-footer { padding: 2px 12px }
   .amr-options { top: 2px; max-height: calc(100cqh - 12px) }
+}
+/* Where there is room he stands on the page beside the conversation, as large as he can. */
+.amr-panel { display: none }
+@media (min-width: 760px) and (min-height: 560px) {
+  .amr-chat {
+    width: min(880px, 100% - 36px);
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+  .amr-chat::backdrop { background: #04121ab8; backdrop-filter: blur(7px) }
+  /* A click beside the two of them closes the chat. */
+  .amr-sheet {
+    position: relative;
+    pointer-events: none;
+    grid-template-columns: minmax(0, 1fr) 440px;
+    grid-template-rows: 62px auto minmax(0, 1fr) auto;
+  }
+  .amr-panel {
+    display: block;
+    grid-area: 1 / 2 / -1 / 3;
+    pointer-events: auto;
+    border: 1px solid var(--amr-line);
+    border-radius: 24px;
+    background: var(--amr-panel);
+    box-shadow: 0 20px 80px #03112240;
+  }
+  .amr-top, .amr-start .amr-top { display: contents }
+  .amr-top > :not(.amr-tile), .amr-scroll, .amr-footer { grid-column: 2; pointer-events: auto; z-index: 1 }
+  .amr-top h2 { grid-row: 1; margin-right: 108px; padding-left: 24px }
+  .amr-intro { grid-row: 2; padding: 12px 24px 4px }
+  .amr-scroll { grid-row: 3; padding: 14px 24px 20px }
+  .amr-footer { grid-row: 4; padding-inline: 20px }
+  .amr-actions, .amr-top > button { grid-row: 1; place-self: center end }
+  .amr-top > .amr-actions { margin-right: 54px; z-index: 2 }
+  .amr-top > button { margin-right: 10px }
+  .amr-tile, .amr-start .amr-tile, .amr-start:has(.amr-offer) .amr-tile {
+    --high: min(540px, 100cqh - 20px, (100cqw - 440px) * 1.24);
+    grid-area: 1 / 1 / -1 / 2;
+    place-self: stretch;
+    width: auto;
+    height: auto;
+    margin: 0;
+    border-radius: 0;
+    overflow: visible;
+    background:
+      radial-gradient(calc(var(--high) * .3) 13px at 50% calc(100% - 13px), #0007, transparent),
+      radial-gradient(50% calc(var(--high) * .58) at 50% calc(100% - var(--high) * .56), #bfe5da4d, transparent);
+  }
+  .amr-start .amr-tile::before { display: none }
+  .amr-host, .amr-start .amr-host { inset: auto auto 6px 50%; width: calc(var(--high) * .75); height: var(--high); translate: -50%; pointer-events: auto }
 }
 @media (prefers-reduced-motion: reduce) {
   .amr-figure { transition: none !important }

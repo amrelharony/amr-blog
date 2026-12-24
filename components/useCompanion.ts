@@ -1,8 +1,9 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { AmrController } from "./Mascot";
-import { createDirector, fresh, type Act, type Director, type Memory } from "@/lib/companion/director";
+import { createDirector, fresh, IDLE, type Act, type Director, type Memory } from "@/lib/companion/director";
 import { pickFor } from "@/lib/companion/pick";
+import { createCircling, createClatter } from "@/lib/companion/pointer";
 import { onTell, tell, type Signal } from "@/lib/companion/signals";
 import { READER_KEYS } from "@/lib/reader-data";
 import type { ArticleCard } from "@/lib/types";
@@ -13,13 +14,13 @@ export interface Line { text: string; act?: Act; other?: Act; asked?: boolean; i
 
 const MEMORY = "amr-companion-v1";
 const LINES = "amr-lines-off";
-/** Seconds without any sign of the visitor before he looks around, has a coffee and dozes off. */
-const IDLE = [40, 95, 190];
 const CARDS = ".lb-card-v2, .lb-hero, .lb-search-hit, .lb-read-next-card, .lb-related-card, .lb-trending-item, .lb-tag-chip";
 /** Going through this many screens of articles in at least this many seconds, and opening none. */
 const BROWSED = 2.5, BROWSING = 25;
 /** Someone who writes is told of again after this long, so that he types along for a while and then waits. */
 const WRITING = 9000;
+/** What answers for itself when it is pressed, and what opens a page. */
+const ANSWERED = "a, .amr-launcher, .amr-bubble, .amr-chat, .lb-content, [role=dialog], [data-amr-answers]";
 /** How long the cards are shuffled at least. */
 const SHUFFLE = 2300;
 
@@ -127,7 +128,7 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
         // His lines are in English, and the Arabic pages are not.
         !state.current.silent && !location.pathname.startsWith("/ar/") && clear(launcher.current));
       if (!reply) return;
-      actor.current?.perform?.(reply.pose, reply.direct);
+      actor.current?.perform?.(reply.pose, reply.direct, reply.thrown);
       if (reply.say) setLine({ text: reply.say, act: reply.act, id: ++count.current });
       keep();
     }); }, 700);
@@ -141,12 +142,13 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
   useEffect(() => {
     setLine(null);
     if (!ready) return;
+    actor.current?.arrive?.();
     const timer = window.setTimeout(() => {
       const now = new Date();
       tell({ type: "arrived", path: pathname, title: document.querySelector("h1")?.textContent ?? "", hour: now.getHours(), first: firstTime("amr-greeting-v1"), holiday: holiday(now), unfinished: unfinished() });
     }, 1100);
     return () => window.clearTimeout(timer);
-  }, [ready, pathname]);
+  }, [ready, pathname, actor]);
 
   useEffect(() => {
     if (!active) setLine(null);
@@ -163,14 +165,14 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
     let seen = performance.now(), stage = 0, hiddenAt = 0;
     const alive = () => {
       seen = performance.now();
-      if (stage === 3) tell({ type: "woke" });
+      if (stage === IDLE.length) tell({ type: "woke" });
       stage = 0;
     };
     for (const name of ["pointermove", "pointerdown", "keydown", "scroll", "touchstart"]) window.addEventListener(name, alive, passive);
     const watch = window.setInterval(() => {
-      if (still || document.hidden || stage >= IDLE.length || performance.now() - seen < IDLE[stage] * 1000) return;
+      if (still || document.hidden || stage >= IDLE.length || performance.now() - seen < IDLE[stage].after * 1000) return;
       stage++;
-      tell({ type: "idle", stage: stage as 1 | 2 | 3 });
+      tell({ type: "idle", stage });
     }, 1000);
 
     document.addEventListener("visibilitychange", () => {
@@ -188,10 +190,17 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
       if (event.pointerType === "mouse" && event.clientY <= 0 && firstTime("amr-left")) tell({ type: "leaving" });
     }, passive);
 
+    // Round and round goes the pointer, or the visitor presses all over the place.
+    const circling = createCircling(), clatter = createClatter();
+    document.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "mouse" && !event.buttons && circling(event.clientX, event.clientY, performance.now())) tell({ type: "circled" });
+    }, passive);
+
     // Several quick presses in one spot that does nothing.
     let presses: { x: number; y: number; at: number }[] = [];
     document.addEventListener("pointerdown", (event) => {
       const target = event.target as Element;
+      if (clatter(performance.now())) tell({ type: "clattered" });
       if (target.closest?.("a, button, input, textarea, select, label, summary, canvas, video, audio, [role=button], [role=dialog]")) { presses = []; return; }
       const now = performance.now();
       presses = [...presses.filter((press) => now - press.at < 1300 && Math.hypot(press.x - event.clientX, press.y - event.clientY) < 28), { x: event.clientX, y: event.clientY, at: now }];
@@ -250,7 +259,17 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
 
     // The links and forms of the page that no component of ours stands behind.
     document.addEventListener("click", (event) => {
-      if ((event.target as Element).closest?.("a.lb-share-icon")) tell({ type: "shared" });
+      const target = event.target as Element, link = target.closest?.<HTMLAnchorElement>("a[href]");
+      if (target.closest?.("a.lb-share-icon")) tell({ type: "shared" });
+      else if (link && (link.hasAttribute("download") || /\.(pdf|epub|zip)$/i.test(link.pathname))) tell({ type: "downloaded" });
+      // Next.js opens the page itself, so by now the browser was told not to.
+      else if (link) {
+        if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !link.target &&
+          link.origin === location.origin && link.pathname !== location.pathname) actor.current?.depart?.();
+      } else if (!target.closest?.(ANSWERED)) {
+        const button = target.closest?.("button, summary, [role=button], [role=tab]");
+        if (button) tell({ type: "pressed", label: (button.getAttribute("aria-label") || button.textContent || "").trim().slice(0, 80) });
+      }
     }, passive);
 
     let theme = document.documentElement.classList.contains("light-mode");
@@ -278,7 +297,7 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
       window.clearInterval(watch);
       [dwell, selection, sky].forEach((timer) => window.clearTimeout(timer));
     };
-  }, [ready, active]);
+  }, [ready, active, actor]);
 
   // He shuffles his cards and draws an article. Asked for, so it is no offer and has no limits.
   const drawn = useRef<string[]>([]);

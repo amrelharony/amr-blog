@@ -286,6 +286,12 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
       frame = requestAnimationFrame(loop);
       return;
     }
+    // Behind an open dialog it lies dimmed and blurred, where nobody sees it move.
+    if (document.querySelector("dialog[open]")) {
+      last = now;
+      frame = requestAnimationFrame(loop);
+      return;
+    }
     last = now;
     const elapsed = Math.min(passed, 50) / 1000;
     time += elapsed;

@@ -118,6 +118,12 @@ export function stage(canvas: HTMLCanvasElement, still: boolean, open: (gl: WebG
       frame = requestAnimationFrame(loop);
       return;
     }
+    // Behind an open dialog it stands still, dimmed and blurred as it is there.
+    if (last && document.querySelector("dialog[open]")) {
+      last = now;
+      frame = requestAnimationFrame(loop);
+      return;
+    }
     const first = !last;
     last = now;
     view.elapsed = view.still || first ? 0 : Math.min(passed, 50) / 1000;
