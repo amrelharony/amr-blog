@@ -3,6 +3,7 @@
 // (session-authed /api/admin/newsletter) reuse one send() path and one HTML
 // builder — no duplicated logic, and bulletin_log is written identically.
 import { logEvent } from "@/lib/log";
+import { deliverAll } from "@/lib/newsletter/mail";
 import { withRetry } from "@/lib/retry";
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -43,10 +44,9 @@ function esc(s: string) {
   return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-// A hung Supabase/Resend connection would otherwise wedge the whole cron run
+// A hung Supabase connection would otherwise wedge the whole cron run
 // (maxDuration = 60 on the bulletin route) — bound every fetch.
 const RPC_TIMEOUT_MS = 10_000;
-const RESEND_TIMEOUT_MS = 15_000;
 
 async function rpc<T>(fn: string, params?: unknown): Promise<T> {
   const res = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
@@ -56,7 +56,9 @@ async function rpc<T>(fn: string, params?: unknown): Promise<T> {
     signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`RPC ${fn} failed: ${res.status} ${await res.text()}`);
-  return res.json() as Promise<T>;
+  // A function that returns nothing answers with an empty body.
+  const body = await res.text();
+  return (body ? JSON.parse(body) : undefined) as T;
 }
 
 // PostgREST caps every result set — including set-returning RPCs — at ~1000 rows. For
@@ -129,9 +131,6 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
     logId = pending.id;
   }
   const batch = subscribers.slice(offset, offset + BATCH);
-  // When the live list is exhausted past this batch (the tail unsubscribed), finish —
-  // otherwise a shrunk list would leave a 'pending' row that reclaims empty batches forever.
-  const remaining = subscribers.length - offset - batch.length <= 0 ? 0 : Math.max(0, total - offset - batch.length);
 
   // Claim the in-progress slot BEFORE sending anything: the unique partial index
   // idx_bulletin_in_progress rejects a concurrent invocation (e.g. the Vercel cron
@@ -142,7 +141,9 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
       logId = await rpc<string>("create_bulletin_log", {
         p_article_count: articles.length,
         p_recipient_count: subscribers.length,
-        p_batch_remaining: Math.max(0, remaining),
+        // Nobody has been emailed yet. If this run is cut off, the next one starts over;
+        // Resend skips the people it already accepted (see deliver in mail.ts).
+        p_batch_remaining: subscribers.length,
         p_articles_since: articlesSince,
         p_status: "in_progress",
       });
@@ -153,46 +154,42 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
     }
   }
 
-  let sent = 0;
-  for (const sub of batch) {
-    const unsubUrl = `${SITE}/api/newsletter/unsubscribe?token=${encodeURIComponent(sub.unsubscribe_token)}`;
-    try {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          from: "Amr Elharony <noreply@updates.amrelharony.com>",
-          to: [sub.email],
-          subject: `${articles.length} New Article${articles.length !== 1 ? "s" : ""} — Biweekly Digest`,
-          html: bulletinHTML(articles, unsubUrl),
-        }),
-        // One hung Resend call must not eat the route's whole 60s budget mid-batch;
-        // a timeout counts as unsent and the resume logic picks the batch back up.
-        signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
-      });
-      if (res.ok) sent++;
-    } catch {
-      /* timeout/network error -> counted as unsent */
-    }
-  }
+  const { done, sent, down } = await deliverAll(RESEND_KEY, batch, (sub) => ({
+    mail: {
+      from: "Amr Elharony <noreply@updates.amrelharony.com>",
+      to: [sub.email],
+      subject: `${articles.length} New Article${articles.length !== 1 ? "s" : ""} — Biweekly Digest`,
+      html: bulletinHTML(articles, `${SITE}/api/newsletter/unsubscribe?token=${encodeURIComponent(sub.unsubscribe_token)}`),
+    },
+    key: `digest/${logId}/${sub.unsubscribe_token}`,
+  }));
+  // When the live list is exhausted (the tail unsubscribed), finish — otherwise a shrunk
+  // list would leave a 'pending' row that reclaims empty batches forever.
+  const remaining = offset + done >= subscribers.length ? 0 : Math.max(0, total - offset - done);
 
   // Emails for this batch are already out. If this write is lost the run stays
   // 'in_progress' and the 2h stale reclaim (claim_pending_bulletin) will re-send
   // the whole batch — so retry a few times before surfacing the failure.
   try {
     await withRetry(
-      () => rpc("update_bulletin_log", { p_id: logId, p_batch_remaining: Math.max(0, remaining), p_status: remaining > 0 ? "pending" : "sent" }),
+      () => rpc("update_bulletin_log", { p_id: logId, p_batch_remaining: remaining, p_status: remaining > 0 ? "pending" : "sent" }),
       { attempts: 3, delaysMs: [300, 1200] },
     );
   } catch (e) {
-    logEvent("bulletin.update_log_failed", { logId, remaining: Math.max(0, remaining), sent, message: (e as Error).message });
+    logEvent("bulletin.update_log_failed", { logId, remaining, sent, message: (e as Error).message });
     throw e; // route already logs cron.bulletin.error and returns 500
   }
 
-  return {
-    status: 200,
-    result: { ok: true, articles: articles.length, sent, totalSubscribers: subscribers.length, remaining: Math.max(0, remaining) },
-  };
+  const counts = { articles: articles.length, sent, totalSubscribers: subscribers.length, remaining };
+  if (down) {
+    logEvent("bulletin.stopped", { logId, sent, remaining });
+    if (sent === 0)
+      return {
+        status: 502,
+        result: { error: "The email service is not accepting emails. Nobody was skipped: send again to continue.", ...counts },
+      };
+  }
+  return { status: 200, result: { ok: true, ...counts } };
 }
 
 /** What the NEXT digest would contain — for the admin preview (no send, no log). */

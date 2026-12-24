@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
 
   let body: { message?: string; history?: unknown; pageContext?: string };
   try {
-    body = await req.json();
+    body = (await req.json()) ?? {};
   } catch {
     return json({ error: "Invalid JSON" }, 400);
   }

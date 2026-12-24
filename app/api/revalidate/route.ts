@@ -17,6 +17,7 @@ import { secretMatches } from "@/lib/auth/secret";
 import { logEvent } from "@/lib/log";
 import { revalidateTagPages, revalidateAllTagPages } from "@/lib/tag-pages";
 import { revalidateArticlePages } from "@/lib/article-pages";
+import { revalidateListings } from "@/lib/listing-pages";
 
 async function authorized(req: NextRequest): Promise<boolean> {
   // Constant-time compare (fails closed when REVALIDATE_SECRET is unset).
@@ -31,10 +32,8 @@ export async function POST(req: NextRequest) {
   }
   const body = await req.json().catch(() => ({}));
   const slug: string | undefined = body?.slug;
-  revalidatePath("/");
+  revalidateListings();
   revalidatePath("/thoughts");
-  revalidatePath("/sitemap.xml");
-  revalidatePath("/feed.xml");
   if (slug) revalidatePath(`/p/${slug}`);
   // articlePagePaths (inside revalidateArticlePages) drops non-slugs and caps the count.
   const slugs: unknown[] = Array.isArray(body?.slugs) ? body.slugs : [];
