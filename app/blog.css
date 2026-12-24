@@ -776,16 +776,11 @@ body:has(#blogView.active)::-webkit-scrollbar-thumb:hover {
 .lb-content ol {
   margin: 0 0 24px;
   padding-left: 28px;
-  list-style: none;
-  counter-reset: ol-counter
-}
-
-.lb-content ol>li {
-  counter-increment: ol-counter
+  list-style: none
 }
 
 .lb-content ol>li::before {
-  content: counter(ol-counter);
+  content: counter(list-item);
   position: absolute;
   left: -28px;
   top: .35em;
@@ -9724,6 +9719,21 @@ button.lb-share-icon {
 
 /* ── Print: article text only, ink-friendly ── */
 @media print {
+  /* Paper is white, whatever the screen was. The ids outweigh the theme's own rules. */
+  html:not(#x):not(#y) {
+    --text: #111;
+    --sub: #444;
+    --accent: #006b61;
+    --bg: #fff;
+    --bg2: #fff;
+    --border: #ccc;
+    background: #fff
+  }
+
+  [data-holiday] {
+    display: none !important
+  }
+
   .lb-nav,
   .lb-breadcrumbs,
   .lb-skip-link,

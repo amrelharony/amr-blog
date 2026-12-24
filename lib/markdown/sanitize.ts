@@ -33,6 +33,7 @@ export function sanitizeHtml(html: string): string {
       a: ["href", "class", "id", "data-fn", "data-fn-text"],
       div: ["class", "id"],
       span: ["class"],
+      ol: ["start"], // a list that goes on after a paragraph
       // data-lang drives the code-block language badge (pre[data-lang]::before);
       // values come only from lib/markdown/highlight.ts normalizeLang.
       pre: ["class", "data-lang"],

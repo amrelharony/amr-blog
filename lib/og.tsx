@@ -26,6 +26,9 @@ export function shareImage({ title, label, detail, seed, motif, footer }: {
   motif: Motif;
   footer: string;
 }) {
+  // The one thing next/og would fetch is a picture for each emoji, and without that server
+  // the whole share image fails.
+  title = title.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, "").replace(/\s+/g, " ").trim() || label;
   const svg = engravingSvg(
     engrave(seed, { motif, aspect: PLATE / ogSize.height, focus: 0.5, density: 1.15, detail: 0.45 }),
     { width: PLATE, height: ogSize.height, inks: [INK.tech, INK.business], ground: "#13343c", light: false, lineWidth: 1.15 },

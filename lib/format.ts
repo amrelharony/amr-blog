@@ -24,7 +24,7 @@ export function readingTime(text: string | null | undefined): string {
   return `${Math.max(1, Math.ceil(w / 200))} min read`;
 }
 
-/** Human date, e.g. "January 5, 2026" (B.fmtDate). */
+/** Human date, e.g. "January 5, 2026" (B.fmtDate). The same day everywhere: a list drawn in the browser must not disagree with the article's own page. */
 export function fmtDate(d: string | number | Date): string {
   try {
     const date = new Date(d);
@@ -33,6 +33,7 @@ export function fmtDate(d: string | number | Date): string {
       year: "numeric",
       month: "long",
       day: "numeric",
+      timeZone: "UTC",
     });
   } catch {
     return "Unknown date";

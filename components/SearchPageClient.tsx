@@ -21,6 +21,8 @@ export default function SearchPageClient() {
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [activeIdx, setActiveIdx] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const written = useRef<string[]>([]);
 
   const extraQuery = category ? `&category=${encodeURIComponent(category)}` : "";
   const { res, loading, failed, retry } = useSearch(q, { extraQuery });
@@ -32,8 +34,22 @@ export default function SearchPageClient() {
     if (q.trim()) usp.set("q", q.trim());
     if (category) usp.set("category", category);
     const qs = usp.toString();
+    written.current.push(qs);
     window.history.replaceState(null, "", qs ? `/search?${qs}` : "/search");
   }, [q, category]);
+
+  // A link to this page from this page, such as "Full search" in the menu, starts over.
+  // The addresses written above come back through here as well and are passed over.
+  useEffect(() => {
+    const own = written.current.indexOf(params.toString());
+    if (own >= 0) {
+      written.current.splice(0, own + 1);
+      return;
+    }
+    written.current = [];
+    setQ(params.get("q") || "");
+    setCategory(params.get("category"));
+  }, [params]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -65,20 +81,22 @@ export default function SearchPageClient() {
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (articles.length === 0) return;
-    if (e.key === "ArrowDown") {
+    const move = (to: number) => {
       e.preventDefault();
-      setActiveIdx((i) => Math.min(i + 1, articles.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActiveIdx((i) => Math.max(i - 1, -1));
-    } else if (e.key === "Enter" && activeIdx >= 0) {
+      setActiveIdx(to);
+      listRef.current?.children[to]?.scrollIntoView({ block: "nearest" });
+    };
+    if (e.key === "ArrowDown") move(Math.min(activeIdx + 1, articles.length - 1));
+    else if (e.key === "ArrowUp") move(Math.max(activeIdx - 1, -1));
+    // Anywhere else Enter belongs to the button or link that has the keyboard.
+    else if (e.key === "Enter" && activeIdx >= 0 && e.target === inputRef.current) {
       e.preventDefault();
       router.push(`/p/${articles[activeIdx].slug}`);
     }
   }
 
   const showEmpty =
-    !loading && q.trim().length >= MIN_SEARCH_QUERY && res && articles.length === 0;
+    !loading && q.trim().length >= MIN_SEARCH_QUERY && res && articles.length === 0 && (tagFilter || !res.thoughts.length);
 
   return (
     <div className="lb-search-page" onKeyDown={onKeyDown}>
@@ -138,14 +156,14 @@ export default function SearchPageClient() {
         </div>
       )}
 
-      <div className="lb-search-results" role="list" aria-label="Search results">
+      <div ref={listRef} className="lb-search-results" role="list" aria-label="Search results">
         {articles.map((a, i) => (
           <Link
             key={a.slug}
             role="listitem"
             href={`/p/${a.slug}`}
             className={"lb-search-hit" + (i === activeIdx ? " active" : "")}
-            onMouseEnter={() => setActiveIdx(i)}
+            onMouseMove={(e) => { if (e.movementX || e.movementY) setActiveIdx(i); }}
           >
             <Engraving seed={a.slug} />
             <div className="lb-search-hit-title">{highlight(a.title, terms)}</div>
@@ -168,7 +186,7 @@ export default function SearchPageClient() {
           <>
             <div className="lb-search-section-label">THOUGHTS</div>
             {res!.thoughts.map((t) => (
-              <Link key={t.id} href="/thoughts" className="lb-search-hit thought">
+              <Link key={t.id} href={`/thoughts#note-${t.id}`} className="lb-search-hit thought">
                 <p className="lb-search-hit-snippet">{highlight(t.snippet, terms)}</p>
                 <div className="lb-search-hit-meta">
                   <span>{fmtDate(t.created_at)}</span>

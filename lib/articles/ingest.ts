@@ -37,10 +37,10 @@ export function presentedKey(headers: Headers): string | null {
 }
 
 
+/** Lowercase, so that "Cybersecurity" and "cybersecurity" stay one topic. */
 export function normTags(v: unknown): string[] {
-  if (Array.isArray(v)) return v.map((t) => String(t).trim()).filter(Boolean);
-  if (typeof v === "string") return v.split(",").map((t) => t.trim()).filter(Boolean);
-  return [];
+  const list = Array.isArray(v) ? v.map(String) : typeof v === "string" ? v.split(",") : [];
+  return [...new Set(list.map((t) => t.trim().toLowerCase()).filter(Boolean))];
 }
 
 /** Download filename for the viewer: basename only, trimmed, length-capped. */

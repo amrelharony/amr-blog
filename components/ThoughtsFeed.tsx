@@ -37,6 +37,7 @@ function lsSet(k: string, v: unknown) {
 }
 
 const viewed = new Set<string>();
+const NOT_SENT = "Your comment could not be sent. Check your connection and try again.";
 
 export default function ThoughtsFeed({ initial }: { initial: Thought[] }) {
   const sb = getBrowserClient();
@@ -55,6 +56,22 @@ export default function ThoughtsFeed({ initial }: { initial: Thought[] }) {
     setBookmarks(lsGet("_blog_bookmarks", []));
     setVoted(lsGet("_blog_polls", {}));
   }, []);
+
+  // A search result links to one note, which may be older than the ones on the page.
+  useEffect(() => {
+    const id = location.hash.match(/^#note-([\w-]{36})$/)?.[1];
+    if (!id) return;
+    const show = () => requestAnimationFrame(() => document.getElementById(`note-${id}`)?.scrollIntoView({ block: "center" }));
+    if (initial.some((p) => p.id === id)) {
+      show();
+      return;
+    }
+    sb.from("microblog").select("*").eq("id", id).eq("published", true).maybeSingle().then(({ data }: { data: unknown }) => {
+      if (!data) return;
+      setPosts((p) => p.some((x) => x.id === id) ? p : [...p, data as Thought]);
+      show();
+    }, () => {});
+  }, [sb, initial]);
 
   const loadMore = async () => {
     if (loading || !hasMore) return;
@@ -100,17 +117,24 @@ export default function ThoughtsFeed({ initial }: { initial: Thought[] }) {
           : p,
       ),
     );
-    try {
-      const { data } = await sb.rpc("update_microblog_reactions", {
-        p_post_id: pid,
-        p_reaction_key: rk,
-        p_delta: was ? -1 : 1,
-      });
-      if (data)
-        setPosts((ps) => ps.map((p) => (p.id === pid ? { ...p, reactions: data as Record<string, number> } : p)));
-    } catch {
-      /* keep optimistic */
+    // The client answers with an error and does not throw. An unsent reaction has to be taken
+    // back: the next press would otherwise subtract one that was never counted.
+    const { data, error } = await sb.rpc("update_microblog_reactions", {
+      p_post_id: pid,
+      p_reaction_key: rk,
+      p_delta: was ? -1 : 1,
+    }).then((r: { data: unknown; error: unknown }) => r, () => ({ data: null, error: true }));
+    if (error) {
+      const now = lsGet<Record<string, string[]>>("_blog_reactions", {});
+      now[pid] = was ? [...(now[pid] || []), rk] : (now[pid] || []).filter((k) => k !== rk);
+      lsSet("_blog_reactions", now);
+      setMyRx({ ...now });
     }
+    setPosts((ps) => ps.map((p) => {
+      if (p.id !== pid) return p;
+      if (data) return { ...p, reactions: data as Record<string, number> };
+      return error ? { ...p, reactions: { ...p.reactions, [rk]: Math.max(0, (p.reactions?.[rk] || 0) + (was ? 1 : -1)) } } : p;
+    }));
   };
 
   const vote = async (pid: string, idx: number) => {
@@ -207,7 +231,7 @@ export default function ThoughtsFeed({ initial }: { initial: Thought[] }) {
 
       <div className="blog-feed" role="feed" aria-label="Thoughts">
         {list.length === 0 ? (
-          <div className="blog-empty">{q || filter !== "all" ? "No matching posts." : "No updates yet."}</div>
+          <div className="blog-empty">{q || filter !== "all" ? (hasMore ? "Nothing in the latest notes. Load more to look further back." : "No matching posts.") : "No updates yet."}</div>
         ) : (
           list.map((p) => (
             <PostCard
@@ -224,14 +248,28 @@ export default function ThoughtsFeed({ initial }: { initial: Thought[] }) {
             />
           ))
         )}
-        {hasMore && !q && filter === "all" && (
-          <div className="blog-load-more" onClick={loadMore}>
+        {/* In every view: the search and the filters only see the notes loaded so far. */}
+        {hasMore && (
+          <button type="button" className="blog-load-more" onClick={loadMore} disabled={loading}>
             {loading ? "[ LOADING… ]" : "[ LOAD MORE ]"}
-          </div>
+          </button>
         )}
       </div>
     </>
   );
+}
+
+/** How long ago. The page is cached for minutes, so the server's words are replaced once the browser is here. */
+function Ago({ at }: { at: string }) {
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    const again = () => setRound((n) => n + 1);
+    again();
+    const timer = window.setInterval(again, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  // Another key makes another element. React would keep the text that hydration found.
+  return <span key={round ? "live" : "cached"} suppressHydrationWarning>{relTime(at)}</span>;
 }
 
 function PostCard({
@@ -261,6 +299,8 @@ function PostCard({
   const [comments, setComments] = useState<{ id: string; author: string; content: string; created_at: string; author_id?: string | null }[]>([]);
   const [cInput, setCInput] = useState("");
   const [cBusy, setCBusy] = useState(false);
+  const [cError, setCError] = useState("");
+  const [shown, setShown] = useState(false);
   const sb = getBrowserClient();
 
   useEffect(() => {
@@ -278,7 +318,7 @@ function PostCard({
       { threshold: 0.5 },
     );
     io.observe(el);
-    requestAnimationFrame(() => el.classList.add("visible"));
+    requestAnimationFrame(() => setShown(true));
     return () => io.disconnect();
   }, [post.id, onView]);
 
@@ -299,9 +339,15 @@ function PostCard({
     if (cBusy || !cInput.trim()) return;
     setCBusy(true);
     try {
-      const author = localStorage.getItem("_blog_commenter") || "Visitor";
-      localStorage.setItem("_blog_commenter", author);
-      await ensureAnonSession();
+      let author = "Visitor";
+      try {
+        author = localStorage.getItem("_blog_commenter") || author;
+      } catch { /* site data is blocked */ }
+      setCError("");
+      if (!(await ensureAnonSession())) {
+        setCError(NOT_SENT);
+        return;
+      }
       // Insert via the rate-limited/validated RPC, not a direct table write, so the
       // per-author limit, length cap, and reserved-name block can't be bypassed.
       const { error } = await sb.rpc("post_microblog_comment", {
@@ -312,6 +358,9 @@ function PostCard({
       if (!error) {
         setCInput("");
         await loadComments();
+      } else {
+        // The database's own messages (length, too many) are meant for readers and carry this code.
+        setCError(error.code === "P0001" ? error.message : NOT_SENT);
       }
     } finally {
       setCBusy(false);
@@ -326,7 +375,8 @@ function PostCard({
   return (
     <div
       ref={ref}
-      className={"blog-post" + (post.pinned ? " pinned" : "") + (bookmarked ? " bookmarked" : "")}
+      id={`note-${post.id}`}
+      className={"blog-post" + (shown ? " visible" : "") + (post.pinned ? " pinned" : "") + (bookmarked ? " bookmarked" : "")}
       tabIndex={0}
       role="article"
     >
@@ -346,17 +396,19 @@ function PostCard({
             const pct = pollTotal ? Math.round(((o.votes || 0) / pollTotal) * 100) : 0;
             const hasVoted = votedIdx != null;
             return (
-              <div
+              <button
+                type="button"
                 key={oi}
                 className={"blog-poll-opt" + (hasVoted ? " voted" : "")}
+                aria-disabled={hasVoted || undefined}
                 onClick={() => !hasVoted && onVote(post.id, oi)}
               >
-                <div className="poll-bar" style={{ width: hasVoted ? pct + "%" : "0%" }} />
+                <span className="poll-bar" style={{ width: hasVoted ? pct + "%" : "0%" }} aria-hidden="true" />
                 <span className="poll-label">
                   {o.text} {votedIdx === oi ? "✓" : ""}
                 </span>
                 <span className="poll-pct">{hasVoted ? pct + "%" : ""}</span>
-              </div>
+              </button>
             );
           })}
           <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 9, color: "#6b7a90", marginTop: 6 }}>
@@ -405,31 +457,28 @@ function PostCard({
 
       <div className="blog-post-meta">
         <span>
-          {/* Relative time is computed from wall-clock now: the ISR-snapshot value and
-              the client's hydration value differ for recent posts. Suppress the
-              expected text mismatch so React keeps the (fresher) client value. */}
-          <span suppressHydrationWarning>{relTime(post.created_at)}</span>
+          <Ago at={post.created_at} />
           {post.content ? <span className="blog-reading-time">· {readingTime(post.content)}</span> : null}
           {post.views ? <span className="blog-views">👁 {post.views}</span> : null}
         </span>
         <div className="blog-post-actions">
           <button
             className="blog-copy-btn"
-            title="Copy text"
+            title="Copy text" aria-label="Copy text"
             onClick={() => navigator.clipboard?.writeText(post.content || "")}
           >
             <i className="fa-solid fa-copy" />
           </button>
           <button
             className={"blog-action-btn" + (bookmarked ? " bookmark-active" : "")}
-            title="Bookmark"
+            title="Bookmark" aria-label="Bookmark"
             onClick={() => onBookmark(post.id)}
           >
             <i className="fa-solid fa-bookmark" />
           </button>
           <button
             className="blog-action-btn"
-            title="Comments"
+            title="Comments" aria-label="Comments"
             onClick={() => {
               const next = !showComments;
               setShowComments(next);
@@ -478,6 +527,7 @@ function PostCard({
               Send
             </button>
           </div>
+          {cError && <p className="blog-comment-error" role="alert">{cError}</p>}
         </div>
       )}
     </div>

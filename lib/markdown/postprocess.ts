@@ -9,7 +9,8 @@ export function postProcessHtml(html: string): string {
     // Bounded quantifiers (\s{0,8}, body {0,20000}): an unbounded \s* gap before the
     // lazy body backtracks quadratically on a <blockquote>+long-whitespace body with
     // no close — same server-side/build ReDoS class as the embed regexes below.
-    /<blockquote>\s{0,8}<p>\[!(NOTE|TIP|WARNING|DANGER|IMPORTANT|CAUTION|QUOTE)\]\s{0,8}<br\s{0,8}\/?>\s{0,8}([\s\S]{0,20000}?)<\/p>\s{0,8}<\/blockquote>/gi,
+    // Everything up to the closing tag belongs to it: more paragraphs, a list, a title on the marker's line.
+    /<blockquote>\s{0,8}<p>\[!(NOTE|TIP|WARNING|DANGER|IMPORTANT|CAUTION|QUOTE)\]([\s\S]{0,20000}?)<\/blockquote>/gi,
     (_m, type: string, content: string) => {
       const t = type.toUpperCase();
       const icons: Record<string, string> = {
@@ -30,7 +31,8 @@ export function postProcessHtml(html: string): string {
         CAUTION: "danger",
         QUOTE: "quote",
       };
-      return `<div class="callout callout-${cls[t] || "note"}"><div class="callout-title">${icons[t] || ""} ${t}</div><p>${content}</p></div>`;
+      const body = `<p>${content.replace(/^\s{0,8}(?:<br\s{0,8}\/?>)?\s{0,8}/, "")}`.replace(/^<p><\/p>/, "").trimEnd();
+      return `<div class="callout callout-${cls[t] || "note"}"><div class="callout-title">${icons[t] || ""} ${t}</div>${body}</div>`;
     },
   );
 }
@@ -50,7 +52,7 @@ export function processEmbeds(html: string): string {
   );
   html = html.replace(
     /<p>\s{0,8}(?:<a[^>]{0,200}>)?\s{0,8}https?:\/\/(?:twitter\.com|x\.com)\/(\w{1,40})\/status\/(\d{1,25})[^\s<]{0,256}\s{0,8}(?:<\/a>)?\s{0,8}<\/p>/gi,
-    '<div class="lb-tweet-embed"><blockquote class="twitter-tweet" data-dnt="true"><a href="https://twitter.com/$1/status/$2"></a></blockquote></div>',
+    '<div class="lb-tweet-embed"><blockquote class="twitter-tweet" data-dnt="true"><a href="https://twitter.com/$1/status/$2">View this post by @$1 on X</a></blockquote></div>',
   );
   html = html.replace(
     /<p>\s{0,8}(?:<a[^>]{0,200}>)?\s{0,8}https?:\/\/codepen\.io\/([\w-]{1,80})\/pen\/([\w-]{1,80})[^\s<]{0,256}\s{0,8}(?:<\/a>)?\s{0,8}<\/p>/gi,
@@ -69,22 +71,29 @@ export function processFootnotes(html: string): string {
   const refRegex = /\[\^(\w+)\]/g;
   // Bounded (\s{0,8}, body {0,8000}): the unbounded \s* + lazy body backtracked
   // quadratically on a `<p>[^x]:` + long-whitespace body with no close (ReDoS).
-  const defRegex = /<p>\[\^(\w+)\]:\s{0,8}([\s\S]{0,8000}?)<\/p>/g;
+  const defRegex = /<p>(\[\^\w+\]:[\s\S]{0,8000}?)<\/p>/g;
 
-  html = html.replace(defRegex, (_m, id: string, text: string) => {
-    refs[id] = text.trim();
+  html = html.replace(defRegex, (_m, body: string) => {
+    // Definitions on consecutive lines arrive as one paragraph.
+    for (const line of body.split(/<br\s{0,8}\/?>\s{0,8}(?=\[\^\w+\]:)/)) {
+      const [, id, text] = /^\[\^(\w+)\]:([\s\S]*)$/.exec(line)!;
+      refs[id] = text.trim();
+    }
     return "";
   });
+  // The definitions are HTML already. The sanitizer, which runs after this, vets them. The
+  // hover tip is an attribute and shows plain words.
+  const plain = (text: string) => text.replace(/<[^>]{0,2000}>/g, "").replace(/"/g, "&quot;");
 
   html = html.replace(refRegex, (_m, id: string) => {
     if (!Object.hasOwn(refs, id)) return `[^${id}]`;
-    return `<sup><a href="#fn-${id}" class="lb-fn-ref" data-fn="${esc(id)}" data-fn-text="${esc(refs[id])}">${id}</a></sup>`;
+    return `<sup><a href="#fn-${id}" class="lb-fn-ref" data-fn="${esc(id)}" data-fn-text="${plain(refs[id])}">${id}</a></sup>`;
   });
 
   if (Object.keys(refs).length) {
     html += '<div class="lb-footnotes"><div class="lb-footnotes-title">Footnotes</div>';
     Object.keys(refs).forEach((id) => {
-      html += `<div class="lb-footnote-item" id="fn-${id}"><span class="lb-footnote-num">${id}.</span><span>${esc(refs[id])} <a class="lb-footnote-back" href="#fnref-${id}">↩</a></span></div>`;
+      html += `<div class="lb-footnote-item" id="fn-${id}"><span class="lb-footnote-num">${id}.</span><span>${refs[id]} <a class="lb-footnote-back" href="#fnref-${id}">↩</a></span></div>`;
     });
     html += "</div>";
   }

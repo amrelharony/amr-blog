@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ArticleCardV2 from "./ArticleCardV2";
 import { dispatchFeedMore, onFeedSearching } from "@/lib/feed-events";
+import { forgetFeed, recallFeed, rememberFeed } from "@/lib/feed-memory";
 import type { ArticleCard } from "@/lib/types";
 
 // Infinite-scroll pagination for the feed (mirrors ThoughtsFeed.loadMore).
@@ -52,6 +53,8 @@ export default function FeedLoadMore({
   const loadingRef = useRef(false);
   // How many appended cards FeedAnimations has already been told about.
   const announced = useRef(0);
+  // Where to scroll once the cards from before are back.
+  const returnTo = useRef<number | null>(null);
 
   // Reset when the feed identity changes. The App Router reuses this instance across
   // /category/a -> /category/b and /tag/x -> /tag/y (same route file, only the dynamic
@@ -84,6 +87,17 @@ export default function FeedLoadMore({
     announced.current = 0;
     loadingRef.current = false;
     setGridHost(document.querySelector<HTMLElement>("#lbGrid .lb-card-grid"));
+    const kept = recallFeed<ArticleCard>(feedKey);
+    if (!kept) {
+      forgetFeed(feedKey);
+      return;
+    }
+    const cards = kept.cards.filter((a) => !seen.current.has(a.slug));
+    cards.forEach((a) => seen.current.add(a.slug));
+    returnTo.current = kept.y;
+    setExtra(cards);
+    setOffset(kept.offset);
+    setHasMore(kept.hasMore);
     // initialSlugs is a fresh array on every render; feedKey is the real trigger, and
     // re-running on identity alone would wipe `seen` after each append.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,6 +113,31 @@ export default function FeedLoadMore({
       dispatchFeedMore();
     }
   }, [extra.length]);
+
+  // Kept for Back, with the place where the reader leaves: a click on a card.
+  const memory = useRef({ cards: extra, offset, hasMore });
+  useEffect(() => {
+    memory.current = { cards: extra, offset, hasMore };
+  });
+  useEffect(() => {
+    const leave = () => {
+      if (memory.current.cards.length) rememberFeed(feedKey, { ...memory.current, y: window.scrollY });
+    };
+    document.addEventListener("click", leave, true);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      document.removeEventListener("click", leave, true);
+      window.removeEventListener("pagehide", leave);
+    };
+  }, [feedKey]);
+  useEffect(() => {
+    const y = returnTo.current;
+    if (y === null || !extra.length || !gridHost) return;
+    returnTo.current = null;
+    // After the browser's own attempt, which only knew the short list.
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "instant" })));
+    return () => cancelAnimationFrame(frame);
+  }, [extra.length, gridHost]);
 
   const loadMore = async () => {
     if (loadingRef.current || !hasMore || searching) return;

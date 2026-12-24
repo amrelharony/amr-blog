@@ -178,15 +178,24 @@ export default function ArticleEngagement({
     setReactions((prev) => ({ ...prev, [rk]: Math.max(0, (prev[rk] || 0) + (was ? -1 : 1)) }));
     setPickerOpen(false);
     if (!was) tell({ type: "reacted", key: rk });
-    try {
-      const { data } = await sb.rpc("update_article_reactions", {
-        p_article_id: articleId,
-        p_reaction_key: rk,
-        p_delta: was ? -1 : 1,
-      });
-      if (data) setReactions(data as Record<string, number>);
-    } catch {
-      /* keep optimistic */
+    // The client answers with an error and does not throw. An unsent reaction has to be taken
+    // back: the next press would otherwise subtract one that was never counted.
+    const { data, error } = await sb.rpc("update_article_reactions", {
+      p_article_id: articleId,
+      p_reaction_key: rk,
+      p_delta: was ? -1 : 1,
+    }).then((r: { data: unknown; error: unknown }) => r, () => ({ data: null, error: true }));
+    if (error) {
+      const now = lsGet<Record<string, string[]>>("_lb_reactions", {});
+      now[articleId] = was ? [...(now[articleId] || []), rk] : (now[articleId] || []).filter((k) => k !== rk);
+      lsSet("_lb_reactions", now);
+    }
+    // The reader may be in another article by now.
+    if (articleId !== articleIdRef.current) return;
+    if (data) setReactions(data as Record<string, number>);
+    else if (error) {
+      setMyRx((mine) => was ? [...mine, rk] : mine.filter((k) => k !== rk));
+      setReactions((prev) => ({ ...prev, [rk]: Math.max(0, (prev[rk] || 0) + (was ? 1 : -1)) }));
     }
   };
 
