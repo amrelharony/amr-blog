@@ -2,13 +2,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { tell } from "@/lib/companion/signals";
 import { clip, passageUrl } from "@/lib/reader/passages";
-import { articleText, copyText, marksOf, offsetOf } from "./dom";
+import { articleText, copyText, marksOf, offsetOf, takesTerm } from "./dom";
 import { Floating, boxOf, type Box } from "./Floating";
 import { Icon } from "./icons";
 import QuoteCard from "./QuoteCard";
 import { COLORS, type Highlights } from "./useHighlights";
 
 interface Passage { text: string; start: number; end: number }
+
+const LETTER = /[\p{Script=Latin}\p{M}\p{N}'’]/u;
+
+/** Moves the ends out to whole words, which a link to the passage needs, and returns what that added. */
+function wholeWords(range: Range): [before: string, after: string] {
+  const { startContainer: first, startOffset, endContainer: last, endOffset } = range;
+  let from = startOffset, to = endOffset;
+  if (first instanceof Text && LETTER.test(first.data[from] ?? "")) while (from > 0 && LETTER.test(first.data[from - 1])) from--;
+  if (last instanceof Text && LETTER.test(last.data[to - 1] ?? "")) while (to < last.length && LETTER.test(last.data[to])) to++;
+  range.setStart(first, from);
+  range.setEnd(last, to);
+  return [(first.nodeValue ?? "").slice(from, startOffset), (last.nodeValue ?? "").slice(endOffset, to)];
+}
 
 /** The reader's selection, if it lies in the article's text, without the white space around it. */
 function selected(): { passage: Passage; box: Box } | null {
@@ -20,13 +33,14 @@ function selected(): { passage: Passage; box: Box } | null {
   // A third click selects up to the start of the next block, or past the article's last one.
   if (!content.contains(range.startContainer)) range.setStart(content, 0);
   if (!content.contains(range.endContainer)) range.setEnd(content, content.childNodes.length);
+  const [before, after] = wholeWords(range);
   const words = range.toString();
   const trimmed = words.trim();
   if (trimmed.length < 2) return null;
   const start = offsetOf(content, range.startContainer, range.startOffset) + words.length - words.trimStart().length;
   return {
     // The selection's own text has line breaks between paragraphs, which the range's has not.
-    passage: { text: selection.toString().trim() || trimmed, start, end: start + trimmed.length },
+    passage: { text: `${before}${selection.toString()}${after}`.trim() || trimmed, start, end: start + trimmed.length },
     box: boxOf(range.getBoundingClientRect()),
   };
 }
@@ -92,6 +106,9 @@ export default function Passages({ highlights, title, url, slug }: { highlights:
       const target = event.target as Element;
       const element = target.closest<HTMLElement>("mark.rd-mark");
       if (!element?.dataset.id || target.closest("a")) return;
+      // A term inside a longer highlight explains itself (Terms.tsx).
+      const term = target.closest(".rd-term");
+      if (term && !takesTerm(event, content, term)) return;
       if (event instanceof KeyboardEvent ? event.key !== "Enter" : !getSelection()?.isCollapsed) return;
       setOpen({ id: element.dataset.id, box: boxOf(element.getBoundingClientRect()) });
     };

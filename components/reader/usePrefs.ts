@@ -50,6 +50,14 @@ export function usePrefs(): [Prefs, (patch: Prefs) => void] {
     apply(stored);
     themed.current = !!stored.theme;
     setPrefs(stored);
+    // Here and not in an effect: from one article to the next, this has to run before the
+    // next article's settings are applied.
+    return () => {
+      apply({});
+      if (!themed.current) return;
+      themed.current = false;
+      window.dispatchEvent(new Event("thememodechange"));
+    };
   }, []);
 
   useEffect(() => {
@@ -65,11 +73,7 @@ export function usePrefs(): [Prefs, (patch: Prefs) => void] {
       setPrefs(next);
     };
     window.addEventListener("thememodechange", reset);
-    return () => {
-      window.removeEventListener("thememodechange", reset);
-      apply({});
-      if (themed.current) window.dispatchEvent(new Event("thememodechange"));
-    };
+    return () => window.removeEventListener("thememodechange", reset);
   }, []);
 
   return [prefs, update];

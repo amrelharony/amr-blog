@@ -43,6 +43,25 @@ function lsSet(key: string, v: unknown) {
     /* quota */
   }
 }
+// Plain words. Every read and write is guarded: a browser that blocks site data throws, and
+// an error in an effect replaces the whole article with the error page.
+function remembered(key: string): string {
+  try {
+    return localStorage.getItem(key) || "";
+  } catch {
+    return "";
+  }
+}
+function remember(key: string, value: string) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    /* blocked or full */
+  }
+}
+
+const NOT_SENT = "Your comment could not be sent. Check your connection and try again.";
 
 function timeAgo(dateStr: string): string {
   const mins = Math.floor((Date.now() - new Date(dateStr).getTime()) / 60000);
@@ -101,15 +120,19 @@ export default function ArticleEngagement({
     setReactions(initialReactions || {});
     setMyRx(lsGet<Record<string, string[]>>("_lb_reactions", {})[articleId] || []);
     setLikedIds(lsGet<string[]>("_lb_comment_likes", []));
-    setName(localStorage.getItem("_lb_commenter") || "");
-    setNotifyEmail(localStorage.getItem("_lb_commenter_email") || "");
+    setName(remembered("_lb_commenter"));
+    setNotifyEmail(remembered("_lb_commenter_email"));
   }, [articleId, slug, initialReactions]);
 
   // view increment, once per session
   useEffect(() => {
     const key = "_lb_viewed_" + slug;
-    if (sessionStorage.getItem(key)) return;
-    sessionStorage.setItem(key, "1");
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      /* storage blocked: count the view all the same */
+    }
     sb.rpc("increment_article_views", { article_slug: slug }).then(
       () => {},
       () => {},
@@ -176,9 +199,9 @@ export default function ArticleEngagement({
     author: string,
   ): Promise<string | null> => {
     if (!content.trim()) return "Comment cannot be empty.";
-    await ensureAnonSession();
-    localStorage.setItem("_lb_commenter", author);
-    if (notifyEmail.trim()) localStorage.setItem("_lb_commenter_email", notifyEmail.trim());
+    // Without a session the database refuses the comment as "must be signed in", which
+    // means nothing to a reader: nobody signs in here.
+    if (!(await ensureAnonSession())) return NOT_SENT;
     setName(author);
     const base = {
       p_article_id: articleId,
@@ -197,8 +220,11 @@ export default function ArticleEngagement({
     }
     if (error) {
       tell({ type: "refused" });
-      return error.message;
+      // The database's own messages (length, name, too many) are meant for readers and carry a code.
+      return error.code === "P0001" ? error.message : NOT_SENT;
     }
+    remember("_lb_commenter", author);
+    remember("_lb_commenter_email", notifyEmail.trim());
     tell({ type: "commented" });
     // A reply may owe the parent commenter an email — the server decides
     // (subscription check + send-once claim); fire-and-forget.

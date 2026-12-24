@@ -3333,6 +3333,8 @@ body:has(#blogView.active)::-webkit-scrollbar-thumb:hover {
 }
 
 .lb-comment-author {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
   font-weight: 700;
@@ -3367,7 +3369,8 @@ body:has(#blogView.active)::-webkit-scrollbar-thumb:hover {
   font-size: 15px;
   line-height: 1.7;
   color: var(--text);
-  margin-bottom: 8px
+  margin-bottom: 8px;
+  overflow-wrap: anywhere
 }
 
 .lb-comment-body p {
@@ -6504,8 +6507,20 @@ body[data-mood]:not([data-mood="neutral"]) .lb-cover-img {
   transition: opacity .15s
 }
 
-.lb-continue-card:hover .lb-continue-close {
+.lb-continue-card-title a {
+  color: inherit;
+  text-decoration: none
+}
+
+.lb-continue-card:hover .lb-continue-close,
+.lb-continue-card:focus-within .lb-continue-close {
   opacity: 1
+}
+
+@media (hover: none) {
+  .lb-continue-close {
+    opacity: 1
+  }
 }
 
 .light-mode .lb-continue-card:hover {

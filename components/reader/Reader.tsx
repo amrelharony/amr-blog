@@ -199,6 +199,9 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   const knot = useRef<HTMLElement | null>(null);
   const thread = useCallback((element: HTMLElement | null) => { knot.current = element; }, []);
   const opener = useRef<HTMLElement | null>(null);
+  // The section picked in the contents. It stays the current one until the reader moves on,
+  // because the heading stops above the reading line, where a short section is already over.
+  const picked = useRef<{ id: string; at?: number } | null>(null);
 
   // One listener and one layout read per frame for everything that follows the scroll.
   useEffect(() => {
@@ -229,7 +232,9 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
       setBegun(share > 0);
       setLeft(share >= 1 ? 0 : Math.max(1, Math.ceil(minutes * (1 - share))));
 
-      const at = share >= 1 && heads.length ? heads.length - 1 : blockAt(heads, innerHeight * 0.4 - top);
+      if (picked.current?.at !== undefined && Math.abs(scrollY - picked.current.at) > 8) picked.current = null;
+      const pick = picked.current ? items.findIndex(({ id }) => id === picked.current!.id) : -1;
+      const at = pick >= 0 ? pick : share >= 1 && heads.length ? heads.length - 1 : blockAt(heads, innerHeight * 0.4 - top);
       setSection(at);
       if (knot.current && stops.length) {
         const from = heads[at] ?? 0, to = heads[at + 1] ?? height;
@@ -239,7 +244,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
       }
 
       // The paragraph on the reading line, for readers who dim the others. A heading brings the text below it.
-      const block = blockAt(tops, innerHeight * 0.42 - top);
+      const block = pick >= 0 ? blockAt(tops, heads[pick] + 1) : blockAt(tops, innerHeight * 0.42 - top);
       if (block !== now) {
         content.querySelectorAll("[data-now]").forEach((element) => element.removeAttribute("data-now"));
         for (let i = Math.max(0, block); i < blocks.length; i++) {
@@ -257,11 +262,16 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
       if (share > 0.12) setResume(null);
     };
     const scroll = () => { frame ||= requestAnimationFrame(follow); };
+    const arrive = () => { if (picked.current) picked.current.at ??= scrollY; };
+    const moveOn = () => { picked.current = null; };
     measure();
     const sizer = new ResizeObserver(measure);
     sizer.observe(content);
     addEventListener("scroll", scroll, { passive: true });
     addEventListener("resize", scroll);
+    addEventListener("scrollend", arrive);
+    addEventListener("wheel", moveOn, { passive: true });
+    addEventListener("touchmove", moveOn, { passive: true });
 
     // Read before ReadingTracker writes this visit over it.
     try {
@@ -277,13 +287,19 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
       cancelAnimationFrame(frame);
       removeEventListener("scroll", scroll);
       removeEventListener("resize", scroll);
+      removeEventListener("scrollend", arrive);
+      removeEventListener("wheel", moveOn);
+      removeEventListener("touchmove", moveOn);
     };
   }, [articleId, items, minutes]);
 
   const go = useCallback((id: string) => {
     const target = document.getElementById(id);
     if (!target) return;
+    picked.current = { id };
     bring(target);
+    // There may be nothing to scroll.
+    dispatchEvent(new Event("scroll"));
     history.replaceState(null, "", `#${id}`);
     // The keyboard and screen readers go along.
     target.tabIndex = -1;
@@ -439,7 +455,12 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
           </div>
         )}
 
-        {narration.failed && <p className="rd-failed" role="alert">This browser could not read the article aloud. Try another voice in the reading settings, or another browser.</p>}
+        {narration.failed && (
+          <div className="rd-failed">
+            <p role="alert">This browser could not read the article aloud. {narration.voices.length > 1 ? "Try another voice in the reading settings, or another browser." : "Another browser may be able to."}</p>
+            <button type="button" aria-label="Close" onClick={narration.dismiss}><Icon name="close" size={18} /></button>
+          </div>
+        )}
         {status !== "off" && (
           <div className="rd-player" role="group" aria-label="Listening">
             <i className="rd-heard" aria-hidden="true" style={{ transform: `scaleX(${narration.index / Math.max(1, narration.total)})` }} />
