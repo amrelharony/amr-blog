@@ -5,6 +5,11 @@ on:
     # Hourly — publishes due scheduled articles/thoughts to LinkedIn (links to fintechbilinguals.amrelharony.com/p/<slug>)
     - cron: '0 * * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only show what would be posted to LinkedIn
+        type: boolean
+        default: false
 
 # Only one publish run at a time: linkedin_posted is the dedup guard, read then
 # written non-atomically, so overlapping runs (manual + scheduled) could double-post.
@@ -36,6 +41,7 @@ jobs:
           LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
           LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
           LINKEDIN_REFRESH_TOKEN: ${{ secrets.LINKEDIN_REFRESH_TOKEN }}
+          LINKEDIN_DRY_RUN: ${{ inputs.dry_run }}
         run: node scripts/publish-linkedin.mjs
 
       # Piggyback on this hourly schedule (the Vercel cron only runs every 3
@@ -46,9 +52,21 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          if [ -n "$CRON_SECRET" ]; then
-            curl -sf -m 60 -H "Authorization: Bearer $CRON_SECRET" \
-              "https://blog.amrelharony.com/api/db-keepalive" || echo "sweep failed (non-fatal)"
-          else
-            echo "CRON_SECRET not set — skipping sweep"
+          # Every way this can do nothing must fail the run: it used to log and exit 0,
+          # which hid an unset secret for months.
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error title=Scheduled publishing did not run::The CRON_SECRET repository secret is not set. Add it under Settings > Secrets and variables > Actions, with the same value as CRON_SECRET in Vercel."
+            exit 1
           fi
+          # Call the canonical host directly. A redirect counts as a failure: curl -f
+          # accepts a 3xx, and -L would drop the Authorization header on a new host.
+          body="$RUNNER_TEMP/sweep.json"
+          status=$(curl -sS -m 60 -o "$body" -w '%{http_code}' \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "https://fintechbilinguals.amrelharony.com/api/db-keepalive") || status="no response"
+          if [ "$status" != "200" ]; then
+            echo "::error title=Scheduled publishing failed::/api/db-keepalive returned $status (401 means CRON_SECRET does not match the value in Vercel)."
+            if [ -f "$body" ]; then head -c 500 "$body"; fi
+            exit 1
+          fi
+          echo "Scheduled-publish sweep succeeded."

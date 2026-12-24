@@ -24,7 +24,7 @@ export default function NotFound() {
         </div>
       </nav>
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <Tell type="lost" />
         <div className="lb-empty" role="status">
           <DotFigure className="fb-plate-lost" seed="not-found" motif="snapped" loose={0.3} />

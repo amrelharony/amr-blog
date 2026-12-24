@@ -1,21 +1,9 @@
-// Pure validation/decision helpers for the newsletter double-opt-in route
-// (app/api/newsletter/confirm). Kept free of Supabase/Next so the token/email
-// gates and the PostgREST result-shape decision are unit-testable.
+// Pure helpers for the confirmation link (app/api/newsletter/confirm). Kept free of
+// Supabase/Next so the token check and the PostgREST result shape are unit-testable.
 
 /** GET-side confirm token: URL-safe charset, bounded length. */
 export function isValidConfirmToken(token: string | null): boolean {
   return !!token && token.length <= 500 && /^[\w-]+$/.test(token);
-}
-
-/** POST-side request: plausible email (bounded) + UUID-shaped pending token. */
-export function isValidConfirmRequest(email: unknown, token: unknown): boolean {
-  return (
-    typeof email === "string" &&
-    email.length <= 254 &&
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
-    typeof token === "string" &&
-    /^[0-9a-f-]{36}$/i.test(token)
-  );
 }
 
 /** confirm_newsletter returns a boolean — false for an unknown/expired/used

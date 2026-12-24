@@ -114,4 +114,64 @@ describe("runBulletinSend — update_bulletin_log resilience", () => {
     expect(logged).toBeTruthy();
     expect(logged?.[1]).toMatchObject({ logId: "log1", sent: 2 });
   }, 10_000);
+
+  it("accepts the empty answer the real update_bulletin_log gives", async () => {
+    vi.stubGlobal("fetch", routedFetch(handlersWith(() => new Response(null, { status: 204 }))));
+    const { status, result } = await (await loadRun())();
+    expect(status).toBe(200);
+    expect(result).toMatchObject({ ok: true, sent: 2, remaining: 0 });
+  });
+
+  it.each([
+    ["finished", { id: "other", sent_at: "2026-07-02T00:00:00Z", batch_remaining: 0 }, null],
+    ["stopped halfway", null, { id: "other", sent_at: "2026-07-02T00:00:00Z", batch_remaining: 1 }],
+  ])("sends nothing when another run began and %s before this one had the slot", async (_, sent, waiting) => {
+    let holding = false;
+    const dropped: string[] = [];
+    const routed = routedFetch(handlersWith(jsonRes(true)));
+    const mails = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(async (url: string, opts?: { method?: string; body?: string }) => {
+      if (url.startsWith("https://api.resend.com")) mails();
+      if (opts?.method === "DELETE") {
+        dropped.push(url);
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("create_bulletin_log")) holding = true;
+      if (url.includes("get_last_bulletin") && holding) {
+        const row = JSON.parse(opts!.body!).p_status === "sent" ? sent : waiting;
+        return jsonRes(row ? [row] : []);
+      }
+      return routed(url);
+    }));
+    const { result } = await (await loadRun())();
+    expect(result).toMatchObject({ ok: true, skipped: true });
+    expect(mails).not.toHaveBeenCalled();
+    expect(dropped).toEqual([`${SB}/rest/v1/bulletin_log?id=eq.log1`]);
+  });
+
+  /** The bodies of the log calls, with Resend answering `resend` for each email. */
+  async function logCalls(resend: () => Response) {
+    const log: Record<string, unknown>[] = [];
+    const routed = routedFetch(handlersWith(jsonRes(true)));
+    vi.stubGlobal("fetch", vi.fn(async (url: string, opts?: { body?: string }) => {
+      if (url.startsWith("https://api.resend.com")) return resend();
+      if (/(create|update)_bulletin_log/.test(url)) log.push(JSON.parse(opts!.body!));
+      return routed(url);
+    }));
+    return { log, ...(await (await loadRun())()) };
+  }
+
+  it("starts by recording that nobody has been emailed, so a cut-off run can continue", async () => {
+    const { log } = await logCalls(() => jsonRes({ id: "e" }));
+    expect(log[0]).toMatchObject({ p_recipient_count: 2, p_batch_remaining: 2, p_status: "in_progress" });
+    expect(log[1]).toMatchObject({ p_batch_remaining: 0, p_status: "sent" });
+  });
+
+  it("keeps everyone waiting when Resend accepts nothing", async () => {
+    const { log, status, result } = await logCalls(() => jsonRes({ name: "daily_quota_exceeded" }, false, 429));
+    expect(log[1]).toMatchObject({ p_batch_remaining: 2, p_status: "pending" });
+    expect(status).toBe(502);
+    expect(result).toMatchObject({ sent: 0, remaining: 2 });
+    expect(result.error).toMatch(/not accepting/);
+  });
 });

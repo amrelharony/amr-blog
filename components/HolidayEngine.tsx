@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 
 // Holiday/vacations engine — loads the verbatim main-site engine (public/holiday-engine.js,
 // a self-contained GSAP IIFE) after exposing the npm gsap + neutral globals. gsap is
@@ -14,7 +15,9 @@ type HolidayWindow = Window & {
 };
 
 export default function HolidayEngine() {
+  const working = usePathname().startsWith("/admin"); // no snow over the console
   useEffect(() => {
+    if (working) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const w = window as HolidayWindow;
     if (w._holidayEngine || document.getElementById("holiday-engine-script")) return;
@@ -54,6 +57,6 @@ export default function HolidayEngine() {
         w._holidayEngine?.cleanup?.();
       } catch {}
     };
-  }, []);
+  }, [working]);
   return null;
 }

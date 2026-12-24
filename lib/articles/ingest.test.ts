@@ -73,6 +73,7 @@ describe("validKey", () => {
 describe("normTags", () => {
   it("accepts an array, trimming and dropping empties", () => {
     expect(normTags([" a ", "", "b", 3])).toEqual(["a", "b", "3"]);
+    expect(normTags(["Generative AI", "generative ai"])).toEqual(["generative ai"]);
   });
   it("splits a comma string", () => {
     expect(normTags("a, b ,,c")).toEqual(["a", "b", "c"]);

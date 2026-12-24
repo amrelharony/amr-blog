@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import Engraving from "@/components/Engraving";
 
 // Offline fallback served by public/sw.js when a navigation fails and the page
@@ -11,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function OfflinePage() {
   return (
-    <div className="lb-wrap" style={{ maxWidth: 640, textAlign: "center", paddingTop: 80 }}>
+    <main id="main-content" tabIndex={-1} className="lb-wrap" style={{ maxWidth: 640, textAlign: "center", paddingTop: 80 }}>
       {/* The scripts that light the plate may not be at hand without a connection. Then this outline stays. */}
       <div className="fb-offline" aria-hidden="true">
         <Engraving className="fb-medallion" seed="offline" motif="plug" focus={0.5} />
@@ -36,14 +35,15 @@ export default function OfflinePage() {
         once you’re back online, or retry below.
       </p>
       <p>
-        <Link
-          href="/"
+        {/* This page is shown at the address that failed, so an empty address asks for it again. */}
+        <a
+          href=""
           className="lb-nav-back"
           style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
         >
           <i className="fa-solid fa-rotate-right" aria-hidden="true" /> Try again
-        </Link>
+        </a>
       </p>
-    </div>
+    </main>
   );
 }

@@ -76,10 +76,12 @@
     2031: [4, 13], 2032: [5,  2], 2033: [4, 24], 2034: [4,  9], 2035: [4, 29]
   };
 
-  /** Coptic New Year (Nayrouz): Sept 11, or Sept 12 in Gregorian leap years. */
+  /** Coptic New Year (Nayrouz): Sept 11, or Sept 12 in the year before a Gregorian leap year,
+   *  because the Coptic leap day falls at the end of the year that ends in that September. */
   function nayrouzDay(year) {
-    var isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-    return isLeap ? 12 : 11;
+    var next = year + 1;
+    var leapNext = (next % 4 === 0 && next % 100 !== 0) || next % 400 === 0;
+    return leapNext ? 12 : 11;
   }
 
   // ══════════════════════════════════════════════════════════════════
@@ -986,7 +988,9 @@
     });
 
     // ── Christmas extras: tree + gift emojis in corner ──
-    if (isXmas) {
+    // In the left corner, because Amr stands in the right one. Only beside the page:
+    // on a phone they would stand on the text.
+    if (isXmas && window.innerWidth > 1000) {
       var treeStar = ['🎄', '🎁', '🔔'];
       for (var t = 0; t < 3; t++) {
         var deco = document.createElement('span');

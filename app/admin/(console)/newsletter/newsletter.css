@@ -1,0 +1,47 @@
+/* Newsletter. */
+.nl { display: grid; gap: 18px; grid-template-columns: minmax(300px, 1fr) minmax(0, 1.5fr); align-items: start }
+.nl-next { --tone: var(--info); display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 16px 18px }
+.nl-next > svg { width: 46px; height: 46px; stroke-width: 1.2; color: var(--tone) }
+.nl-ok { --tone: var(--ok) } .nl-warn { --tone: var(--warn) } .nl-bad { --tone: var(--bad) }
+.nl-say h2 { font: 400 23px/1.25 var(--serif); letter-spacing: -.01em }
+.nl-say p { color: var(--sub); margin-top: 3px; max-width: 74ch; text-wrap: pretty }
+.nl-next > :is(.nl-bar, .nl-told, .nl-needs) { grid-column: 1 / -1 }
+.nl-bar { appearance: none; width: 100%; height: 8px; border: 0; border-radius: 4px; overflow: hidden; background: var(--cardH) }
+.nl-bar::-webkit-progress-bar { background: var(--cardH) } .nl-bar::-webkit-progress-value { background: var(--chart); transition: width .4s } .nl-bar::-moz-progress-bar { background: var(--chart) }
+.nl-bar:indeterminate { background: linear-gradient(90deg, var(--cardH) 30%, var(--chart) 50%, var(--cardH) 70%) 0 / 300% 100%; animation: adm-skel 1.6s linear infinite }
+.nl-bar:indeterminate::-webkit-progress-bar { background: none } .nl-bar:indeterminate::-moz-progress-bar { background: none }
+.nl-needs { border-top: 1px solid var(--border); padding-top: 4px; margin-bottom: -10px }
+.nl-needs li { display: flex; align-items: center; gap: 18px; padding: 12px 0; min-height: 58px } .nl-needs li + li { border-top: 1px solid var(--border) }
+.nl-needs svg { color: var(--dim); margin: 0 13px } .nl-needs .done svg { color: var(--ok) } .nl-needs .done { color: var(--sub) }
+.nl-needs div { flex: 1; min-width: 0 } .nl-needs b { font-weight: 500 } .nl-needs p { font-size: 14px; color: var(--sub); text-wrap: pretty }
+.nl-ask { display: grid; gap: 10px; color: var(--sub) }
+
+/* The whole line opens the article; a button at its end stays above that. */
+:is(.nl-in, .nl-one) { position: relative } :is(.nl-in, .nl-one) a::after { content: ""; position: absolute; inset: 0 } .nl-end { position: relative }
+.nl-in { padding: 11px 0 } .nl-in .adm-row-t { display: block } a.adm-row-t:hover { color: var(--accent) }
+.nl-in .adm-row-s { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 2px }
+.adm .nl-all { margin-top: 10px }
+.nl-sub { display: block; margin-top: 1px } .nl-name { display: block }
+.nl-end { display: grid; justify-items: end; gap: 7px }
+
+.nl-mail { border: 1px solid var(--border); border-radius: var(--r-s); overflow: hidden; background: var(--sunk) }
+.nl-mail dl { display: grid; gap: 3px; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 14px }
+.nl-mail dl > div { display: grid; grid-template-columns: 62px minmax(0, 1fr) } .nl-mail dt { color: var(--dim) } .nl-mail dd { overflow-wrap: anywhere; color: var(--sub) } .nl-mail dd span { display: inline-block; font-size: 13px } .nl-mail b { color: var(--text); font-weight: 600 }
+.nl-room { display: grid; justify-items: center; background: #06080f }
+/* The room the email is about to take, as in Letter.tsx. */
+.nl-room:empty { min-height: 760px } @media (max-width: 560px) { .nl-room:empty { min-height: 560px } }
+.nl-frame { overflow: hidden } .nl-frame iframe { display: block; border: 0; transform-origin: 0 0 }
+.nl-test { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 16px; font-size: 14px; color: var(--sub) } .nl-test p { flex: 1 1 240px; text-wrap: pretty }
+
+@media (max-width: 1080px) {
+  .nl { grid-template-columns: minmax(0, 1fr) } .nl > .adm-stack { display: contents } .nl > .adm-stack > :last-child { order: 1 }
+}
+@media (max-width: 900px) {
+  .nl .adm-seg > button { min-height: 40px }
+  .nl .adm-card.nl-past .adm-card-head > .adm-seg { margin-left: 0 }
+  .nl-one { flex-wrap: wrap; gap: 6px 14px } .nl-one > .grow { flex-basis: 100% } .nl-end { flex: 1; display: flex; align-items: center; justify-content: space-between }
+  .nl-next { grid-template-columns: 34px minmax(0, 1fr); gap: 14px } .nl-next > svg { width: 34px; height: 34px; align-self: start; stroke-width: 1.5 }
+  .nl-say h2 { font-size: 21px }
+  .nl-next > :is(.adm-actions, .adm-btn) { grid-column: 1 / -1 } .nl-next > .adm-actions > * { flex: 1 1 auto }
+  .nl-needs li { flex-wrap: wrap; gap: 8px 14px } .nl-needs svg { margin: 1px 7px; align-self: flex-start } .nl-needs div { flex: 1 1 calc(100% - 50px) } .nl-needs li > a { margin-left: 48px }
+}

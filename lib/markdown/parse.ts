@@ -17,6 +17,25 @@ const marked = new Marked({ gfm: true, breaks: true, async: false });
 // fixed language set — lib/markdown/highlight.ts). The sanitizer keeps the
 // emitted span classes + pre[data-lang] (badge hook) — see sanitize.ts.
 marked.use({
+  extensions: [{
+    // "**Growth:**When" and "**Growth: **When" are how these articles arrive from word
+    // processors. Standard Markdown reads neither as bold and leaves the asterisks standing.
+    name: "tightStrong",
+    level: "inline",
+    start: (src) => src.indexOf("**"),
+    tokenizer(src) {
+      const match = /^\*\*(?!\s)([^*\n]{1,300}?)(?:(?<=[\p{P}])\*\*(?=[\p{L}\p{N}])|[ \t]{1,8}\*\*[ \t]{0,8})/u.exec(src);
+      if (!match) return undefined;
+      return { type: "tightStrong", raw: match[0], tokens: this.lexer.inlineTokens(match[1]) };
+    },
+    renderer(token) {
+      return `<strong>${this.parser.parseInline(token.tokens ?? [])}</strong> `;
+    },
+  }],
+  tokenizer: {
+    // "[^1]: https://…" is a footnote (postprocess.ts), not the address of a link named "^1".
+    def: (src) => /^ {0,3}\[\^\w+\]:/.test(src) ? undefined : false,
+  },
   renderer: {
     code({ text, lang, escaped }) {
       // `escaped` means marked already HTML-escaped `text` (rare for fences);

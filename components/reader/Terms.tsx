@@ -5,6 +5,7 @@ import { tell } from "@/lib/companion/signals";
 import { termById, type Term } from "@/lib/reader/terms";
 import ToolGuide from "@/components/ToolGuide";
 import { Floating, boxOf, type Box } from "./Floating";
+import { articleText, takesTerm } from "./dom";
 import { Icon } from "./icons";
 
 /** What a marked term means, to the business and to the people who build it. */
@@ -16,6 +17,8 @@ export default function Terms() {
       const element = (event.target as Element).closest?.<HTMLElement>(".rd-term");
       const term = element && termById.get(element.dataset.term ?? "");
       if (!term) return;
+      const content = articleText();
+      if (content?.contains(element) && takesTerm(event, content, element)) return;
       if (event instanceof KeyboardEvent) {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();

@@ -1,17 +1,11 @@
 import type { Metadata } from "next";
 import "./admin.css";
-import AdminNav from "@/components/AdminNav";
 
 export const metadata: Metadata = {
-  title: "Admin",
+  title: { default: "Console", template: "%s · Console" },
   robots: { index: false, follow: false },
 };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="adm-wrap">
-      <AdminNav />
-      {children}
-    </div>
-  );
+  return <div className="adm">{children}</div>;
 }

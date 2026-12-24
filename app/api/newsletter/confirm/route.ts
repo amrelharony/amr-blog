@@ -1,21 +1,20 @@
-// Newsletter double-opt-in — ported from api/newsletter-confirm.js.
-// GET: user clicked the confirm link. POST: frontend asks us to send the confirm email (Resend).
-// Token/email validation and the confirm-result decision live in
-// lib/newsletter/confirm.ts, where they are unit-tested.
+// Newsletter double opt-in.
+// POST: the sign-up form. Saves the address and emails its confirmation link (Resend).
+// GET: the reader opened that link.
+// The rules live in lib/newsletter/subscribe.ts and confirm.ts, where they are tested.
 import { NextRequest, NextResponse } from "next/server";
-import {
-  isValidConfirmToken,
-  isValidConfirmRequest,
-  confirmationSucceeded,
-} from "@/lib/newsletter/confirm";
+import { isValidConfirmToken, confirmationSucceeded } from "@/lib/newsletter/confirm";
+import { sendConfirmation } from "@/lib/newsletter/confirmation";
+import { parseSignup, saveSignup } from "@/lib/newsletter/subscribe";
+import { createServiceClient } from "@/lib/supabase/service";
 import { createIpWindow, clientIpFrom } from "@/lib/rate-limit/ip-window";
 import { logEvent } from "@/lib/log";
 
-// The POST resends a confirmation email via Resend. Without a cap, a loop of
-// (victim-email, token) pairs turns this into an inbox-bombing relay. Per-IP
-// in-memory window (per-instance on Vercel — blunts the loop; Resend's own
-// limits are the outer backstop). Reads/GET confirms are unaffected.
-const resendLimiter = createIpWindow({ limit: 3, windowMs: 10 * 60_000 });
+// Every POST can send an email. Without a cap, a loop over one address would flood
+// that inbox. Per-IP in-memory window (per-instance on Vercel, so it blunts the
+// loop; Resend's own limits are the outer backstop). GET confirms are unaffected.
+const signupLimiter = createIpWindow({ limit: 5, windowMs: 10 * 60_000 });
+const FAILED = "Couldn't send the confirmation email. Please try again in a moment.";
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SB_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -47,6 +46,20 @@ async function rpc(fn: string, params: unknown) {
   });
 }
 
+async function alreadyConfirmed(token: string): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/i.test(token)) return false;
+  try {
+    const { data } = await createServiceClient()
+      .from("newsletter_subscribers")
+      .select("confirmed,unsubscribed_at")
+      .eq("confirmation_token", token)
+      .maybeSingle();
+    return data?.confirmed === true && !data.unsubscribed_at;
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(req: NextRequest) {
   const token = new URL(req.url).searchParams.get("token");
   if (!isValidConfirmToken(token)) {
@@ -67,84 +80,53 @@ export async function GET(req: NextRequest) {
   try {
     body = await res.json();
   } catch {}
-  if (!confirmationSucceeded(res.ok, body)) {
+  // Company mail filters often open links before the reader does, and people click
+  // twice. The database answers false then, but the subscription is fine.
+  if (!confirmationSucceeded(res.ok, body) && !(await alreadyConfirmed(token as string))) {
     return page("Invalid or Expired", `<div class="icon">⚠️</div><div class="title">Invalid or Expired Link</div><div class="sub">This confirmation link may have expired. Please subscribe again.</div><a class="btn" href="${SITE}">Subscribe Again</a>`);
   }
-  return page("Subscription Confirmed", `<div class="icon">✅</div><div class="title">You're In!</div><div class="sub">Your subscription is confirmed. You'll receive a biweekly digest of new articles from Amr Elharony.</div><a class="btn" href="${SITE}">Read Articles</a>`);
+  return page("Subscription Confirmed", `<div class="icon">✅</div><div class="title">You're In!</div><div class="sub">Your subscription is confirmed. New articles from Amr Elharony will come to your inbox.</div><a class="btn" href="${SITE}">Read Articles</a>`);
 }
 
+/** Sign up: save the address as unconfirmed and email its confirmation link. */
 export async function POST(req: NextRequest) {
+  const answer = (status: number, body: object, headers = {}) =>
+    NextResponse.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
   try {
     const ip = clientIpFrom(req.headers);
-    const rl = resendLimiter.check(ip);
+    const rl = signupLimiter.check(ip);
     if (!rl.allowed) {
       logEvent("newsletter.confirm.rate_limited", { ip });
-      return NextResponse.json(
-        { error: "Too many requests" },
-        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
+      return answer(
+        429,
+        { error: "Too many attempts. Please try again in a few minutes." },
+        { "Retry-After": String(rl.retryAfterSec) },
       );
     }
 
-    // A malformed body is a client error, not ours — every sibling route in this repo
-    // catches the parse separately so it returns 400 rather than 500 "Internal error".
-    let payload: { email?: unknown; token?: unknown };
+    let body: unknown;
     try {
-      payload = await req.json();
+      body = await req.json();
     } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+      return answer(400, { error: "Invalid JSON body" });
     }
-    // The casts are load-bearing only for types; isValidConfirmRequest does the real
-    // runtime check (typeof + shape) on the very next line and 400s anything else.
-    const email = payload.email as string;
-    const token = payload.token as string;
-    if (!isValidConfirmRequest(email, token)) {
-      return NextResponse.json({ error: "Invalid email or token" }, { status: 400 });
-    }
-    const validateRes = await rpc("validate_pending_subscription", { p_email: email, p_token: token });
-    if (!validateRes.ok) {
-      logEvent("newsletter.confirm.validate_failed", { status: validateRes.status });
-      return NextResponse.json({ error: "Validation failed" }, { status: 502 });
-    }
-    if ((await validateRes.json()) !== true) return NextResponse.json({ ok: true }); // indistinguishable
+    const signup = parseSignup(body);
+    if ("problem" in signup) return answer(400, { error: signup.problem });
 
-    const RESEND_KEY = process.env.RESEND_API_KEY;
-    if (!RESEND_KEY) return NextResponse.json({ error: "Email service not configured" }, { status: 500 });
-
-    const confirmUrl = `${SITE}/api/newsletter/confirm?token=${encodeURIComponent(token)}`;
-    const emailRes = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: "Amr Elharony <noreply@updates.amrelharony.com>",
-        to: [email],
-        subject: "Confirm your subscription — Amr Elharony",
-        html: confirmEmail(confirmUrl),
-      }),
-    });
-    if (!emailRes.ok) {
-      logEvent("newsletter.confirm.send_failed", { status: emailRes.status });
-      return NextResponse.json({ error: "Failed to send email" }, { status: 502 });
+    // Checked first, so that nobody is saved who then can't be emailed.
+    if (!process.env.RESEND_API_KEY) {
+      logEvent("newsletter.confirm.not_configured", {});
+      return answer(503, { error: FAILED });
     }
-    return NextResponse.json({ ok: true });
+
+    const result = await saveSignup(createServiceClient(), signup);
+    if (result.state === "blocked") return answer(400, { error: "Please use a corporate email address." });
+    if (result.state === "subscribed") return answer(200, { subscribed: true });
+
+    if (!(await sendConfirmation(signup.email, result.token, signup.frequency))) return answer(502, { error: FAILED });
+    return answer(200, { ok: true });
   } catch (e) {
     logEvent("newsletter.confirm.error", { message: e instanceof Error ? e.message : String(e) });
-    return NextResponse.json({ error: "Internal error" }, { status: 500 });
+    return answer(500, { error: FAILED });
   }
-}
-
-function confirmEmail(confirmUrl: string) {
-  const sans = "'Inter',system-ui,-apple-system,sans-serif";
-  const mono = "'JetBrains Mono',monospace";
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
-<body style="margin:0;padding:0;background:#06080f;font-family:${sans}">
-<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#06080f"><tr><td align="center" style="padding:56px 16px">
-<table width="520" cellpadding="0" cellspacing="0" role="presentation" style="max-width:520px;width:100%;background:#0c1018;border-radius:18px;border:1px solid rgba(0,225,255,.15)"><tr><td style="padding:48px 40px;text-align:center">
-<h1 style="color:#f0f2f5;font-size:23px;font-weight:800;margin:0 0 10px">Confirm Your Subscription</h1>
-<div style="width:60px;height:3px;border-radius:3px;background:linear-gradient(90deg,#00e1ff,#6366f1,#a855f7);margin:0 auto 26px"></div>
-<p style="color:#8a95a8;font-size:14px;line-height:1.75;margin:0 0 32px">You requested to join <strong style="color:#cbd5e1">Amr Elharony's</strong> biweekly digest. Click below to confirm and start receiving curated article summaries.</p>
-<a href="${confirmUrl}" style="display:inline-block;padding:15px 44px;color:#06080f;font-weight:700;font-size:12px;text-decoration:none;letter-spacing:1.5px;text-transform:uppercase;font-family:${mono};border-radius:10px;background:linear-gradient(135deg,#00e1ff,#6366f1)">CONFIRM SUBSCRIPTION</a>
-<p style="color:#475569;font-size:11px;margin:28px 0 0">If you didn't request this, you can safely ignore this email.</p>
-</td></tr></table>
-<p style="color:#334155;font-size:11px;margin:24px 0 0;font-family:${mono};letter-spacing:1px">© ${new Date().getFullYear()} AMR ELHARONY</p>
-</td></tr></table></body></html>`;
 }

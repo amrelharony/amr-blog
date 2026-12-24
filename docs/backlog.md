@@ -6,35 +6,33 @@ scoped OUT of the reliability/security/observability remediation (see
 theme; roughly high → low within each.
 
 ## Admin observability pages
-The pipelines now log to stdout, but there's no in-app view of them.
-- **Notification log viewer** — surface `article_notification_log` (instant) and
-  `comment_reply_notification_log` (replies): status, recipient_count,
-  batch_remaining, sent_at; a manual "retry sweep" button. Pairs naturally with
-  the reliability fixes already shipped in `lib/newsletter/notify.ts`.
+`/admin/health` shows whether each automatic job works, from what the job leaves
+behind, and `/admin/newsletter` lists past newsletters and the emails about
+single articles. Still open:
+- **Reply notifications** — show `comment_reply_notification_log` as well, and a
+  button that starts the sweep by hand (today: "Run workflow" on GitHub).
 - **Chat usage & limits** — read `chat_ip_usage`: request volume, top IPs,
   currently-blocked IPs; a lever to adjust the per-IP ceiling.
 - **LinkedIn publish history** — what posted / failed / is queued, from the
   `linkedin_posted` flags on `longform_articles` and `microblog` (today this is
   SQL-only).
-- **Embeddings status** — per-article embedded/not, a re-index button (the
-  `/api/admin/embed` route already exists for single articles).
+- **Embeddings** — `/admin/health` counts the articles without one and names the
+  newest; a button that prepares all of them is missing.
 
 ## Newsletter & subscribers
-- **Per-run bulletin detail** — which articles a given `bulletin_log` run
-  included, recipient/bounce counts, and a way to resume/pause a batch.
-- **Test send** — send the next digest to a single admin address before the
-  real run.
-- **Subscriber bulk actions + frequency audit** — bulk unsubscribe/delete;
-  breakdown of digest vs instant (`frequency`) subscribers.
+- **Bounces** — `bulletin_log` knows how many were sent, not how many arrived.
+  Needs a webhook from the email service.
+- **Changing lists between rounds** — a newsletter goes out 90 people at a time,
+  and someone who leaves the list between two rounds shifts it by one. Needs a
+  table of who got which run.
 
 ## Editor workflow
-- **Edit scheduled posts in place** — today you must unschedule → edit →
-  reschedule.
 - **Archive / soft-delete** — currently only hard delete exists; add an archived
   state (needs a migration).
-- **Version diff view** — `article_versions` snapshots exist; add a
-  before/after diff and one-click revert.
-- **Poll analytics** — vote counts per option on `microblog` polls.
+- **Pictures in articles** — the public page shows none; the editor says so.
+- **Votes that arrive during a save** — correcting a live poll reads its votes
+  just before it saves. A vote in between is lost; closing that needs a database
+  function.
 
 ## Platform / hardening
 - **CSP header** — `next.config.ts` deliberately omits Content-Security-Policy

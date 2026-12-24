@@ -61,7 +61,7 @@ Run in numeric order; each is idempotent (`if not exists` / `create or replace`)
      bug is now fixed in-file too. If re-applying to a fresh environment, this
      file is `create or replace` + idempotent grants, safe to run whole.
 
-### 1b. Later migrations (0016–0020)
+### 1b. Later migrations (0016–0021)
 
 Not part of the original ten-phase rollout. 0016, 0017, 0018 and 0020 are live in
 production (applied 2026-12-22); they are idempotent and independent. 0019 must not be
@@ -120,6 +120,17 @@ bodies that 0018, 0016 and 0017 replaced.
       (skip the file if a `gin (tags)` index is already listed).
     - Verify: `explain select id from longform_articles where published and tags @> '{"spaving"}';`
       shows `Bitmap Index Scan on idx_longform_articles_tags`.
+
+11. `db/migrations/0021_close_public_writes.sql` — **not applied yet.** Closes what the
+    public key could still do: insert confirmed newsletter subscribers, list and rewrite
+    draft reviews, set reaction counts to any number, read the owner's reading statistics.
+    Also dates scheduled articles by the day they go live.
+    - Deploy the app first or alongside: the sign-up form no longer calls
+      `subscribe_newsletter_v2` from the browser.
+    - Apply it before any page that reads `article_reviews` by token relies on it being private.
+    - Verify: `select has_function_privilege('anon', 'public.subscribe_newsletter_v2(text,text,text,text)', 'execute');`
+      returns `false`, and `select count(*) from pg_policies where tablename = 'article_reviews';`
+      no longer counts "Public can read reviews by token".
 
 Note: `scripts/rollout/upgrade-2026-07.sql` inlines only 0011–0014 (plus 0016's
 arithmetic). It does **not** contain 0015, 0017, 0018 or 0020 — on a fresh environment

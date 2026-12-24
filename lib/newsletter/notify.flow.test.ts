@@ -22,11 +22,13 @@ type Resp = { data: unknown; error: unknown };
 function makeStub(responses: Resp[]) {
   let i = 0;
   const updates: unknown[] = [];
+  const filters: string[] = [];
   const next = (): Resp => responses[i++] ?? { data: null, error: null };
   const b: Record<string, unknown> = {};
   const passthrough = ["from", "select", "insert", "upsert", "delete", "eq", "is", "in", "or", "gte", "lt", "order", "range"];
   for (const m of passthrough) b[m] = (...args: unknown[]) => {
     if (m === "upsert" || m === "delete") updates.push(args[0]);
+    if (m === "eq" || m === "is" || m === "or") filters.push([m, ...args].join(" "));
     return b;
   };
   b.update = (payload: unknown) => {
@@ -35,7 +37,7 @@ function makeStub(responses: Resp[]) {
   };
   b.maybeSingle = () => Promise.resolve(next());
   b.then = (res: (v: Resp) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(next()).then(res, rej);
-  return { sb: b, updates, consumed: () => i };
+  return { sb: b, updates, filters, consumed: () => i };
 }
 
 function fetchOk() {
@@ -95,23 +97,42 @@ describe("runArticleNotify — claim & error handling", () => {
     expect(batch?.[1]).toMatchObject({ articleId: "a1", offset: 0, size: 3, sent: 3, failed: 0 });
   });
 
-  it("counts ok / non-ok / rejected sends in the batch summary", async () => {
+  it("skips a refused address, and leaves the rest for later when Resend stops accepting", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce({ ok: true, status: 200 })
-      .mockResolvedValueOnce({ ok: false, status: 500 })
-      .mockRejectedValueOnce(new Error("network"));
+      .mockResolvedValueOnce({ ok: false, status: 422 })
+      .mockResolvedValueOnce({ ok: false, status: 403 });
     vi.stubGlobal("fetch", fetchMock);
-    h.sb = makeStub([
+    const stub = makeStub([
       { data: article, error: null },
       { data: { id: "log1", status: "in_progress" }, error: null },
-      { data: recips(3), error: null },
+      { data: recips(5), error: null },
       { data: null, error: null },
-    ]).sb;
+    ]);
+    h.sb = stub.sb;
 
     await runArticleNotify("a1");
     const batch = h.events.find((e) => e[0] === "notify.batch");
-    expect(batch?.[1]).toMatchObject({ sent: 1, failed: 2 });
+    expect(batch?.[1]).toMatchObject({ sent: 1, failed: 1, down: true, remaining: 3 });
+    expect(stub.updates.at(-1)).toMatchObject({ status: "pending", recipient_count: 5, batch_remaining: 3 });
+  });
+
+  it("a reply email carries none of the commenters' words", async () => {
+    const fetchMock = vi.fn(async () => fetchOk());
+    vi.stubGlobal("fetch", fetchMock);
+    h.sb = makeStub([
+      { data: { id: "r1", article_id: "a1", parent_id: "p1", author_id: "B", author_name: "Your Bank", content: "account locked", status: "approved" }, error: null },
+      { data: { id: "p1", author_id: "A", content: "visit evil.example", status: "approved" }, error: null },
+      { data: { email: "sub@x", token: "tk", unsubscribed_at: null }, error: null },
+      { data: { reply_comment_id: "r1" }, error: null },
+      { data: { title: "T", slug: "t" }, error: null },
+    ]).sb;
+
+    await runReplyNotify("r1");
+    const [mail] = fetchMock.mock.calls.map((c) => (c as unknown as [string, RequestInit])[1].body as string);
+    expect(mail).toContain("Someone replied to your comment");
+    expect(mail).not.toMatch(/Your Bank|account locked|evil\.example/);
   });
 
   it("a failed final update is retried but emails are NOT re-sent within the run", async () => {
@@ -137,16 +158,19 @@ describe("runArticleNotify — resume & reclaim", () => {
     const fetchMock = vi.fn(async () => fetchOk());
     vi.stubGlobal("fetch", fetchMock);
     const staleHeartbeat = new Date(Date.now() - 3 * 3_600_000).toISOString();
-    h.sb = makeStub([
+    const stub = makeStub([
       { data: article, error: null },
       { data: null, error: null }, // claim upsert -> lost race (conflict, no row)
       { data: { id: "log1", status: "in_progress", recipient_count: 250, batch_remaining: 160, sent_at: staleHeartbeat, created_at: staleHeartbeat }, error: null },
       { data: { id: "log1" }, error: null }, // reclaim take -> won
       { data: recips(250), error: null }, // recipients page
       { data: null, error: null }, // final update
-    ]).sb;
+    ]);
+    h.sb = stub.sb;
 
     await runArticleNotify("a1");
+    expect(stub.filters).toContain(`eq sent_at ${staleHeartbeat}`);
+    expect(stub.filters.filter((f) => f.startsWith("or"))).toEqual([]); // see the note at the claim
     const sentTo = bodies(fetchMock).map((b) => b.to[0]);
     expect(sentTo).toHaveLength(90); // batchWindow(250, 160, 90) -> offset 90, size 90
     expect(sentTo[0]).toBe("u90@x");

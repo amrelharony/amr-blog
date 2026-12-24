@@ -35,34 +35,16 @@ describe("articleEmailHTML", () => {
 });
 
 describe("replyEmailHTML", () => {
-  it("escapes user-supplied author, comment text and article title", () => {
+  it("escapes the article title and links to the comments", () => {
     const html = replyEmailHTML({
       articleTitle: "On <Banks>",
       articleSlug: "on-banks",
-      parentExcerpt: 'my "hot take" & more',
-      replyAuthor: "<img src=x>Eve",
-      replyExcerpt: "<script>alert(1)</script> nice point",
       unsubUrl: "https://x/api/comments/unsubscribe?token=t",
     });
-    expect(html).not.toContain("<script>alert");
-    expect(html).not.toContain("<img src=x>");
-    expect(html).toContain("&lt;img src=x&gt;Eve");
+    expect(html).toContain("Someone replied to your comment");
     expect(html).toContain("On &lt;Banks&gt;");
     expect(html).toContain("/p/on-banks#comments");
     expect(html).toContain("unsubscribe?token=t");
-  });
-
-  it("truncates long excerpts", () => {
-    const html = replyEmailHTML({
-      articleTitle: "T",
-      articleSlug: "t",
-      parentExcerpt: "p".repeat(500),
-      replyAuthor: "A",
-      replyExcerpt: "r".repeat(1000),
-      unsubUrl: "u",
-    });
-    expect(html).toContain("r".repeat(300) + "…");
-    expect(html).not.toContain("r".repeat(301));
   });
 });
 

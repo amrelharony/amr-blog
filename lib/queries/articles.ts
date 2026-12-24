@@ -2,7 +2,7 @@ import { cache } from "react";
 import type { TopicRow } from "@/lib/archive";
 import { createPublicClient } from "@/lib/supabase/public";
 import { rankRelated } from "@/lib/ranking";
-import { sanitizeSearchQuery } from "@/lib/search";
+import { rankSearchResults, sanitizeSearchQuery } from "@/lib/search";
 import type { Article, ArticleCard } from "@/lib/types";
 
 const CARD_COLUMNS =
@@ -177,11 +177,13 @@ export async function getAllSeriesRows(): Promise<
 }
 
 /**
- * Related articles — semantic (pgvector cosine, via the match_related_articles
- * RPC from db/migrations/0011) when the article is embedded; otherwise the
- * original tag-overlap ranking over the 20 most recent. The fallback also
- * covers projects where the migration hasn't been applied yet: the RPC call
- * errors, we log once and rank by tags — nothing breaks.
+ * Related articles: nearest by embedding (db/migrations/0011) when the article has
+ * one, otherwise tag overlap over the 20 most recent.
+ *
+ * The embedding is read first and passed to match_articles. match_related_articles
+ * does both in one call, but Postgres can't use the vector index for its join: it
+ * compared all 3,000 articles, 1.4 s a page against 0.5 s this way, and some pages
+ * hit the 3 s limit and fell back to tags.
  */
 export async function getRelatedArticles(
   article: {
@@ -193,12 +195,19 @@ export async function getRelatedArticles(
   const sb = createPublicClient();
 
   try {
-    const { data, error } = await sb.rpc("match_related_articles", {
-      p_article_id: article.id,
-      p_count: n,
-    });
-    if (!error && Array.isArray(data) && data.length > 0) {
-      return data as ArticleCard[];
+    const { data: source } = await sb
+      .from("longform_articles")
+      .select("embedding")
+      .eq("id", article.id)
+      .maybeSingle();
+    if (source?.embedding) {
+      // One extra, because the nearest article is the article itself.
+      const { data, error } = await sb.rpc("match_articles", {
+        p_embedding: source.embedding,
+        p_count: n + 1,
+      });
+      const near = ((data ?? []) as ArticleCard[]).filter((a) => a.id !== article.id).slice(0, n);
+      if (!error && near.length > 0) return near;
     }
   } catch {
     /* fall through to tag ranking */
@@ -232,12 +241,21 @@ export async function getReadNextAndRelated(article: {
 /** ArticleCard plus the markdown body — used server-side to build search snippets. */
 export type SearchableArticle = ArticleCard & { content: string };
 
+// How many cards each half of a search may return for ranking.
+const SEARCH_WINDOW = 100;
+
 /**
- * Full-text search over title/excerpt/body. `wfts` is PostgREST's
- * websearch_to_tsquery operator; on plain text columns Postgres applies
- * to_tsvector implicitly, so this needs no schema changes (see lib/search.ts).
- * Sanitizes its own input — commas/parens/quotes would corrupt the .or()
- * filter string, so this guard must live next to the interpolation.
+ * Full-text search over title, excerpt and body, best match first.
+ *
+ * `search_vector` is a stored, GIN-indexed tsvector that a trigger keeps current.
+ * Matching on it takes about 20 ms. Matching on the plain columns made Postgres
+ * parse all 3,000 bodies again for every search: over 2 s, close enough to the
+ * anon role's 3 s limit that some searches failed.
+ *
+ * PostgREST can't order by ts_rank, so a common word ("strategy" is in 1,100
+ * articles) needs a window. The newest matches alone would leave out older articles
+ * with the word in their title, which should come first, so those are read as well.
+ * Bodies are only needed for the snippets, so only the final `limit` rows carry one.
  */
 export async function searchArticles(
   q: string,
@@ -247,25 +265,48 @@ export async function searchArticles(
   q = sanitizeSearchQuery(q);
   if (!q) return [];
   const sb = createPublicClient();
-  let query = sb
+  const matching = (column: "search_vector" | "title") => {
+    let query = sb
+      .from("longform_articles")
+      .select(CARD_COLUMNS)
+      .eq("published", true)
+      .textSearch(column, q, { type: "websearch", config: "english" });
+    if (category) query = query.eq("category", category);
+    // LIMIT without ORDER BY would leave the selection to heap order.
+    return query
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(SEARCH_WINDOW);
+  };
+  // After some hours without a search the index and the rows have to come from disk, and
+  // that can pass the anon role's 3 s limit. By then they are in memory, so asking once
+  // more is quick. 57014 is Postgres's code for a cancelled statement.
+  const patiently = async (column: "search_vector" | "title") => {
+    const first = await matching(column);
+    return first.error?.code === "57014" ? await matching(column) : first;
+  };
+  const [inTitle, anywhere] = await Promise.all([patiently("title"), patiently("search_vector")]);
+  if (inTitle.error) throw inTitle.error;
+  if (anywhere.error) throw anywhere.error;
+
+  // Postgres also matches word forms ("banks" finds "Bank"), which the ranking can't
+  // see, so the title matches go first as a group.
+  const titled = ((inTitle.data ?? []) as ArticleCard[]).map((a) => ({ ...a, content: "" }));
+  const seen = new Set(titled.map((a) => a.id));
+  const rest = ((anywhere.data ?? []) as ArticleCard[])
+    .filter((a) => !seen.has(a.id))
+    .map((a) => ({ ...a, content: "" }));
+  const best = [...rankSearchResults(titled, q), ...rankSearchResults(rest, q)].slice(0, limit);
+  if (best.length === 0) return [];
+
+  // Without the bodies the snippets fall back to the excerpts, so a failure here
+  // is not worth losing the results for.
+  const { data: bodies } = await sb
     .from("longform_articles")
-    .select(`${CARD_COLUMNS},content`)
-    .eq("published", true)
-    .or(`title.wfts.${q},excerpt.wfts.${q},content.wfts.${q}`);
-  if (category) query = query.eq("category", category);
-  // LIMIT without ORDER BY leaves the *selection* to heap order: Postgres stops the
-  // scan at the first `limit` matches, so on a query matching hundreds of bodies the
-  // title match that rankSearchResults would score highest is never fetched, and the
-  // same query can return a different set after a VACUUM or under a parallel scan.
-  // Ranking happens in the caller; this just has to pick a deterministic, sensible
-  // candidate set. Newest-first with the usual id tiebreaker matches every other list
-  // query in this file.
-  const { data, error } = await query
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(limit);
-  if (error) throw error;
-  return (data ?? []) as SearchableArticle[];
+    .select("id,content")
+    .in("id", best.map((a) => a.id));
+  const content = new Map((bodies ?? []).map((row) => [row.id as string, row.content as string | null]));
+  return best.map((a) => ({ ...a, content: content.get(a.id) ?? "" }));
 }
 
 /**

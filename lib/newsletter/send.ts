@@ -3,6 +3,7 @@
 // (session-authed /api/admin/newsletter) reuse one send() path and one HTML
 // builder — no duplicated logic, and bulletin_log is written identically.
 import { logEvent } from "@/lib/log";
+import { deliverAll } from "@/lib/newsletter/mail";
 import { withRetry } from "@/lib/retry";
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -12,7 +13,7 @@ const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 // (secret-authed cron route + session-authed admin route), never in a browser.
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fintechbilinguals.amrelharony.com";
-const BATCH = 90;
+export const BATCH = 90;
 
 export interface BulletinArticle {
   title: string;
@@ -22,7 +23,7 @@ export interface BulletinArticle {
   created_at: string;
   tags: string[] | null;
 }
-interface Subscriber {
+export interface Subscriber {
   email: string;
   unsubscribe_token: string;
   job_title: string | null;
@@ -43,12 +44,11 @@ function esc(s: string) {
   return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-// A hung Supabase/Resend connection would otherwise wedge the whole cron run
+// A hung Supabase connection would otherwise wedge the whole cron run
 // (maxDuration = 60 on the bulletin route) — bound every fetch.
 const RPC_TIMEOUT_MS = 10_000;
-const RESEND_TIMEOUT_MS = 15_000;
 
-async function rpc<T>(fn: string, params?: unknown): Promise<T> {
+export async function rpc<T>(fn: string, params?: unknown): Promise<T> {
   const res = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", Accept: "application/json" },
@@ -56,14 +56,16 @@ async function rpc<T>(fn: string, params?: unknown): Promise<T> {
     signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`RPC ${fn} failed: ${res.status} ${await res.text()}`);
-  return res.json() as Promise<T>;
+  // A function that returns nothing answers with an empty body.
+  const body = await res.text();
+  return (body ? JSON.parse(body) : undefined) as T;
 }
 
 // PostgREST caps every result set — including set-returning RPCs — at ~1000 rows. For
 // reads that must return EVERY row (the full recipient list), page with the Range header
 // until a short page comes back. Relies on the RPC having a deterministic ORDER BY, which
 // the offset-based resume in runBulletinSend already assumes.
-async function rpcAll<T>(fn: string, params?: unknown): Promise<T[]> {
+export async function rpcAll<T>(fn: string, params?: unknown): Promise<T[]> {
   const PAGE = 1000;
   const out: T[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -89,6 +91,16 @@ async function rpcAll<T>(fn: string, params?: unknown): Promise<T[]> {
   return out;
 }
 
+/** Take back a run that has emailed nobody. */
+async function dropRun(id: string) {
+  const res = await fetch(`${SB_URL}/rest/v1/bulletin_log?id=eq.${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
+    signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`Dropping a digest run failed: ${res.status} ${await res.text()}`);
+}
+
 /** Run (or resume) a digest send. Returns an HTTP status + JSON body for the caller. */
 export async function runBulletinSend(): Promise<{ status: number; result: BulletinResult }> {
   const RESEND_KEY = process.env.RESEND_API_KEY;
@@ -99,12 +111,11 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
   const claimed = await rpc<Batch[]>("claim_pending_bulletin", {});
   const pending = Array.isArray(claimed) && claimed.length ? claimed[0] : null;
 
-  let articlesSince: string;
-  if (pending) articlesSince = pending.articles_since;
-  else {
-    const last = await rpc<{ sent_at: string }[]>("get_last_bulletin", { p_status: "sent" });
-    articlesSince = Array.isArray(last) && last.length ? last[0].sent_at : new Date(Date.now() - 14 * 86400000).toISOString();
-  }
+  type Logged = { id: string; sent_at: string; batch_remaining: number };
+  const latest = async (status: string) => (await rpc<Logged[] | null>("get_last_bulletin", { p_status: status }))?.[0];
+
+  const last = pending ? undefined : await latest("sent");
+  const articlesSince = pending?.articles_since ?? last?.sent_at ?? new Date(Date.now() - 14 * 86400000).toISOString();
 
   const articles = await rpc<BulletinArticle[]>("get_bulletin_articles", { p_since: articlesSince });
   if (!Array.isArray(articles) || articles.length === 0)
@@ -129,9 +140,6 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
     logId = pending.id;
   }
   const batch = subscribers.slice(offset, offset + BATCH);
-  // When the live list is exhausted past this batch (the tail unsubscribed), finish —
-  // otherwise a shrunk list would leave a 'pending' row that reclaims empty batches forever.
-  const remaining = subscribers.length - offset - batch.length <= 0 ? 0 : Math.max(0, total - offset - batch.length);
 
   // Claim the in-progress slot BEFORE sending anything: the unique partial index
   // idx_bulletin_in_progress rejects a concurrent invocation (e.g. the Vercel cron
@@ -142,7 +150,9 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
       logId = await rpc<string>("create_bulletin_log", {
         p_article_count: articles.length,
         p_recipient_count: subscribers.length,
-        p_batch_remaining: Math.max(0, remaining),
+        // Nobody has been emailed yet. If this run is cut off, the next one starts over;
+        // Resend skips the people it already accepted (see deliver in mail.ts).
+        p_batch_remaining: subscribers.length,
         p_articles_since: articlesSince,
         p_status: "in_progress",
       });
@@ -151,62 +161,54 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
         return { status: 200, result: { ok: true, skipped: true, reason: "Another send in progress" } };
       throw e;
     }
-  }
-
-  let sent = 0;
-  for (const sub of batch) {
-    const unsubUrl = `${SITE}/api/newsletter/unsubscribe?token=${encodeURIComponent(sub.unsubscribe_token)}`;
-    try {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          from: "Amr Elharony <noreply@updates.amrelharony.com>",
-          to: [sub.email],
-          subject: `${articles.length} New Article${articles.length !== 1 ? "s" : ""} — Biweekly Digest`,
-          html: bulletinHTML(articles, unsubUrl),
-        }),
-        // One hung Resend call must not eat the route's whole 60s budget mid-batch;
-        // a timeout counts as unsent and the resume logic picks the batch back up.
-        signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
-      });
-      if (res.ok) sent++;
-    } catch {
-      /* timeout/network error -> counted as unsent */
+    // A whole run can fit between the claim above and this slot. Now that the slot is
+    // ours no other run can start, so look again whether there is still a digest to send.
+    const [newest, waiting] = await Promise.all([latest("sent"), latest("pending")]);
+    if (newest?.id !== last?.id || (waiting?.batch_remaining ?? 0) > 0) {
+      await withRetry(() => dropRun(logId!), { attempts: 3, delaysMs: [300, 1200] });
+      return { status: 200, result: { ok: true, skipped: true, reason: "Another send in progress" } };
     }
   }
+
+  const { done, sent, down } = await deliverAll(RESEND_KEY, batch, (sub) => ({
+    mail: {
+      from: "Amr Elharony <noreply@updates.amrelharony.com>",
+      to: [sub.email],
+      subject: `${articles.length} New Article${articles.length !== 1 ? "s" : ""} — Biweekly Digest`,
+      html: bulletinHTML(articles, `${SITE}/api/newsletter/unsubscribe?token=${encodeURIComponent(sub.unsubscribe_token)}`),
+    },
+    key: `digest/${logId}/${sub.unsubscribe_token}`,
+  }));
+  // When the live list is exhausted (the tail unsubscribed), finish — otherwise a shrunk
+  // list would leave a 'pending' row that reclaims empty batches forever.
+  const remaining = offset + done >= subscribers.length ? 0 : Math.max(0, total - offset - done);
 
   // Emails for this batch are already out. If this write is lost the run stays
   // 'in_progress' and the 2h stale reclaim (claim_pending_bulletin) will re-send
   // the whole batch — so retry a few times before surfacing the failure.
   try {
     await withRetry(
-      () => rpc("update_bulletin_log", { p_id: logId, p_batch_remaining: Math.max(0, remaining), p_status: remaining > 0 ? "pending" : "sent" }),
+      () => rpc("update_bulletin_log", { p_id: logId, p_batch_remaining: remaining, p_status: remaining > 0 ? "pending" : "sent" }),
       { attempts: 3, delaysMs: [300, 1200] },
     );
   } catch (e) {
-    logEvent("bulletin.update_log_failed", { logId, remaining: Math.max(0, remaining), sent, message: (e as Error).message });
+    logEvent("bulletin.update_log_failed", { logId, remaining, sent, message: (e as Error).message });
     throw e; // route already logs cron.bulletin.error and returns 500
   }
 
-  return {
-    status: 200,
-    result: { ok: true, articles: articles.length, sent, totalSubscribers: subscribers.length, remaining: Math.max(0, remaining) },
-  };
+  const counts = { articles: articles.length, sent, totalSubscribers: subscribers.length, remaining };
+  if (down) {
+    logEvent("bulletin.stopped", { logId, sent, remaining });
+    if (sent === 0)
+      return {
+        status: 502,
+        result: { error: "The email service is not accepting emails. Nobody was skipped: send again to continue.", ...counts },
+      };
+  }
+  return { status: 200, result: { ok: true, ...counts } };
 }
 
-/** What the NEXT digest would contain — for the admin preview (no send, no log). */
-export async function previewBulletin(): Promise<{ html: string; articleCount: number; subscriberCount: number; since: string }> {
-  const last = await rpc<{ sent_at: string }[]>("get_last_bulletin", { p_status: "sent" });
-  const since = Array.isArray(last) && last.length ? last[0].sent_at : new Date(Date.now() - 14 * 86400000).toISOString();
-  const articles = await rpc<BulletinArticle[]>("get_bulletin_articles", { p_since: since });
-  const subscribers = await rpcAll<Subscriber>("get_bulletin_subscribers");
-  const list = Array.isArray(articles) ? articles : [];
-  const html = list.length ? bulletinHTML(list, `${SITE}/api/newsletter/unsubscribe?token=PREVIEW`) : "";
-  return { html, articleCount: list.length, subscriberCount: Array.isArray(subscribers) ? subscribers.length : 0, since };
-}
-
-export function bulletinHTML(articles: BulletinArticle[], unsubUrl: string) {
+export function bulletinHTML(articles: BulletinArticle[], unsubUrl: string, note?: string) {
   const mono = "'JetBrains Mono',monospace";
   const sans = "'Inter',system-ui,-apple-system,sans-serif";
   const cards = articles
@@ -237,7 +239,8 @@ export function bulletinHTML(articles: BulletinArticle[], unsubUrl: string) {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:#06080f;font-family:${sans}">
 <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#06080f"><tr><td align="center" style="padding:48px 16px 40px">
-<table width="600" cellpadding="0" cellspacing="0" role="presentation" style="max-width:600px;width:100%">
+<table width="600" cellpadding="0" cellspacing="0" role="presentation" style="max-width:600px;width:100%">${note ? `
+  <tr><td style="padding:0 0 32px"><p style="margin:0;padding:12px 18px;border:1px dashed #64748b;border-radius:10px;color:#c9d3e0;font-size:13px;line-height:1.6;text-align:center;font-family:${sans}">${esc(note)}</p></td></tr>` : ""}
   <tr><td style="padding:0 0 36px;text-align:center">
     <p style="margin:0 0 6px;color:#64748b;font-size:11px;font-family:${mono};letter-spacing:2px;text-transform:uppercase">BIWEEKLY DIGEST</p>
     <h1 style="margin:0 0 8px;color:#f0f2f5;font-size:26px;font-weight:800;font-family:${sans}">Your Latest Articles</h1>

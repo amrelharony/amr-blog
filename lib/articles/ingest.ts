@@ -37,10 +37,10 @@ export function presentedKey(headers: Headers): string | null {
 }
 
 
+/** Lowercase, so that "Cybersecurity" and "cybersecurity" stay one topic. */
 export function normTags(v: unknown): string[] {
-  if (Array.isArray(v)) return v.map((t) => String(t).trim()).filter(Boolean);
-  if (typeof v === "string") return v.split(",").map((t) => t.trim()).filter(Boolean);
-  return [];
+  const list = Array.isArray(v) ? v.map(String) : typeof v === "string" ? v.split(",") : [];
+  return [...new Set(list.map((t) => t.trim().toLowerCase()).filter(Boolean))];
 }
 
 /** Download filename for the viewer: basename only, trimmed, length-capped. */
@@ -210,7 +210,7 @@ export function validateArticleFields(
   const warnings: string[] = [];
   if (status === "draft" && linkedin) {
     warnings.push(
-      "linkedin=true has no effect on a draft: LinkedIn auto-posts only published or scheduled articles within the ~6h freshness window. Publish or schedule to distribute.",
+      "linkedin=true has no effect on a draft: LinkedIn auto-posts only published or scheduled articles within the 48h freshness window. Publish or schedule to distribute.",
     );
   }
 

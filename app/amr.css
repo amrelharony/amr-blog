@@ -346,7 +346,7 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
 .amr-prompts svg:first-child { color: var(--amr-key) }
 .amr-prompts svg:last-child { width: 17px; color: var(--amr-muted) }
 .amr-msg { overflow-wrap: anywhere; line-height: 1.65 }
-.amr-msg > span[dir] { white-space: pre-wrap }
+.amr-msg > span[dir] { display: block; white-space: pre-wrap }
 .amr-msg + .amr-msg { margin-top: 18px }
 .amr-user {
   border-radius: 20px 20px 4px;
@@ -357,10 +357,10 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   margin-left: auto;
 }
 .amr-md > * + * { margin-top: .7em }
-.amr-md :is(ol, ul) { padding-left: 1.35em }
+.amr-md :is(ol, ul) { padding-inline-start: 1.35em }
 .amr-md pre { white-space: pre-wrap }
 .amr-md a, .amr-sources a { text-decoration: underline; text-underline-offset: 3px; color: var(--amr-key) }
-.amr-md blockquote { border-left: 2px solid var(--amr-key); padding-left: 12px }
+.amr-md blockquote { border-inline-start: 2px solid var(--amr-key); padding-inline-start: 12px }
 .amr-sources { padding-top: 12px; margin-top: 16px; border-top: 1px solid var(--amr-line) }
 .amr-sources h4 { font-size: 13px; color: var(--amr-muted) }
 .amr-sources a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 7px 0; font-size: 14px }

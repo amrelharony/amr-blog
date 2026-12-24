@@ -4,6 +4,7 @@ import { getBrowserClient } from "@/lib/supabase/browser";
 import { ensureAnonSession } from "@/lib/supabase/anon";
 import { locate } from "@/lib/reader/passages";
 import { READER_KEYS } from "@/lib/reader-data";
+import { noteName, removedNames, setRemoved, unsetRemoved } from "@/lib/reader/removed";
 import { tell } from "@/lib/companion/signals";
 import { articleText, mark, unmark } from "./dom";
 
@@ -71,11 +72,14 @@ export function useHighlights(articleId: string) {
     }
   }, []);
 
-  const erase = useCallback(async (cloudId: string | undefined) => {
-    if (!cloudId) return;
+  /** Until the row is really gone it is remembered as removed, so that it does not come back. */
+  const erase = useCallback(async (cloudId: string) => {
+    const name = noteName(articleId, { cloudId, start: 0, end: 0 });
+    setRemoved(name);
     await ensureAnonSession();
-    await getBrowserClient().rpc("delete_annotation", { p_annotation_id: cloudId });
-  }, []);
+    const { error } = await getBrowserClient().rpc("delete_annotation", { p_annotation_id: cloudId });
+    if (!error) unsetRemoved(name);
+  }, [articleId]);
 
   /** The database function only inserts, so a change takes the old row's place. */
   const push = useCallback((id: string) => later(async () => {
@@ -89,10 +93,11 @@ export function useHighlights(articleId: string) {
     const old = kept.current.find((other) => other.id === id)?.cloudId ?? item.cloudId;
     if (kept.current.some((other) => other.id === id)) {
       keep(kept.current.map((other) => other.id === id ? { ...other, cloudId: data as string } : other));
-      await erase(old);
+      if (old && old !== data) await erase(old);
     } else {
       // Removed while the row was on its way.
       await erase(data as string);
+      unsetRemoved(noteName(articleId, { start: item.start, end: item.end }));
     }
   }), [articleId, erase, keep, later]);
 
@@ -103,11 +108,12 @@ export function useHighlights(articleId: string) {
     };
     const content = articleText();
     if (content) mark(content, item.start, item.end, item.id, color);
+    unsetRemoved(noteName(articleId, item));
     keep([...kept.current, item]);
     push(item.id);
     tell({ type: "highlighted" });
     return item;
-  }, [keep, push]);
+  }, [articleId, keep, push]);
 
   const change = useCallback((id: string, patch: { note?: string | null; color?: string }) => {
     const item = kept.current.find((other) => other.id === id);
@@ -122,10 +128,13 @@ export function useHighlights(articleId: string) {
   const remove = useCallback((id: string) => {
     const content = articleText();
     if (content) unmark(content, id);
-    const cloudId = kept.current.find((other) => other.id === id)?.cloudId;
+    const item = kept.current.find((other) => other.id === id);
+    if (!item) return;
+    setRemoved(noteName(articleId, item));
     keep(kept.current.filter((other) => other.id !== id));
+    const { cloudId } = item;
     if (cloudId) later(() => erase(cloudId));
-  }, [erase, keep, later]);
+  }, [articleId, erase, keep, later]);
 
   useEffect(() => {
     let gone = false;
@@ -138,9 +147,25 @@ export function useHighlights(articleId: string) {
       .eq("article_id", articleId)
       .then(({ data }: { data: Record<string, unknown>[] | null }) => {
         if (gone || !data?.length) return;
-        const news = data.filter((row) => !kept.current.some((item) =>
-          item.cloudId === row.id || (item.start === row.start_offset && item.end === row.end_offset) || item.text === row.highlighted_text));
-        if (!news.length) return;
+        const removed = removedNames();
+        let learned = false;
+        const news = data.filter((row) => {
+          const cloudId = row.id as string, start = row.start_offset as number, end = row.end_offset as number;
+          const place = noteName(articleId, { start, end });
+          if (removed.has(noteName(articleId, { cloudId, start, end })) || removed.has(place)) {
+            later(() => erase(cloudId).then(() => unsetRemoved(place)));
+            return false;
+          }
+          const same = kept.current.find((item) =>
+            item.cloudId === cloudId || (item.start === start && item.end === end) || item.text === row.highlighted_text);
+          // Saved, but the page was closed before it heard so.
+          if (same && !same.cloudId) {
+            same.cloudId = cloudId;
+            learned = true;
+          }
+          return !same;
+        });
+        if (!news.length && !learned) return;
         keep([...kept.current, ...news.map((row) => ({
           id: row.id as string,
           cloudId: row.id as string,
@@ -154,7 +179,7 @@ export function useHighlights(articleId: string) {
         draw();
       }, () => {});
     return () => { gone = true; };
-  }, [articleId, draw, keep]);
+  }, [articleId, draw, erase, keep, later]);
 
   return { list, add, change, remove };
 }
