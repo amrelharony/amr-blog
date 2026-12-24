@@ -301,7 +301,7 @@ end;
 $function$;
 
 -- 7. A scheduled article went live with the date it was written on, so it appeared far
---    down the lists and the digest never included it. Scheduled Thoughts never went live.
+--    down the lists and the digest never included it. It now gets the time it goes live. Scheduled Thoughts never went live.
 CREATE OR REPLACE FUNCTION public.publish_scheduled_posts()
  RETURNS void
  LANGUAGE plpgsql
@@ -310,12 +310,12 @@ CREATE OR REPLACE FUNCTION public.publish_scheduled_posts()
 AS $function$
 BEGIN
   UPDATE public.longform_articles
-  SET published = true, created_at = scheduled_at
+  SET published = true, created_at = now()
   WHERE published = false
     AND scheduled_at IS NOT NULL
     AND scheduled_at <= now();
   UPDATE public.microblog
-  SET published = true
+  SET published = true, created_at = now()
   WHERE published = false
     AND scheduled_at IS NOT NULL
     AND scheduled_at <= now();
