@@ -4,7 +4,7 @@ import { createPublicClient } from "@/lib/supabase/public";
 
 vi.mock("@/lib/supabase/public", () => ({ createPublicClient: vi.fn() }));
 
-type Result = { data: unknown; error?: Error | null };
+type Result = { data: unknown; error?: (Error & { code?: string }) | null };
 
 const card = (id: string, title: string, over = {}) => ({
   id, title, slug: id, excerpt: "", tags: [], views: 0, created_at: "2026-01-01T00:00:00Z", ...over,
@@ -55,6 +55,16 @@ it("puts articles with the words in their title first, and reads only the final 
   const found = await searchArticles("banks", 2);
   expect(found.map((a) => [a.id, a.content])).toEqual([["old", "old body"], ["new", ""]]);
   expect(calls).toContainEqual(["in", "id", ["old", "new"]]);
+});
+
+it("asks once more when the first search after a quiet time takes too long", async () => {
+  const slow = () => ({ data: null, error: Object.assign(new Error("statement timeout"), { code: "57014" }) });
+  stub([{ data: [] }, slow(), { data: [card("a", "A")] }]);
+  expect((await searchArticles("bank")).map((x) => x.id)).toEqual(["a"]);
+
+  const { calls } = stub([slow(), slow(), slow(), slow(), slow()]);
+  await expect(searchArticles("bank")).rejects.toThrow("statement timeout");
+  expect(calls.filter(([name]) => name === "textSearch")).toHaveLength(4);
 });
 
 it("reports a failed search instead of an empty one", async () => {
