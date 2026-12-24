@@ -10,7 +10,7 @@ import { Button, Status } from "@/components/admin/kit";
 import { useConsole } from "@/components/admin/Console";
 import { ARTICLE_STATE, articleState } from "@/lib/admin/status";
 import { count } from "@/lib/admin/time";
-import { FIELDS, draftKey, formFrom, isSame, merged, readDrafts, type Draft, type Form, type Row } from "@/lib/admin/article-save";
+import { FIELDS, draftKey, formFrom, isSame, laid, merged, readDrafts, type Draft, type Form, type Row } from "@/lib/admin/article-save";
 import { pictureAt, type CheckItem } from "@/lib/admin/checklist";
 import Details, { type Tab } from "./Details";
 import Differences from "./Differences";
@@ -41,9 +41,9 @@ function useKeeping(store: Store) {
     const empty = (f: Form) => !f.title.trim() && !f.content.trim() && !f.excerpt.trim() && !f.tldr.trim();
     let raw: string | null = null;
     try { raw = localStorage.getItem(draftKey(slot)); } catch { /* the first write will say so */ }
-    const shown = readDrafts(raw), offers = shown.filter((d) => !isSame(d.form, base) && !empty(d.form));
+    const shown = readDrafts(raw), offers = shown.filter((d) => !isSame(laid(base, d), base) && !empty(d.form));
     if (offers.length) store.set({ offers, shown });
-    else if (raw) keep(slot, null);
+    else if (raw && !shown.some((d) => d.sent)) keep(slot, null); // look() reads one that was sent
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let { form: last, offers: waiting } = store.get();
@@ -183,9 +183,11 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
   const state = row ? articleState(row) : "draft";
   const restore = (d: Draft) => {
     const s = store.get();
-    const back = replaceForm(store, d.form, [...typed(s), ...s.offers.filter((x) => x !== d)]);
+    const back = replaceForm(store, laid(s.base, d), [...typed(s), ...s.offers.filter((x) => x !== d)]);
+    // A new article may be there, when the answer to its save got lost. So it goes on under the id it had then.
+    if (!s.row && d.sent && d.by) store.set({ me: d.by, sent: { form: d.form, first: d.sent === "first" } });
     setLooking(null);
-    toast("Your changes are back in the editor. Save to keep them.", "ok", { label: "Undo", run: back });
+    toast("Your changes are back in the editor. Save to keep them.", "ok", { label: "Undo", run: () => { back(); store.set({ me: s.me, sent: s.sent }); } });
   };
   const throwAway = (d: Draft) => {
     store.set({ offers: store.get().offers.filter((x) => x !== d) });
@@ -210,8 +212,10 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
   };
   const startAgain = async () => {
     if (!(await ask({ title: "Throw this text away?", body: "It was never saved, so it is gone for good.", yes: "Throw away", danger: true }))) return;
-    const back = replaceForm(store, store.get().base, store.get().offers);
-    toast("Thrown away.", "ok", { label: "Undo", run: back });
+    const s = store.get(), back = replaceForm(store, s.base, s.offers);
+    // It may be there, when the answer to its save got lost. So what is written next gets an id of its own.
+    if (s.sent) store.set({ me: crypto.randomUUID(), sent: null, failed: null });
+    toast("Thrown away.", "ok", { label: "Undo", run: () => { back(); store.set({ me: s.me, sent: s.sent }); } });
   };
   const review = async () => {
     if (dirty && !row?.published) {
@@ -238,17 +242,16 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
           <Button look="quiet" icon="settings" className="ed-open" label={drawer ? "Close the details" : "Open the details"} aria-expanded={drawer} aria-controls="ed-side" onClick={() => setDrawer(!drawer)} />
           <Button look="quiet" icon="expand" className="ed-focus" label={focus ? "Show the menu and the details" : "Only the text"} aria-pressed={focus} onClick={() => { setFocus(!focus); setDrawer(false); }} />
         </div>
-        {/* The main button stays the same one through every state, so that it keeps the focus. */}
+        {/* The main button and the menu beside it stay the same through every state, so that they keep the focus. */}
         <div className="ed-do">
           {state === "draft" && <Button busy={busy === "save"} disabled={!!busy} onClick={() => save("save")}>Save draft</Button>}
           <span className="ed-both">
             <Button look="primary" busy={main} disabled={!!busy} onClick={() => { if (state === "draft") setOpen("publish"); else void save("save"); }}>{state === "draft" ? "Publish" : state === "live" ? "Update" : "Save changes"}</Button>
-            {state === "draft" && <Menu look="primary" icon="down" label="Other ways to publish"><button type="button" onClick={() => setOpen("schedule")}><Icon name="clock" />Schedule</button></Menu>}
-            {(state === "scheduled" || state === "overdue") && (
-              <Menu look="primary" icon="down" label="More about its time">
-                <button type="button" onClick={() => setOpen("publish")}><Icon name="live" />Publish now</button>
-                <button type="button" onClick={() => setOpen("schedule")}><Icon name="clock" />Change the time</button>
-                <button type="button" onClick={() => save("draft")}><Icon name="draft" />Back to draft</button>
+            {state !== "live" && (
+              <Menu look="primary" icon="down" label={state === "draft" ? "Other ways to publish" : "More about its time"}>
+                {state !== "draft" && <button type="button" onClick={() => setOpen("publish")}><Icon name="live" />Publish now</button>}
+                <button type="button" onClick={() => setOpen("schedule")}><Icon name="clock" />{state === "draft" ? "Schedule" : "Change the time"}</button>
+                {state !== "draft" && <button type="button" onClick={() => save("draft")}><Icon name="draft" />Back to draft</button>}
               </Menu>
             )}
           </span>
@@ -317,7 +320,7 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
       {row && <Earlier store={store} id={row.id} open={open === "versions"} onClose={() => setOpen(null)} toast={toast} />}
 
       {looking && (
-        <Differences open onClose={() => setLooking(null)} title="What was not saved" before={store.get().form} after={looking.form} names={["the editor now", "the unsaved text"]} footer={
+        <Differences open onClose={() => setLooking(null)} title="What was not saved" before={store.get().form} after={laid(store.get().base, looking)} names={["the editor now", "the unsaved text"]} footer={
           <><Button look="quiet" onClick={() => throwAway(looking)}>Throw away</Button><Button look="primary" onClick={() => restore(looking)}>Restore</Button></>
         } />
       )}

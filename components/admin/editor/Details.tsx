@@ -138,7 +138,7 @@ function Publishing({ store, setup, onSchedule }: { store: Store; setup: Setup; 
               : <KeepDate store={store} later={!!row?.scheduled_at} />}
         </dd></div>
       </dl>
-      {!setup.cron && row?.scheduled_at && state === "scheduled" && <p className="ed-warn"><Icon name="warn" size={16} /><span>Nothing publishes it by itself, because CRON_SECRET is not set. <Link className="adm-link" href="/admin/health#schedule">What to do</Link></span></p>}
+      {!setup.cron && row?.scheduled_at && state === "scheduled" && <p className="ed-warn"><Icon name="warn" size={16} /><span>It can go live late, because CRON_SECRET is not set. <Link className="adm-link" href="/admin/health#schedule">What to do</Link></span></p>}
     </Group>
   );
 }

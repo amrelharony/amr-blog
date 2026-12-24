@@ -28,6 +28,8 @@ export default function Menu({ label, icon = "more", text, small, up, look = "qu
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  /** Until then a tap on the list is the second half of a double tap on the button. */
+  const early = useRef(0);
   const id = useId();
   useLayoutEffect(() => {
     const list = box.current?.querySelector<HTMLElement>(":scope > div");
@@ -38,12 +40,16 @@ export default function Menu({ label, icon = "more", text, small, up, look = "qu
     const above = from.top - 6 - top, below = floor - from.bottom - 6;
     const over = up ? above >= tall || above > below : below < tall && above > below;
     list.classList.toggle("up", over);
-    // On a low screen it fits on neither side. It then covers its own button, and scrolls only
-    // when the whole screen is too low: a choice out of sight would not be missed.
+    // On a low screen it fits on neither side. It then goes beside its button, or over it where
+    // there is no room, and scrolls only when the whole screen is too low: a choice out of sight
+    // would not be missed.
     if (tall < list.offsetHeight) Object.assign(list.style, { maxHeight: `${tall}px`, overflowY: "auto", overscrollBehavior: "contain" });
     const missing = tall - (over ? above : below);
     if (missing > 0) list.style.setProperty(over ? "margin-bottom" : "margin-top", `${-missing}px`);
-    const aside = at.left < 8 ? 8 - at.left : Math.min(0, document.documentElement.clientWidth - 8 - at.right);
+    const edge = document.documentElement.clientWidth - 8;
+    const beside = missing > 0 && (from.left - 6 - at.width >= 8 ? from.left - 6 - at.right : from.right + 6 + at.width <= edge ? from.right + 6 - at.left : 0);
+    early.current = missing > 0 && !beside ? performance.now() + 350 : 0;
+    const aside = beside || (at.left < 8 ? 8 - at.left : Math.min(0, edge - at.right));
     if (aside) Object.assign(list.style, { marginLeft: `${aside}px`, marginRight: `${-aside}px` });
   }, [open, up]);
   useEffect(() => {
@@ -55,7 +61,13 @@ export default function Menu({ label, icon = "more", text, small, up, look = "qu
   }, [open]);
   const back = () => box.current?.querySelector<HTMLElement>(":scope > button")?.focus({ preventScroll: true });
   const keys = (e: KeyboardEvent) => {
+    if (e.repeat && e.key === "Enter") return e.preventDefault(); // the key that opened it, still held down
     if (!open) return;
+    // The finder opens over the page and gives the focus back to where it was, so not to a choice that is gone by then.
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      setOpen(false);
+      return back();
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -81,7 +93,7 @@ export default function Menu({ label, icon = "more", text, small, up, look = "qu
   return (
     <div className="adm-menu" ref={box} tabIndex={-1} onKeyDown={keys} onBlur={left}>
       <Button look={look} small={small} icon={icon} label={text ? undefined : label} aria-expanded={open} aria-controls={id} busy={busy} onClick={() => setOpen(!open)}>{text}</Button>
-      {open && <div id={id} onClick={chosen}>{children}</div>}
+      {open && <div id={id} onClickCapture={(e) => { if (performance.now() < early.current) { e.preventDefault(); e.stopPropagation(); } }} onClick={chosen}>{children}</div>}
     </div>
   );
 }

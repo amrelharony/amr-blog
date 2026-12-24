@@ -3,6 +3,7 @@ import { useEffect, useOptimistic, useRef, useState, useTransition, type Keyboar
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Again from "@/components/admin/Again";
+import { useComeback } from "@/components/admin/Console";
 import Icon from "@/components/admin/Icon";
 import Menu from "@/components/admin/Menu";
 import { Button, Notice, PageHead, Status, btn } from "@/components/admin/kit";
@@ -71,12 +72,22 @@ export default function Articles({ state, list }: { state: ListState; list: Arti
     setChosen(NONE);
     setPicking(false);
   };
-  const work = useWork({ state, refresh, setLeaving, onDone: clear });
+  const comesBack = useComeback((id) => box.current?.querySelector(`li.ar-row:not([inert]) [id="ar-${id}"]`));
+  const work = useWork({ state, refresh, setLeaving, onDone: clear, onUndo: comesBack });
 
   const sorting = state.needs === "category";
   const left = rows.filter((r) => !leaving.has(r.id));
   const picked = left.filter((r) => chosen.has(r.id));
   const now = left.find((r) => r.id === at) ?? left[0];
+
+  // What the bar is doing with the chosen ones. Until that is done, it takes no other order.
+  const [doing, setDoing] = useState<string | null>(null);
+  const order = async (what: string, does: () => Promise<unknown>) => {
+    if (doing) return;
+    setDoing(what);
+    try { await does(); } finally { setDoing(null); }
+  };
+  const does = (what: string, run: () => Promise<unknown>) => ({ busy: doing === what, disabled: !!doing && doing !== what, onClick: () => void order(what, run) });
 
   const pick = (id: string, on: boolean, range: boolean) => {
     const ids = range ? between(left.map((r) => r.id), last.current, id) : [id];
@@ -223,14 +234,14 @@ export default function Articles({ state, list }: { state: ListState; list: Arti
             <b className="num" role="status">{picked.length ? `${picked.length} chosen` : "Choose some articles"}</b>
             {picked.length > 0 && (
               <div className="do">
-                <Button look="quiet" small icon="live" onClick={() => void work.publish(picked)}>Publish</Button>
-                <Button look="quiet" small icon="ban" onClick={() => void work.takeOffline(picked)}>Take offline</Button>
-                <Menu label="Category" icon="folder" text="Category" small up>
-                  {CATEGORY_LABELS.map((c) => <button key={c} type="button" onClick={() => void work.setCategory(picked, c)}>{c}</button>)}
+                <Button look="quiet" small icon="live" {...does("publish", () => work.publish(picked))}>Publish</Button>
+                <Button look="quiet" small icon="ban" {...does("offline", () => work.takeOffline(picked))}>Take offline</Button>
+                <Menu label="Category" icon="folder" text="Category" small up busy={doing === "category"}>
+                  {CATEGORY_LABELS.map((c) => <button key={c} type="button" disabled={!!doing} onClick={() => void order("category", () => work.setCategory(picked, c))}>{c}</button>)}
                   <hr />
-                  <button type="button" onClick={() => void work.setCategory(picked, null)}>No category</button>
+                  <button type="button" disabled={!!doing} onClick={() => void order("category", () => work.setCategory(picked, null))}>No category</button>
                 </Menu>
-                <Button look="quiet" small icon="trash" className="ar-del" onClick={() => void work.remove(picked)}>Delete</Button>
+                <Button look="quiet" small icon="trash" className="ar-del" {...does("delete", () => work.remove(picked))}>Delete</Button>
               </div>
             )}
             <Button look="quiet" small icon="close" className="ar-clear" onClick={clear}>{picked.length ? "Clear" : "Done"}</Button>

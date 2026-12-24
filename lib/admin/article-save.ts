@@ -196,7 +196,16 @@ export interface Draft {
   at: number;
   /** The open editor it was typed in. Each editor only ever replaces its own. */
   by?: string;
+  /** The fields that were typed in, so that a restore leaves alone what was saved elsewhere since. */
+  fields?: (keyof Form)[];
+  /** A save of it was sent and its answer never came; "first" when that was the first publication. */
+  sent?: "first" | "yes";
+  /** Readers had the article when that save was sent. Its row can't tell once it is offline. */
+  seen?: true;
 }
+
+/** A kept text as it goes back into an editor that now holds `base`. */
+export const laid = (base: Form, d: Draft): Form => (d.fields ? { ...base, ...Object.fromEntries(d.fields.map((key) => [key, d.form[key]])) } : d.form);
 
 const text = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
@@ -221,9 +230,10 @@ export function readDrafts(raw: string | null): Draft[] {
   if (!raw) return [];
   try {
     const one = (v: unknown): Draft[] => {
-      const d = v as { form?: unknown; at?: unknown; by?: unknown } | null;
+      const d = v as { form?: unknown; at?: unknown; by?: unknown; fields?: unknown; sent?: unknown; seen?: unknown } | null;
       const form = readForm(d?.form);
-      return form ? [{ form, at: typeof d?.at === "number" ? d.at : 0, ...(typeof d?.by === "string" && { by: d.by }) }] : [];
+      return form ? [{ form, at: typeof d?.at === "number" ? d.at : 0, ...(typeof d?.by === "string" && { by: d.by }),
+        ...(Array.isArray(d?.fields) && { fields: FIELDS.map(([key]) => key).filter((key) => (d.fields as unknown[]).includes(key)) }), ...((d?.sent === "first" || d?.sent === "yes") && { sent: d.sent }), ...(d?.seen === true && { seen: true as const }) }] : [];
     };
     const kept = JSON.parse(raw) as { waiting?: unknown } | null;
     return [...one(kept), ...(Array.isArray(kept?.waiting) ? kept.waiting.flatMap(one) : [])];

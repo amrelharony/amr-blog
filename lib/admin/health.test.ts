@@ -57,6 +57,17 @@ describe("scheduled publishing", () => {
     const c = check({ scheduledArticles: [due(2.1)], jobs: { ...fine.jobs, sweep: run(3) } }, "schedule");
     expect([c.verdict, c.says]).toEqual(["warn", "1 scheduled article is waiting for the next run of the job. The last one was 3 hours ago, and GitHub often starts it late."]);
   });
+  it("names a failed run as the cause, before and after its patience ends", () => {
+    for (const [late, failed] of [[2.5, 3], [10, 11]]) {
+      const c = check({ scheduledArticles: [due(late)], jobs: { ...fine.jobs, sweep: run(failed, "failure") } }, "schedule");
+      expect(c).toMatchObject({ verdict: "bad", says: "1 scheduled article should be live by now and is not.", link: { label: "Open the failed run" } });
+      expect(c.why).toBe(`The last run of the job that publishes scheduled articles, ${failed} hours ago, failed. The next one may go the same way.`);
+    }
+  });
+  it("tells what is due from what waits for its time", () => {
+    const c = check({ scheduledArticles: [due(1.5), { published: false, scheduled_at: "2027-01-01T07:00:00Z" }] }, "schedule");
+    expect([c.verdict, c.says]).toEqual(["ok", "The job that publishes on time last got through 1 hour ago. 1 article is due and goes live with the next run. 1 article is waiting for its time."]);
+  });
   it("reports late articles and leads to the job", () => {
     const late = { scheduledArticles: [due(51), { published: false, scheduled_at: "2027-01-01T07:00:00Z" }] };
     const after = check(late, "schedule");
@@ -89,6 +100,13 @@ describe("LinkedIn and recordings", () => {
   });
 });
 
+it("says which articles to save, and what to do about recordings that failed", () => {
+  const c = check({ withoutEmbedding: 7, unmatched: ["One", "Two"] }, "embeddings");
+  expect([c.verdict, c.fix]).toEqual(["warn", ["Open these articles and press Update once: “One”, “Two”. The next ones then show up here."]]);
+  const r = check({ jobs: { ...fine.jobs, recordings: run(3, "failure") } }, "recordings");
+  expect([r.link?.label, r.fix?.length, r.why]).toEqual(["Open the failed run", 2, "Without a recording, a page uses the device’s own voice."]);
+});
+
 describe("email", () => {
   const letter = (status: string, batch_remaining: number, hours = 1) => ({ digest: { sent_at: ago(hours), status, recipient_count: 96, batch_remaining } });
   it("does not say that a key works, only that it is there", () => {
@@ -103,6 +121,11 @@ describe("email", () => {
     expect(check(letter("pending", 6), "email").verdict).toBe("ok");
     expect(check(letter("pending", 6), "digest").says).toBe("The newsletter of 24 Dec 2026 stopped part of the way.");
     expect(check(letter("in_progress", 96, 0.1), "digest").verdict).toBe("ok");
+  });
+  it("does not claim that nobody got one that was cut off", () => {
+    expect(check(letter("in_progress", 96, 3), "email").verdict).toBe("ok");
+    expect(check(letter("in_progress", 96, 3), "digest")).toMatchObject({ verdict: "warn", says: "The newsletter of 24 Dec 2026 was cut off, and it is not known who got it.", why: "Its own page says how to go on." });
+    expect(check(letter("in_progress", 6, 3), "digest").says).toBe("The newsletter of 24 Dec 2026 was cut off, and it is not known who of its last round got it.");
   });
 });
 

@@ -87,7 +87,7 @@ export interface Period {
   days: number;
   /** Whole days only, ending yesterday, since today is not over. */
   now: Point[];
-  /** The same number of days before those, or null when the table does not reach back that far. */
+  /** The same number of days before those, or null when the table holds less than half of them. */
   before: Point[] | null;
   total: number;
   beforeTotal: number | null;
@@ -112,11 +112,12 @@ export function period(rows: { day: string; views: number | null }[], days: numb
   const to = addDays(today, -1), from = addDays(today, -days);
   const current = daily(rows, from, to);
   const wasTo = addDays(from, -1), wasFrom = addDays(from, -days);
-  const before = oldest <= wasFrom ? daily(rows, wasFrom, wasTo) : null;
+  const before = oldest <= addDays(wasFrom, days >> 1) ? daily(rows, wasFrom, wasTo) : null;
   // Looked for in everything the table holds. A stretch without counting that began before
   // these days would otherwise look like the time before the first visit.
   const all = findGaps(daily(rows, oldest < from ? oldest : from, to));
   if (rows.length && oldest > from) all.unshift({ from, to: addDays(oldest, -1), days: 0 }); // the table begins later
+  else if (before && oldest > wasFrom) all.unshift({ from: wasFrom, to: addDays(oldest, -1), days: 0 });
   const cut = (a: string, b: string) => all.flatMap((g) => {
     const lo = g.from > a ? g.from : a, hi = g.to < b ? g.to : b;
     return lo <= hi ? [{ from: lo, to: hi, days: (Date.parse(hi) - Date.parse(lo)) / DAY + 1 }] : [];

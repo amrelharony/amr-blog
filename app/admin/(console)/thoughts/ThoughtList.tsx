@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import { useConsole } from "@/components/admin/Console";
+import { useComeback, useConsole } from "@/components/admin/Console";
 import Icon from "@/components/admin/Icon";
 import Menu from "@/components/admin/Menu";
 import Modal from "@/components/admin/Modal";
@@ -74,10 +74,12 @@ export default function ThoughtList({ rows }: { rows: ThoughtRow[] }) {
   }, [rows, editing, timing]);
   useEffect(() => () => { if (document.activeElement === document.body) document.getElementById("main-content")?.focus({ preventScroll: true }); }, []);
 
+  const comesBack = useComeback((id) => list.current?.querySelector(`[data-id="${id}"] .adm-menu > button`));
   /** Puts back what an action changed, and only that: another may have followed it. */
   const undo = (t: ThoughtRow, was: Partial<ThoughtRow>, verb: string, says: string) => ({
     label: "Undo",
     run: async () => {
+      comesBack(t.id);
       if (await change(t, was, verb, "Could not undo it")) toast(says);
     },
   });

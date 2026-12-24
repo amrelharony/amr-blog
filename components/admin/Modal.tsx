@@ -18,8 +18,8 @@ const outside = (e: MouseEvent<HTMLDialogElement>) => {
   return e.target === e.currentTarget && (e.clientX < at.left || e.clientX > at.right || e.clientY < at.top || e.clientY > at.bottom);
 };
 
-/** The key that opened a window, still held down, must not press the button that now has the focus. */
-const held = (e: KeyboardEvent) => { if (e.repeat && e.key === "Enter" && (e.target as Element).closest("button")) e.preventDefault(); };
+/** The key that opened a window, still held down, must not press the button or send the form that now has the focus. */
+const held = (e: KeyboardEvent) => { if (e.repeat && e.key === "Enter" && !(e.target as Element).closest("textarea")) e.preventDefault(); };
 
 /**
  * A window over the page. Escape, the cross and a click outside all close it. The
@@ -43,6 +43,7 @@ export default function Modal({ open, onClose, title, footer, width, height, cla
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const pressed = useRef(false);
+  const cut = useRef<{ at: HTMLElement | null; under: boolean }>(null);
   const id = useId();
   // Closed while it is still in the page: only then does the browser hand the focus back.
   useLayoutEffect(() => {
@@ -55,6 +56,13 @@ export default function Modal({ open, onClose, title, footer, width, height, cla
     return () => {
       windows.splice(windows.indexOf(d), 1);
       d.close();
+      // After a press in the window the browser brings the focus back to a field, but not the
+      // caret, and what is typed would go nowhere.
+      const at = document.activeElement;
+      if (at instanceof HTMLElement && at.matches("textarea, input")) {
+        at.blur();
+        at.focus({ preventScroll: true });
+      }
       watchers.forEach((tell) => tell());
     };
   }, [open]);
@@ -64,12 +72,26 @@ export default function Modal({ open, onClose, title, footer, width, height, cla
       {...(bare ? { "aria-label": title } : { "aria-labelledby": id })}
       onKeyDown={held}
       // Whether it closes is for the page to say. After a second Escape the browser closes it
-      // without asking, so it comes back until the page has answered.
-      onCancel={(e) => { e.preventDefault(); onClose(); }}
-      onClose={(e) => { if (windows.includes(e.currentTarget) && !e.currentTarget.open) { e.currentTarget.showModal(); onClose(); } }}
+      // without asking, and what lies under it too. All come back as they were until the page
+      // has answered, and only the topmost asks it.
+      onCancel={(e) => {
+        const d = e.currentTarget;
+        if (!e.cancelable) return void (cut.current = { at: d.querySelector(":focus"), under: windows.at(-1) !== d });
+        e.preventDefault();
+        onClose();
+      }}
+      onClose={(e) => {
+        const d = e.currentTarget;
+        if (!windows.includes(d) || d.open) return;
+        d.showModal();
+        (cut.current?.at ?? d.querySelector<HTMLElement>("[data-autofocus]"))?.focus();
+        if (!cut.current?.under) onClose();
+      }}
       // Not on the press alone: the window would be gone before the finger lifts, and the tap
       // would then press what lies under it.
       onPointerDown={(e) => { pressed.current = outside(e); }}
+      // The press leaves the focus in the field it was in, for whoever then goes on.
+      onMouseDown={(e) => { if (outside(e)) e.preventDefault(); }}
       onClick={(e) => { if (pressed.current && outside(e)) onClose(); pressed.current = false; }}>
       {open && (bare ? children : (
         <>

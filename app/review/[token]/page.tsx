@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import When from "@/components/admin/When";
 import ReviewComments from "@/components/ReviewComments";
 import { serviceOrNull } from "@/lib/admin/health-read";
-import { signedToken } from "@/lib/admin/review-link";
+import { readLink } from "@/lib/admin/review-link";
 import { openReview, type Review } from "@/lib/admin/reviews";
 import { author } from "@/lib/community";
 import { readingTime } from "@/lib/format";
@@ -29,9 +29,9 @@ async function behind(link: string): Promise<Review | { state: "closed" }> {
     logEvent("review.failed", { message: "SUPABASE_SERVICE_ROLE_KEY is not set" });
     return { state: "closed" };
   }
-  const token = signedToken(link);
-  if (!token) return { state: "unknown" };
-  const review = await openReview(service, token);
+  const read = readLink(link);
+  if (!read) return { state: "unknown" };
+  const review = await openReview(service, read.token, read.fits);
   if (review.state === "failed") logEvent("review.failed", { message: review.why });
   return review;
 }

@@ -3,15 +3,23 @@
 //   to publish again: runArticleNotify's DB claim (unique article_id) makes repeat calls no-ops.
 // POST { pass: [ids] }: sends nothing, and marks the articles as announced. For live ones that
 //   are taken offline: neither the editor nor the hourly job then mails them as new later.
+// GET ?article=<id>: how the sending ended.
 // Auth mirrors /api/admin/summarize.
 import { NextRequest } from "next/server";
 import { after } from "next/server";
 import { isAdminUser } from "@/lib/auth/require-admin";
 import { runArticleNotify } from "@/lib/newsletter/notify";
+import { readAnnounced } from "@/lib/admin/announced";
 import { serviceOrNull } from "@/lib/admin/health-read";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  if (!(await isAdminUser())) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const past = await readAnnounced(serviceOrNull(), req.nextUrl.searchParams.get("article") ?? "");
+  return past ? Response.json(past, { headers: { "Cache-Control": "no-store" } }) : Response.json({ error: "It could not be read." }, { status: 502 });
+}
 
 export async function POST(req: NextRequest) {
   if (!(await isAdminUser())) {

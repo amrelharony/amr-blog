@@ -84,11 +84,10 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
     return (r.data ?? []) as T[];
   };
   const head = { count: "exact" as const, head: true };
-  const articles = () => sb.from("longform_articles").select("id", head);
   const people = () => sb.from("newsletter_subscribers").select("id", head).is("unsubscribed_at", null);
 
   const started = performance.now();
-  const [database, visits, oldest, scheduledArticles, scheduledThoughts, confirmed, waiting, digest, withoutEmbedding, unposted, posts, recordings] = await Promise.all([
+  const [database, visits, oldest, scheduledArticles, scheduledThoughts, confirmed, waiting, digest, unmatched, unposted, posts, recordings] = await Promise.all([
     orNull(rows(sb.from("longform_articles").select("id").limit(1)).then(() => performance.now() - started)),
     service ? orNull(viewRows(service, 90, now, fresh)) : null,
     // On its own, because the rows above go back only 90 days and the clean-up may be further behind.
@@ -98,7 +97,11 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
     orNull(amount(people().eq("confirmed", true))),
     orNull(amount(people().eq("confirmed", false))),
     orNull(rows<NonNullable<Readings["digest"]>>(sb.rpc("get_recent_bulletins", { p_limit: 1 }))),
-    orNull(amount(articles().eq("published", true).is("embedding", null))),
+    orNull((async () => {
+      const { data, count, error } = await sb.from("longform_articles").select("title", { count: "exact" }).eq("published", true).is("embedding", null).order("created_at", { ascending: false }).limit(5);
+      if (error) throw error;
+      return { n: count ?? 0, titles: (data as { title: string }[]).map((a) => a.title) };
+    })()),
     orNull(rows<{ scheduled_at: string | null; created_at: string }>(sb.from("longform_articles").select("scheduled_at,created_at").eq("published", true).or("linkedin_posted.is.null,linkedin_posted.eq.false").or(`scheduled_at.gte.${since},and(scheduled_at.is.null,created_at.gte.${since})`).limit(500))),
     hourly(fresh, signal).catch(() => ({})),
     lastRun("record-articles.yml", fresh, signal).catch(() => undefined),
@@ -112,7 +115,7 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
     scheduledArticles, scheduledThoughts,
     subscribers: confirmed == null || waiting == null ? null : { confirmed, waiting },
     digest: digest ? digest[0] ?? null : undefined,
-    withoutEmbedding,
+    withoutEmbedding: unmatched && unmatched.n, unmatched: unmatched?.titles,
     linkedinMissing: unposted && unposted.map((a) => a.scheduled_at ?? a.created_at),
     jobs: { ...posts, recordings },
   };
@@ -120,13 +123,17 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
 
 // The menu shows how many checks need a look, so every page asks. Two minutes' memory
 // keeps that from slowing the console down.
+const KEEP_MS = 2 * 60_000;
 let kept: { at: number; checks: Promise<Check[]> } | null = null;
 
 /** `fresh` asks everything again, GitHub too: "Check again" has to see a repair. */
 export function health(sb: SupabaseClient, fresh = false, now = Date.now()): Promise<Check[]> {
-  if (!fresh && kept && now - kept.at < 2 * 60_000) return kept.checks;
-  const checks = readHealth(sb, now, fresh).then(judge);
-  kept = { at: now, checks };
-  checks.catch(() => { kept = null; });
+  if (!fresh && kept && now - kept.at < KEEP_MS) return kept.checks;
+  const readings = readHealth(sb, now, fresh), checks = readings.then(judge);
+  const mine = { at: now, checks };
+  kept = mine;
+  // What the database did not say is asked again soon, so that it doesn't stand beside numbers it gave since.
+  readings.then((r) => { if (r.database == null || (r.settings.service && !r.views) || !r.scheduledArticles || r.digest === undefined || r.withoutEmbedding == null) mine.at = Date.now() - KEEP_MS + 10_000; }, () => {});
+  checks.catch(() => { if (kept === mine) kept = null; });
   return checks;
 }

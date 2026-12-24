@@ -140,7 +140,7 @@ export default function WriteBox({ form, onChange, problems, saved, pinned, box,
       <div className="th-fields">
         <Field label="Your thought" htmlFor={id} error={problems.text}
           count={<span className={left < 0 ? "th-over" : ""}>{left < 0 ? `${count(-left, "character")} too many` : `${left} left`}</span>}>
-          <textarea id={id} ref={box} className="adm-textarea th-text" value={form.text} aria-invalid={!!problems.text || left < 0 || undefined}
+          <textarea id={id} ref={box} data-autofocus className="adm-textarea th-text" value={form.text} aria-invalid={!!problems.text || left < 0 || undefined}
             onChange={(e) => write(e.target.value)} onKeyDown={keys} />
         </Field>
         <div className="th-tools" role="group" aria-label="Put into the text" ref={tools}>

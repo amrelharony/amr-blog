@@ -51,6 +51,12 @@ describe("period", () => {
     expect([p.counted, p.perDay]).toEqual([6, 100]);
     expect(visitsSay(p)).toEqual({ share: 0, note: "Compared per counted day, leaving out 1 day without counting." });
   });
+  it("compares with days that are only partly on record", () => {
+    const p = period(rows(52, 1, 100), 30, NOW);
+    expect(p.beforeGaps).toEqual([{ from: day(60), to: day(53), days: 8 }]);
+    expect(visitsSay(p)).toEqual({ share: 0, note: "Compared per counted day, leaving out 8 days without counting." });
+    expect(period(rows(44, 1, 100), 30, NOW).before).toBeNull();
+  });
   it("does not compare when most days were lost", () => {
     const p = period([...rows(60, 28, 100), ...rows(9, 1, 100)], 30, NOW);
     expect(visitsSay(p).share).toBeNull();

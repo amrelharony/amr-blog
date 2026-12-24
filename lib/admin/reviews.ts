@@ -61,11 +61,11 @@ export async function linksOf(sb: SupabaseClient, articleId: string): Promise<Re
 }
 
 /** What is behind a link: that one draft while the link works, and no more than its page needs. `sb` has the service key. */
-export async function openReview(sb: SupabaseClient, token: string, now = Date.now()): Promise<Review> {
+export async function openReview(sb: SupabaseClient, token: string, fits: (article: string) => boolean, now = Date.now()): Promise<Review> {
   if (!isToken(token)) return { state: "unknown" };
   const link = await sb.from("article_reviews").select("article_id,comments,expires_at").eq("review_token", token).maybeSingle<Row>();
   if (link.error) return { state: "failed", why: link.error.message };
-  if (!link.data) return { state: "unknown" };
+  if (!link.data || !fits(link.data.article_id)) return { state: "unknown" };
   // A link without an end counts as ended: a draft is never open for good.
   if (!(time(link.data.expires_at) > now)) return { state: "ended", ends: link.data.expires_at };
   const { data: a, error } = await sb.from("longform_articles").select("title,slug,excerpt,content,tldr,published").eq("id", link.data.article_id)

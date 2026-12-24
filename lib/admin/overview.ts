@@ -56,7 +56,7 @@ export function unchecked(checks: Check[] | null): string | null {
 /** One sentence on the visits, with the comparison only where it is fair. */
 export function visitsSay(p: Period): { share: number | null; note: string } {
   const lost = p.gaps.reduce((n, g) => n + g.days, 0);
-  if (!p.before || p.beforePerDay == null) return { share: null, note: "There is nothing earlier to compare with yet." };
+  if (!p.before || p.beforePerDay == null) return { share: null, note: "The days before are not on record, so there is nothing to compare with." };
   if (lost > p.days / 2 || p.beforeMissing > p.days / 2) return { share: null, note: `${lost > p.days / 2 ? "These days" : "The days before"} were not counted for the most part, so there is no fair comparison.` };
   const share = p.beforePerDay ? (p.perDay - p.beforePerDay) / p.beforePerDay : null;
   const left = lost + p.beforeMissing;

@@ -4,6 +4,7 @@ import { TAG_VOCABULARY } from "@/lib/ai/tags";
 import { readSettings } from "@/lib/admin/health";
 import { health, serviceOrNull } from "@/lib/admin/health-read";
 import { EDITOR_COLUMNS, type Row } from "@/lib/admin/article-save";
+import { readAnnounced } from "@/lib/admin/announced";
 import { neverLive } from "@/lib/admin/articles";
 import type { Series, Setup } from "@/components/admin/editor/store";
 
@@ -48,7 +49,7 @@ export async function readPast(sb: SupabaseClient, row: Row): Promise<{ savedAt:
   // Visits move `updated_at` as well. A version is kept at each save, so the newest one tells when that was.
   const [versions, log] = await Promise.all([
     sb.rpc("list_article_versions", { p_article_id: row.id }).then((r) => (r.data ?? []) as { created_at: string }[], () => []),
-    serviceOrNull()?.from("article_notification_log").select("status,recipient_count").eq("article_id", row.id).maybeSingle<{ status: string; recipient_count: number }>().then((r) => r.data, () => null),
+    readAnnounced(serviceOrNull(), row.id).catch(() => null),
   ]);
-  return { savedAt: neverLive(row) ? row.updated_at : versions[0]?.created_at ?? null, told: log ? log.recipient_count : null };
+  return { savedAt: neverLive(row) ? row.updated_at : versions[0]?.created_at ?? null, told: log && log.told };
 }

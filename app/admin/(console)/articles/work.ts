@@ -44,12 +44,14 @@ async function save(groups: Group[]): Promise<{ done: Ids; live: Map<string, str
 const passed = (ids: string[]) =>
   fetch("/api/admin/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pass: ids }) }).then((r) => r.ok, () => false);
 
-export function useWork({ state, refresh, setLeaving, onDone }: {
+export function useWork({ state, refresh, setLeaving, onDone, onUndo }: {
   state: ListState;
   refresh: () => void;
   /** Rows on their way out of this list, because of what was just done to them. */
   setLeaving: Dispatch<SetStateAction<Ids>>;
   onDone: () => void;
+  /** Told which row an Undo brings back, the first of several. */
+  onUndo: (id: string) => void;
 }) {
   const { toast, ask } = useConsole();
   const [busy, setBusy] = useState<Ids>(new Set());
@@ -101,6 +103,7 @@ export function useWork({ state, refresh, setLeaving, onDone }: {
   };
 
   const undo = async (was: ArticleRow[], columns: (keyof Values)[], topics: boolean) => {
+    onUndo(was[0].id);
     const { done, error } = await save(sameValues(was, columns));
     const back = was.filter((r) => done.has(r.id)), left = was.filter((r) => !done.has(r.id));
     if (left.length) toast(`Could not put ${nameOf(left)} back: ${error ?? GONE}`, "bad");

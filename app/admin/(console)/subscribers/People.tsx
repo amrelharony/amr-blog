@@ -1,11 +1,11 @@
 "use client";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Icon from "@/components/admin/Icon";
 import Menu from "@/components/admin/Menu";
 import When, { useNow } from "@/components/admin/When";
-import { useConsole } from "@/components/admin/Console";
+import { useComeback, useConsole } from "@/components/admin/Console";
 import { Button, Card, Empty, Notice, Status, btn } from "@/components/admin/kit";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { logActivity } from "@/lib/activity";
@@ -79,11 +79,13 @@ export default function People({ people: list, tally, start, asked, email }: {
     }
     return { done: rows.filter((p) => changed.has(p.id)), error };
   };
+  const rows = useRef<HTMLTableSectionElement>(null);
+  const comesBack = useComeback((id) => rows.current?.querySelector(`[data-id="${id}"] .su-do button`));
   /** `none` is said when all of it had happened already. */
   const say = (r: Worked, good: string, bad: string, none: string, undo?: () => void) => {
     if (r.error) toast(`Could not ${bad}${r.done.length ? `. It stopped after ${people(r.done.length)}` : ""}: ${r.error}`, "bad");
     else if (!r.done.length) toast(none, "info");
-    else toast(good, "ok", undo && { label: "Undo", run: undo });
+    else toast(good, "ok", undo && { label: "Undo", run: () => { comesBack(r.done[0].id); undo(); } });
     setBusy(null);
     setChosen(new Set());
     refresh(() => router.refresh());
@@ -186,6 +188,16 @@ export default function People({ people: list, tally, start, asked, email }: {
     refresh(() => router.refresh());
   };
 
+  // An action can take away the button that was pressed, or the whole person. They, or whoever is now in their place, then take the focus.
+  const spot = useRef<{ id: string; i: number } | null>(null);
+  useEffect(() => {
+    if (!spot.current || document.activeElement !== document.body) return;
+    const all = [...(rows.current?.rows ?? [])], { id, i } = spot.current;
+    const to = all.find((tr) => tr.dataset.id === id) ?? all[Math.min(i, all.length - 1)];
+    (to?.querySelector<HTMLElement>(".su-do button") ?? document.getElementById("main-content"))?.focus({ preventScroll: true });
+    if (to?.querySelector(":focus-visible")) to.scrollIntoView({ block: "nearest" });
+  }, [list, chosen, busy]);
+
   const allOn = found.length > 0 && some.length === found.length;
   const gets = show === "on" || show === "all";
 
@@ -230,11 +242,11 @@ export default function People({ people: list, tally, start, asked, email }: {
                 <th><span className="adm-vh">Actions</span></th>
               </tr>
             </thead>
-            <tbody>
-              {found.slice(0, upTo).map((p) => {
+            <tbody ref={rows}>
+              {found.slice(0, upTo).map((p, i) => {
                 const at = standing(p), stand = STAND[at], again = asked[p.id];
                 return (
-                  <tr key={p.id} className={chosen.has(p.id) ? "on" : undefined} aria-busy={busy === p.id || undefined}>
+                  <tr key={p.id} data-id={p.id} onFocus={() => { spot.current = { id: p.id, i }; }} className={chosen.has(p.id) ? "on" : undefined} aria-busy={busy === p.id || undefined}>
                     <td className="su-c"><label className="su-pick"><input type="checkbox" aria-label={`Choose ${p.email}`} checked={chosen.has(p.id)} onChange={() => toggle(p.id)} /></label></td>
                     <td className="su-who"><span className="adm-row-t">{p.email}</span>{p.job_title && <span className="adm-row-s">{p.job_title}</span>}</td>
                     {show === "all" && <td><Status tone={stand.tone} icon={stand.icon}>{stand.label}</Status></td>}
@@ -250,7 +262,7 @@ export default function People({ people: list, tally, start, asked, email }: {
                       </td>
                     )}
                     <td className="su-do">
-                      <Menu small label={`What to do with ${p.email}`}>
+                      <Menu small busy={busy === p.id} label={`What to do with ${p.email}`}>
                         <button type="button" onClick={() => copy([p])}><Icon name="copy" />Copy the address</button>
                         {at !== "left" && (isInstant(p)
                           ? <button type="button" onClick={() => rhythm([p], "digest")}><Icon name="mail" />Send the newsletter, twice a month</button>
@@ -288,7 +300,7 @@ export default function People({ people: list, tally, start, asked, email }: {
             {staying.length > 0 && <Button small icon="ban" busy={busy === "all"} onClick={() => unsubscribe(staying)}>Unsubscribe{gone.length ? ` ${staying.length}` : ""}</Button>}
             {gone.length > 0 && <Button small icon="undo" busy={busy === "all"} onClick={() => putBack(gone)}>Put back{staying.length ? ` ${gone.length}` : ""}</Button>}
             <Button small icon="copy" onClick={() => copy(some)}><span>Copy<span className="su-wide"> {some.length === 1 ? "address" : "addresses"}</span></span></Button>
-            <Menu small label="More for the chosen people" text="More">
+            <Menu small busy={busy === "all"} label="More for the chosen people" text="More">
               <button type="button" onClick={() => rhythm(some, "instant")}><Icon name="flash" />Send every new article at once</button>
               <button type="button" onClick={() => rhythm(some, "digest")}><Icon name="mail" />Send the newsletter, twice a month</button>
               <hr />

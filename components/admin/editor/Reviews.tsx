@@ -45,6 +45,9 @@ function Links({ articleId }: { articleId: string }) {
   const [fresh, setFresh] = useState<ReviewLink[]>([]);
   const [making, setMaking] = useState(false);
   const [tries, setTries] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  /** The pressed button went away with what it did, so the focus goes to what comes next. */
+  const goOn = (to: string) => requestAnimationFrame(() => { if (document.activeElement === document.body) box.current?.querySelector<HTMLElement>(to)?.focus(); });
   const again = useCallback(() => setTries((n) => n + 1), []);
 
   useEffect(() => {
@@ -79,6 +82,7 @@ function Links({ articleId }: { articleId: string }) {
     if (link instanceof Error) return toast(`Could not make a link: ${link.message}`, "bad");
     setFresh((all) => [link, ...all]);
     toast(copied ? "Link copied. It works for 7 days." : "The link is ready. It works for 7 days.");
+    goOn(".ew-link button");
     again();
   };
 
@@ -91,13 +95,14 @@ function Links({ articleId }: { articleId: string }) {
     setFresh(over);
     setRead((old) => old && { ...old, links: over(old.links) });
     toast("The link has ended.");
+    goOn(".adm-btn.primary");
   };
 
   if (!read) return <div className="adm-stack" aria-busy="true"><span className="adm-vh">Loading</span><Skeleton h={48} /><Skeleton h={132} /></div>;
 
   const button = read.opens && <Button look="primary" icon="link" busy={making} onClick={make}>{open.length ? "Make another link" : "Make a link"}</Button>;
   return (
-    <div className="adm-stack">
+    <div className="adm-stack" ref={box}>
       {!read.opens && (
         <Notice tone="warn" title="Review links do not open yet">The site needs its service key to show a draft to someone who is not signed in. Add SUPABASE_SERVICE_ROLE_KEY in Vercel; it is in Supabase, under Settings, API Keys.</Notice>
       )}

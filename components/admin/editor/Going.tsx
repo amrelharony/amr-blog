@@ -1,6 +1,6 @@
 "use client";
 // The two windows an article passes on its way to readers: publishing now, and at a time.
-import { Suspense, use, useEffect, useState, type ReactNode } from "react";
+import { Suspense, use, useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import Modal from "@/components/admin/Modal";
@@ -11,6 +11,7 @@ import { getBrowserClient } from "@/lib/supabase/browser";
 import { SITE } from "@/lib/community";
 import { fmtDate } from "@/lib/format";
 import { count, fromLocalInput, momentLabel, toLocalInput } from "@/lib/admin/time";
+import type { Announced } from "@/lib/admin/announced";
 import { LINKEDIN_WINDOW_MS, dateFor, quickTimes, slugOf, timeProblem } from "@/lib/admin/article-save";
 import { KeepDate, useChecks } from "./Details";
 import type { CheckItem } from "@/lib/admin/checklist";
@@ -29,6 +30,18 @@ function useInstant(): number | null | false {
       .eq("confirmed", true).eq("frequency", "instant").is("unsubscribed_at", null).then((r) => setN(r.error ? false : r.count ?? 0), () => setN(false));
   }, []);
   return n;
+}
+
+/** How the email about an article ended that has been announced before. It can still be going out long after the page was read. */
+function usePast(article: string | null): Announced | null {
+  const [past, setPast] = useState<Announced | null>(null);
+  useEffect(() => {
+    if (!article) return;
+    let live = true;
+    fetch(`/api/admin/notify?article=${article}`).then((r) => (r.ok ? r.json() : null)).then((a: Announced | null) => { if (live) setPast(a); }, () => {});
+    return () => { live = false; };
+  }, [article]);
+  return past;
 }
 
 const SHOULD = "It should be posted on LinkedIn at that job’s next run";
@@ -59,6 +72,7 @@ function Publish({ onClose, store, setup, onPublish, onMissing }: { onClose: () 
   const slug = slugOf(form);
   const seen = useStore(store, (s) => s.seen);
   const old = seen || told !== null;
+  const past = usePast(old && row ? row.id : null), rest = setup.email ? past?.waiting : 0, had = past?.told ?? told;
   const date = dateFor("publish", form, row, now, undefined, seen) ?? row?.created_at ?? "";
   const recent = now - Date.parse(date) < LINKEDIN_WINDOW_MS;
 
@@ -74,12 +88,14 @@ function Publish({ onClose, store, setup, onPublish, onMissing }: { onClose: () 
             <Fact icon="link" title="Readers find it at"><span className="ed-url">{SITE.replace("https://", "")}/p/<b>{slug || "…"}</b></span></Fact>
             <Fact icon="clock" title={`It is dated ${fmtDate(date)}`}>{seen && <KeepDate store={store} later={false} />}</Fact>
             <Fact icon="mail" title={
-              old || !setup.email || readers === 0 ? "No email goes out"
+              rest ? past!.midway ? "Some readers still get an email" : `${count(rest, "reader")} still ${rest === 1 ? "gets" : "get"} an email`
+                : old || !setup.email || readers === 0 ? "No email goes out"
                 : readers === null ? "Counting the readers who get an email"
                   : readers === false ? "Readers who asked for every new article get an email"
                     : `${count(readers, "reader")} ${readers === 1 ? "gets" : "get"} an email`
             }>
-              {told ? `${count(told, "reader")} had one about this article before.` : old ? "It was live before, and only new articles are announced."
+              {rest ? past!.midway ? "The email that announced this article has not gone out in full, and it is not known who has it. The job that publishes carries on with it."
+                : `The email service took ${had ? `only ${had.toLocaleString("en")}` : "none"} when this article was announced. The job that publishes sends ${had ? "the rest" : "them"}.` : had ? `${count(had, "reader")} had one about this article before.` : old ? "It was live before, and only new articles are announced."
                 : !setup.email ? <>Sending email is not set up. <Link className="adm-link" href="/admin/health#email" target="_blank">What to do</Link></>
                   : readers === 0 ? "Nobody has asked to hear of every new article yet." : readers ? "They asked to hear of every new article." : ""}
             </Fact>
@@ -113,6 +129,7 @@ function Schedule({ onClose, store, setup, onSchedule, onMissing }: { onClose: (
   const now = useNow() ?? 0;
   const problem = timeProblem(at, now);
   const seen = useStore(store, (s) => s.seen);
+  const id = useId();
   const go = () => {
     setTried(true);
     if (at && !timeProblem(at, Date.now())) onSchedule(at);
@@ -127,9 +144,9 @@ function Schedule({ onClose, store, setup, onSchedule, onMissing }: { onClose: (
   }
   return (
     <Modal open onClose={onClose} title={row?.scheduled_at ? "Change the time" : "When should it go live?"} width={520} footer={
-      <><Button look="quiet" onClick={onClose}>Cancel</Button><Button look="primary" icon="clock" onClick={go}>{row?.scheduled_at ? "Change the time" : "Schedule"}</Button></>
+      <><Button look="quiet" onClick={onClose}>Cancel</Button><Button look="primary" icon="clock" type="submit" form={id}>{row?.scheduled_at ? "Change the time" : "Schedule"}</Button></>
     }>
-      <form className="adm-stack" onSubmit={(e) => { e.preventDefault(); go(); }}>
+      <form noValidate id={id} className="adm-stack" onSubmit={(e) => { e.preventDefault(); go(); }}>
         <div className="ed-quick" role="group" aria-label="Quick choices">
           {quick.map((q) => {
             const iso = q.at.toISOString();
@@ -140,7 +157,7 @@ function Schedule({ onClose, store, setup, onSchedule, onMissing }: { onClose: (
           <input id="ed-when" data-autofocus className="adm-input" type="datetime-local" value={toLocalInput(at)} min={toLocalInput(new Date(now).toISOString())} onChange={(e) => setAt(fromLocalInput(e.target.value))} />
         </Field>
         {seen && <div className="adm-field"><span className="adm-label">Date readers see</span><KeepDate store={store} later /></div>}
-        {!setup.cron && <Notice tone="warn" title="It will not go live by itself">The job that publishes is refused, because CRON_SECRET is not set. <Link className="adm-link" href="/admin/health#schedule" target="_blank">What to do</Link></Notice>}
+        {!setup.cron && <Notice tone="warn" title="It can go live late">The job that publishes on time is refused, because CRON_SECRET is not set. <Link className="adm-link" href="/admin/health#schedule" target="_blank">What to do</Link></Notice>}
       </form>
     </Modal>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  EMPTY, changed, contested, copyFrom, dateFor, draftKey, failureSays, followsTitle, formFrom, isSame, isSignedOut, merged,
+  EMPTY, changed, contested, copyFrom, dateFor, draftKey, failureSays, followsTitle, formFrom, isSame, isSignedOut, laid, merged,
   quickTimes, readDrafts, rowFor, slugOf, tagsToRefresh, timeProblem, unmoved, verbFor, wasSeen, withOthers, writeDrafts, type Draft, type Form, type Row,
 } from "./article-save";
 
@@ -171,6 +171,14 @@ describe("what the browser keeps", () => {
     expect(readDrafts(writeDrafts([a]))).toEqual([a]);
     expect(readDrafts(writeDrafts([a, b]))).toEqual([a, b]);
     expect(writeDrafts([])).toBeNull();
+  });
+  it("puts back only what was typed, and remembers a save without an answer", () => {
+    const old = { ...EMPTY, title: "Old", excerpt: "Old", content: "Typed" }, now = { ...EMPTY, title: "Corrected", excerpt: "New", content: "One" };
+    expect(laid(now, { form: old, at: 1, fields: ["content"] })).toEqual({ ...now, content: "Typed" });
+    expect(laid(now, { form: old, at: 1 })).toEqual(old); // kept before the fields were
+    const kept: Draft = { form: old, at: 1, by: "me", fields: ["content"], sent: "first", seen: true };
+    expect(readDrafts(writeDrafts([kept]))).toEqual([kept]);
+    expect(readDrafts(JSON.stringify({ ...kept, fields: ["id", 3], sent: "x", seen: "x" }))).toEqual([{ form: old, at: 1, by: "me", fields: [] }]);
   });
   it("leaves the texts of other tabs alone", () => {
     const text = (by: string | undefined, at: number, title = `${by} ${at}`): Draft => ({ form: form({ title }), at, ...(by && { by }) });

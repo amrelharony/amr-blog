@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useConsole } from "@/components/admin/Console";
+import { useComeback, useConsole } from "@/components/admin/Console";
 import { Button } from "@/components/admin/kit";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { logActivity } from "@/lib/activity";
@@ -44,6 +44,7 @@ export default function Inbox({ cards, nodes, show, mailWorks, oneArticle }: {
   const [replying, setReplying] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const list = useRef<HTMLUListElement>(null);
 
   const thread = useMemo(() => nodes.filter((n) => moved[n.id] !== "gone").map((n) => ({ ...n, status: (moved[n.id] as CommentStatus) ?? n.status })), [nodes, moved]);
@@ -68,13 +69,7 @@ export default function Inbox({ cards, nodes, show, mailWorks, oneArticle }: {
     el.focus({ preventScroll: true });
     if (scroll) el.scrollIntoView({ block: "nearest" });
   }, []);
-  // The message with “Undo” takes the focus away with it, so the comment that is back gets it.
-  const back = useRef<string | null>(null);
-  useEffect(() => {
-    if (!back.current || !list.current?.querySelector(`li[data-id="${back.current}"]:not([inert])`)) return;
-    if (document.activeElement === document.body) focusOn(back.current);
-    back.current = null;
-  }, [cards, moved, focusOn]);
+  const comesBack = useComeback((id) => list.current?.querySelector(`li[data-id="${id}"]:not([inert]) > div > article`));
   /** When cards leave, the one after them is next. */
   const goOn = (ids: string[]) => {
     const at = here.findIndex((c) => ids.includes(c.id));
@@ -130,7 +125,7 @@ export default function Inbox({ cards, nodes, show, mailWorks, oneArticle }: {
       label: "Undo",
       run: async () => {
         const were = withReplies(before, ids);
-        back.current = ids[0];
+        comesBack(ids[0]);
         mark(were);
         const failed = await putBack(before, ids);
         if (failed) {
@@ -164,7 +159,9 @@ export default function Inbox({ cards, nodes, show, mailWorks, oneArticle }: {
         </div>
       ),
     }))) return;
+    setDeleting(true);
     const { error } = one ? await sb.rpc("delete_article_comment", { p_comment_id: ids[0] }) : await sb.rpc("delete_article_comments", { p_ids: ids });
+    setDeleting(false);
     if (error) return toast(`Could not delete: ${cannot(error.message)}`, "bad");
     goOn(ids);
     mark(withReplies(now, ids), "gone");
@@ -269,7 +266,7 @@ export default function Inbox({ cards, nodes, show, mailWorks, oneArticle }: {
             {offers("approved") && <Button small icon="check" onClick={() => setStatus(picked, "approved")}>Approve</Button>}
             {offers("spam") && <Button small icon="ban" onClick={() => setStatus(picked, "spam")}>Spam</Button>}
             {here.some((c) => picked.includes(c.id) && statusOf(c) === "approved") && <Button small onClick={() => setStatus(picked, "pending")}><Unseen />Hide</Button>}
-            <Button small look="danger" icon="trash" onClick={() => remove(picked)}>Delete</Button>
+            <Button small look="danger" icon="trash" busy={deleting} onClick={() => remove(picked)}>Delete</Button>
           </div>
         ) : (
           <p className="co-keys"><span><kbd>J</kbd> <kbd>K</kbd> move</span><span><kbd>A</kbd> approve</span><span><kbd>S</kbd> spam</span><span><kbd>R</kbd> reply</span></p>

@@ -27,7 +27,9 @@ export default function Next({ facts, subject, first, loaded }: {
   const [closing, setClosing] = useState(false);
   const [tale, setTale] = useState<Tale | null>(null);
   const [, refresh] = useTransition();
-  const stop = useRef(false);
+  const stop = useRef(false), touched = useRef(false), card = useRef<HTMLElement>(null);
+  // The pressed button makes way for the progress, and later for what comes next.
+  useEffect(() => { if (touched.current && document.activeElement === document.body) card.current?.focus({ preventScroll: true }); }, [going, tale, facts]);
   useEffect(() => {
     stop.current = false;
     return () => { stop.current = true; }; // leaving the page ends the sending after the round that runs
@@ -103,7 +105,7 @@ export default function Next({ facts, subject, first, loaded }: {
   };
 
   return (
-    <section className={`adm-card nl-next nl-${o.tone}`} aria-label="What happens next">
+    <section className={`adm-card nl-next nl-${o.tone}`} aria-label="What happens next" ref={card} tabIndex={-1} style={{ outline: 0 }} onFocus={() => { touched.current = true; }}>
       <Icon name={going ? "send" : o.icon} size={46} />
       <div className="nl-say">
         {going ? (

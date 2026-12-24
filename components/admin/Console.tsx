@@ -47,6 +47,21 @@ export function useConsole(): ConsoleTools {
   return tools;
 }
 
+/** What an Undo is bringing back, and what had the focus when it was pressed. A list can go and come in between, so it is kept here. */
+let coming: { id: string; from: Element | null } | null = null;
+/** For a list whose actions can be undone: call the result as the Undo starts, and what it brings back gets the focus, unless that has moved on or somebody is typing. */
+export function useComeback(find: (id: string) => HTMLElement | null | undefined) {
+  useEffect(() => {
+    const was = coming, to = was && find(was.id), held = document.activeElement;
+    if (!to) return;
+    coming = null;
+    if (held !== document.body && (held !== was.from || held?.matches("textarea"))) return;
+    to.focus({ preventScroll: true });
+    if (to.matches(":focus-visible")) to.scrollIntoView({ block: "nearest" });
+  });
+  return (id: string) => { coming = { id, from: document.activeElement }; };
+}
+
 export interface Badges { comments: number; health: number }
 
 const TONE_ICON: Record<ToastTone, IconName> = { ok: "live", warn: "warn", bad: "bad", info: "info" };
@@ -70,13 +85,27 @@ function Shelf({ toasts, drop }: { toasts: Toast[]; drop: (id: number) => void }
     if (el.matches(":popover-open")) el.hidePopover();
     if (toasts.length) el.showPopover();
   }, [toasts.length]);
+  /** Where the focus was before it came here. */
+  const from = useRef<HTMLElement | null>(null);
+  /** The pressed button goes away with its message, so the focus goes back first. What an action takes away finds its own next place. */
+  const leave = (t: Toast, action?: () => void) => {
+    const el = shelf.current;
+    if (el?.contains(document.activeElement)) {
+      const next = [...el.querySelectorAll<HTMLElement>("[data-shut]")].find((b) => b.dataset.shut !== String(t.id));
+      const to = from.current?.isConnected && !from.current.closest("[inert]") ? from.current
+        : action ? null : next ?? (el.closest("dialog") ?? document).querySelector<HTMLElement>("[data-autofocus], #main-content, dialog button");
+      to?.focus({ preventScroll: true });
+    }
+    action?.();
+    drop(t.id);
+  };
   return (
-    <div className="adm-toasts" ref={shelf} popover="manual" aria-live="polite">
+    <div className="adm-toasts" ref={shelf} popover="manual" aria-live="polite" onFocus={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) from.current = e.relatedTarget as HTMLElement | null; }}>
       {toasts.map((t) => (
         <div key={t.id} className={`adm-notice ${t.tone}`}>
           <Icon name={TONE_ICON[t.tone]} size={18} />
-          <div>{t.text}{t.action && <> <button type="button" className="do" onClick={() => { t.action?.run(); drop(t.id); }}>{t.action.label}</button></>}</div>
-          <button type="button" aria-label="Close" onClick={() => drop(t.id)}><Icon name="close" size={16} /></button>
+          <div>{t.text}{t.action && <> <button type="button" className="do" onClick={() => leave(t, t.action?.run)}>{t.action.label}</button></>}</div>
+          <button type="button" aria-label="Close" data-shut={t.id} onClick={() => leave(t)}><Icon name="close" size={16} /></button>
         </div>
       ))}
     </div>
@@ -99,7 +128,9 @@ export default function Console({ badges, children }: { badges: Promise<Badges>;
   const toast = useCallback<ConsoleTools["toast"]>((text, tone = "ok", action) => {
     const id = ++seq.current;
     setToasts((all) => [...all.slice(-2), { id, tone, text, action }]);
-    if (tone !== "bad") setTimeout(() => drop(id), action ? 9000 : 5000);
+    // While somebody is in it with the keyboard it stays, or the focus would go away with it.
+    const pass = () => { if (document.activeElement?.closest(".adm-toasts")) setTimeout(pass, 1000); else drop(id); };
+    if (tone !== "bad") setTimeout(pass, action ? 9000 : 5000);
   }, [drop]);
   const ask = useCallback<ConsoleTools["ask"]>((q) => new Promise((done) => {
     setTyped("");
@@ -124,7 +155,7 @@ export default function Console({ badges, children }: { badges: Promise<Badges>;
     const keys = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && !e.defaultPrevented) {
         e.preventDefault();
-        setFinding((on) => !on);
+        if (!e.repeat) setFinding((on) => !on);
       }
     };
     // A link pressed while there is unsaved work asks before it leaves.

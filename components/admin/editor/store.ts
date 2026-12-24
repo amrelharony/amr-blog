@@ -3,7 +3,7 @@
 // text redraws only what shows that text, never the whole page.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { slugify } from "@/lib/format";
-import { followsTitle, isSame, wasSeen, type Draft, type Form, type Mode, type Row } from "@/lib/admin/article-save";
+import { changed, followsTitle, isSame, wasSeen, type Draft, type Form, type Mode, type Row } from "@/lib/admin/article-save";
 import type { Verdict } from "@/lib/admin/health";
 
 export interface Series { name: string; parts: number[] }
@@ -99,17 +99,29 @@ export function edit(store: Store, patch: Partial<Form>) {
   store.set({ form, typedAt: Date.now(), problems, kept: s.kept === "no" ? "no" : false });
 }
 
-/** What is typed and not saved, as a text that can wait. */
-export const typed = (s: State): Draft[] => (isDirty(s) ? [{ form: s.form, at: s.typedAt, by: s.me }] : []);
+/**
+ * What is in the editor, as a text that can wait, with whether a save of it has no answer yet.
+ * That save may have got through, so what was changed back since then counts as typed too.
+ */
+export const held = (s: State): Draft => ({
+  form: s.form, at: s.typedAt, by: s.me, fields: [...new Set([...changed(s.base, s.form), ...(s.sent ? changed(s.sent.form, s.form) : [])])],
+  ...(s.sent && { sent: s.sent.first ? "first" : "yes", ...(s.seen && { seen: true }) }),
+});
+
+/** The same, only when it is not saved. */
+export const typed = (s: State): Draft[] => (isDirty(s) ? [held(s)] : []);
 
 /**
  * Puts a whole form in place, as after a restore. `offers` are the texts that wait from then on;
  * what was typed joins them unless told otherwise. Returns the way back.
  */
 export function replaceForm(store: Store, form: Form, offers?: Draft[]): () => void {
-  const was = store.get();
-  store.set({ form, typedAt: Date.now(), follow: followsTitle(was.seen, form), kept: false, problems: {}, offers: offers ?? [...typed(was), ...was.offers] });
-  return () => store.set({ form: was.form, typedAt: was.typedAt, follow: was.follow, kept: false, offers: was.offers.map((d) => again(was, d)) });
+  const was = store.get(), waiting = offers ?? [...typed(was), ...was.offers];
+  store.set({ form, typedAt: Date.now(), follow: followsTitle(was.seen, form), kept: false, problems: {}, offers: waiting });
+  return () => {
+    const now = store.get(); // what was typed since then waits too, and so does what was set aside since
+    store.set({ form: was.form, typedAt: was.typedAt, follow: was.follow, kept: false, offers: [...(isSame(now.form, form) ? [] : typed(now)), ...now.offers.filter((d) => !waiting.includes(d)), ...was.offers.map((d) => again(was, d))] });
+  };
 }
 
 /** A text that is offered once more. The browser may have dropped it by then, so this editor keeps it from now on. */

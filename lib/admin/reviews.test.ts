@@ -80,9 +80,14 @@ describe("byEnd", () => {
 });
 
 describe("openReview", () => {
+  const ANY = () => true;
+  it("says nothing about a link whose signature was made for another draft", async () => {
+    const { sb } = database({ article_reviews: link(), longform_articles: { data: null, error: null } as never });
+    expect(await openReview(sb, TOKEN, () => false, NOW)).toEqual({ state: "unknown" });
+  });
   it("gives the draft behind a link that works", async () => {
     const { sb, asked } = database({ article_reviews: link({ comments: [{ text: "Good", reviewer: "Dina" }] }), longform_articles: article() });
-    expect(await openReview(sb, TOKEN, NOW)).toEqual({
+    expect(await openReview(sb, TOKEN, ANY, NOW)).toEqual({
       state: "open", ends: LATER, remarks: [{ text: "Good", name: "Dina", at: null }],
       draft: { title: "Open banking", slug: "open-banking", excerpt: "", content: "Text", summary: "Short.", live: false },
     });
@@ -91,22 +96,22 @@ describe("openReview", () => {
   });
   it("asks nothing for what can't be a link", async () => {
     const { sb, asked } = database({});
-    expect(await openReview(sb, "x' or 1=1", NOW)).toEqual({ state: "unknown" });
+    expect(await openReview(sb, "x' or 1=1", ANY, NOW)).toEqual({ state: "unknown" });
     expect(asked).toEqual([]);
   });
   it("never reads the article once the link has ended", async () => {
     for (const ends of [BEFORE, new Date(NOW).toISOString(), null]) {
       const { sb, asked } = database({ article_reviews: link({ expires_at: ends }), longform_articles: article() });
-      expect(await openReview(sb, TOKEN, NOW)).toEqual({ state: "ended", ends });
+      expect(await openReview(sb, TOKEN, ANY, NOW)).toEqual({ state: "ended", ends });
       expect(asked.map((a) => a.table)).toEqual(["article_reviews"]);
     }
   });
   it("tells a link that does not exist from a database that does not answer", async () => {
-    expect(await openReview(database({}).sb, TOKEN, NOW)).toEqual({ state: "unknown" });
-    expect(await openReview(database({ article_reviews: link() }).sb, TOKEN, NOW)).toEqual({ state: "unknown" });
+    expect(await openReview(database({}).sb, TOKEN, ANY, NOW)).toEqual({ state: "unknown" });
+    expect(await openReview(database({ article_reviews: link() }).sb, TOKEN, ANY, NOW)).toEqual({ state: "unknown" });
     const bad = { data: null, error: { message: "timeout" } };
-    expect(await openReview(database({ article_reviews: bad }).sb, TOKEN, NOW)).toEqual({ state: "failed", why: "timeout" });
-    expect(await openReview(database({ article_reviews: link(), longform_articles: bad }).sb, TOKEN, NOW)).toEqual({ state: "failed", why: "timeout" });
+    expect(await openReview(database({ article_reviews: bad }).sb, TOKEN, ANY, NOW)).toEqual({ state: "failed", why: "timeout" });
+    expect(await openReview(database({ article_reviews: link(), longform_articles: bad }).sb, TOKEN, ANY, NOW)).toEqual({ state: "failed", why: "timeout" });
   });
 });
 

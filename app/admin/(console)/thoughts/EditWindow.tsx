@@ -19,7 +19,6 @@ export default function EditWindow({ thought: t, onDone }: { thought: ThoughtRow
   const [base] = useState(() => fromThought(t, toLocalInput(t.scheduled_at)));
   const { form, setForm, dirty, restored, reset } = useThoughtForm(`adm-thought-${t.id}`, base);
   const { sb, change } = useThoughtActions();
-  const [open, setOpen] = useState(true);
   const [problems, setProblems] = useState<Problems>({});
   const [doing, setDoing] = useState<"go" | "draft" | null>(null);
   const [asking, setAsking] = useState<{ votes: number; kept: number; done: (v: Votes) => void } | null>(null);
@@ -34,10 +33,13 @@ export default function EditWindow({ thought: t, onDone }: { thought: ThoughtRow
     return () => guard(false);
   }, [guard, dirty]);
 
+  // It starts at the end of the text, ready to go on.
+  useEffect(() => { box.current?.setSelectionRange(box.current.value.length, box.current.value.length); }, []);
+
   const close = async () => {
-    if (doing || !open) return;
-    setOpen(false);
-    if (dirty && !(await ask({ title: "Throw away your changes?", body: "The thought stays as it was saved.", yes: "Throw away", no: "Keep editing", danger: true }))) return setOpen(true);
+    if (doing) return;
+    // The question lies over the window, so that whoever keeps editing is back at the same letter.
+    if (dirty && !(await ask({ title: "Throw away your changes?", body: "The thought stays as it was saved.", yes: "Throw away", no: "Keep editing", danger: true }))) return;
     reset();
     onDone();
   };
@@ -93,7 +95,7 @@ export default function EditWindow({ thought: t, onDone }: { thought: ThoughtRow
 
   return (
     <>
-      <Modal open={open} onClose={close} width={1040} height={900} className="th-window" title={live ? "Edit a live thought" : t.state === "scheduled" ? "Edit a scheduled thought" : "Edit a draft"} footer={
+      <Modal open onClose={close} width={1040} height={900} className="th-window" title={live ? "Edit a live thought" : t.state === "scheduled" ? "Edit a scheduled thought" : "Edit a draft"} footer={
         <div className="th-bar">
           {!live && <Timing form={form} onChange={(f) => { setForm(f); setProblems({}); }} error={problems.at} />}
           <div className="adm-actions">

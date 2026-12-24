@@ -258,6 +258,7 @@ a.adm-row:hover .adm-row-t { color: var(--accent) }
 .adm-toasts > * { pointer-events: auto; box-shadow: var(--lift); animation: adm-in .2s ease-out; background: color-mix(in srgb, var(--tone) 12%, var(--card)) }
 .adm-toasts > * > button { color: var(--sub); margin: -4px -6px -4px 0; width: 28px; height: 28px; display: grid; place-items: center }
 .adm-toasts .do { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-weight: 500 }
+.adm-modal > .adm-toasts { inset: 20px auto auto 20px } /* clear of the window's buttons */
 /* They lie above everything, so they make way for an open menu that reaches down here. */
 body:has(.adm-menu > [aria-expanded="true"]) .adm-toasts { visibility: hidden }
 

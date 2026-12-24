@@ -2,6 +2,7 @@
 // work leaves behind, such as a row, a date or a run on GitHub, instead of trusting
 // that a schedule exists. `judge` is pure; the readings come from health-read.ts.
 import { checkEnv } from "@/lib/env";
+import { runState } from "./newsletter";
 import { articleState, thoughtState, type Timed } from "./status";
 import { count, dateLabel, agoLabel, utcDay } from "./time";
 import { findGaps, type Gap, type Point } from "./views";
@@ -52,6 +53,8 @@ export interface Readings {
   /** The newest newsletter, null when there is none, undefined when that can't be read. */
   digest: { sent_at: string; status: string; recipient_count: number; batch_remaining: number } | null | undefined;
   withoutEmbedding: number | null;
+  /** The titles of the newest of those, a few of them. */
+  unmatched?: string[];
   /** When the live articles of the last week that are not on LinkedIn were due. */
   linkedinMissing: string[] | null;
   /**
@@ -102,13 +105,15 @@ export function lastSweep(oldestView: string | null, now: number): { ran: "latel
 
 const ENDED: Record<string, string> = { failure: "failed", cancelled: "was cancelled", timed_out: "ran out of time", skipped: "stopped before it came to this" };
 
+const ended = (run: JobRun) => ENDED[run.result ?? ""] ?? "did not finish";
+
 /** GitHub starts scheduled jobs when it has room, often hours late, so a job is overdue only after a day. */
 function job(run: JobRun | null | undefined, now: number): { verdict: Verdict; says: string; overdue?: boolean } {
   if (run === undefined) return { verdict: "unknown", says: "GitHub did not answer, so the last run can’t be shown." };
   if (!run) return { verdict: "warn", says: "It has never run." };
   const ago = agoLabel(run.at, now);
   if (run.status !== "completed") return { verdict: "ok", says: `Running now, started ${ago}.` };
-  if (run.result !== "success") return { verdict: "bad", says: `The last run, ${ago}, ${ENDED[run.result ?? ""] ?? "did not finish"}.` };
+  if (run.result !== "success") return { verdict: "bad", says: `The last run, ${ago}, ${ended(run)}.` };
   if (now - Date.parse(run.at) > DAY) return { verdict: "warn", says: `The last run went well, but that was ${ago}.`, overdue: true };
   return { verdict: "ok", says: `The last run, ${ago}, went well.` };
 }
@@ -156,8 +161,11 @@ export function judge(r: Readings): Check[] {
   const run = r.jobs.sweep;
   const cleaned = r.views ? lastSweep(r.oldestView, now) : null;
   const late = r.scheduledArticles?.filter((a) => articleState(a, now) === "overdue") ?? [];
-  const coming = (r.scheduledArticles?.length ?? 0) - late.length;
-  const queue = coming ? `${count(coming, "article")} ${coming === 1 ? "is" : "are"} waiting for ${coming === 1 ? "its" : "their"} time.` : "Nothing is scheduled right now.";
+  const due = r.scheduledArticles?.filter((a) => dueAt(a) <= now).length ?? 0, ahead = (r.scheduledArticles?.length ?? 0) - due;
+  const queue = [
+    due > 0 && `${count(due, "article")} ${due === 1 ? "is due and goes" : "are due and go"} live with the next run.`,
+    ahead > 0 && `${count(ahead, "article")} ${ahead === 1 ? "is waiting for its" : "are waiting for their"} time.`,
+  ].filter(Boolean).join(" ") || "Nothing is scheduled right now.";
   const openRun = { href: run?.url ?? POSTS, label: run ? run.result === "success" ? "Open the last run" : "Open the failed run" : "Open the job on GitHub", external: true };
   const openJob = { href: POSTS, label: "Open the job on GitHub", external: true };
   const list = { href: "/admin/articles?status=scheduled", label: "See the articles" };
@@ -172,12 +180,13 @@ export function judge(r: Readings): Check[] {
       schedule(run.result === "success"
         ? { verdict: "bad", says, why: `The job that publishes scheduled articles has run since, ${agoLabel(run.at, now)}, and reported no trouble.`, fix: [`Open that run on GitHub and read what the step “${STEPS.sweep}” says.`, yourself], link: openRun }
         : { verdict: "bad", says, why: `The job that publishes scheduled articles came by ${agoLabel(run.at, now)} and could not do it.`, fix: [...SWEEP_FIX, yourself], link: openRun });
-    } else if (run && waited < 8 * HOUR) schedule({ verdict: "warn", says: `${count(late.length, "scheduled article")} ${one ? "is" : "are"} waiting for the next run of the job. The last one was ${agoLabel(run.at, now)}, and GitHub often starts it late.`, why: yourself, link: list });
+    } else if (run && run.result !== "success") schedule({ verdict: "bad", says, why: `The last run of the job that publishes scheduled articles, ${agoLabel(run.at, now)}, ${ended(run)}. The next one may go the same way.`, fix: [...SWEEP_FIX, yourself], link: openRun });
+    else if (run && waited < 8 * HOUR) schedule({ verdict: "warn", says: `${count(late.length, "scheduled article")} ${one ? "is" : "are"} waiting for the next run of the job. The last one was ${agoLabel(run.at, now)}, and GitHub often starts it late.`, why: yourself, link: list });
     else schedule({ verdict: "bad", says, why: run ? `The job that publishes scheduled articles last ran ${agoLabel(run.at, now)}, before ${one ? "its" : "their"} time.` : "The job that publishes scheduled articles has never run.", fix: [BY_HAND, yourself], link: openJob });
   } else if (!s.cron) {
-    schedule({ verdict: "bad", says: "Scheduled articles will not go live by themselves.", why: "The job that publishes scheduled articles is refused, because the site has no CRON_SECRET to check it against.", fix: CRON_FIX, link: VERCEL });
+    schedule({ verdict: "bad", says: "Scheduled articles can go live late, and subscribers get no notice of them.", why: "The job that publishes on time is refused, because the site has no CRON_SECRET to check it against.", fix: CRON_FIX, link: VERCEL });
   } else if (cleaned?.ran === "since") {
-    schedule({ verdict: "bad", says: `The job that publishes scheduled articles has not got through since ${dateLabel(cleaned.at)} at the latest.`, why: "Each run also deletes visits older than 60 days, and older ones are still there. Until it gets through, scheduled articles stay hidden and subscribers get no notice of them.", fix: ["Check that CRON_SECRET has the same value in Vercel and in GitHub, and deploy again if you change it.", BY_HAND, `Open that run and read what the step “${STEPS.sweep}” says.`], link: openJob });
+    schedule({ verdict: "bad", says: `The job that publishes scheduled articles has not got through since ${dateLabel(cleaned.at)} at the latest.`, why: "Each run also deletes visits older than 60 days, and older ones are still there. Until it gets through, scheduled articles can go live late, and subscribers get no notice of them.", fix: ["Check that CRON_SECRET has the same value in Vercel and in GitHub, and deploy again if you change it.", BY_HAND, `Open that run and read what the step “${STEPS.sweep}” says.`], link: openJob });
   } else if (!r.scheduledArticles) {
     schedule({ verdict: "unknown", says: "The scheduled articles could not be read just now." });
   } else if (run === undefined) {
@@ -190,7 +199,8 @@ export function judge(r: Readings): Check[] {
       ...(overdue && { fix: [BY_HAND], link: openJob, because: "linkedin" }), // the same run
     });
   } else {
-    // The site's own run every three days (vercel.json) does the same work, and is all there is then.
+    // The site's own run every three days (vercel.json) does the same work. The step that posts to
+    // LinkedIn can put an article live too, but tells no subscriber.
     const failed = run ? `failed ${agoLabel(run.at, now)}` : "has never run";
     schedule({
       ...(cleaned?.ran === "lately" ? { verdict: "warn", says: `Scheduled articles can go live up to three days late, because the job that publishes them on time ${failed}.` } : { verdict: "bad", says: `The job that publishes scheduled articles ${failed}.` }),
@@ -229,9 +239,9 @@ export function judge(r: Readings): Check[] {
 
   // ── Email ──
   const d = r.digest, people = r.subscribers;
-  const open = !!d && (d.status === "pending" || (d.status === "in_progress" && now - Date.parse(d.sent_at) > 2 * HOUR));
+  const state = d && runState(d, now), cut = state === "cut", open = cut || state === "stopped";
   // The sending code leaves a newsletter open, with everyone still to go, when the mail service takes none of it.
-  const refused = open && d!.recipient_count > 0 && d!.batch_remaining >= d!.recipient_count;
+  const refused = state === "stopped" && d!.recipient_count > 0 && d!.batch_remaining >= d!.recipient_count;
   const test = { href: "/admin/newsletter", label: "Send yourself a test" };
   const signed = people && `${count(people.confirmed, "confirmed subscriber")}${people.waiting ? `, ${people.waiting.toLocaleString("en")} still to confirm` : ""}.`;
   const email = (c: Omit<Check, "id" | "area" | "title">) => add({ id: "email", area: "email", title: "Sending email", ...c });
@@ -245,8 +255,8 @@ export function judge(r: Readings): Check[] {
     const last = d ? `The last one was made for ${count(d.recipient_count, "reader")} on ${dateLabel(d.sent_at)}.` : "None has been sent yet.";
     add({
       id: "digest", area: "email", title: "Newsletter", verdict: open || !alone ? "warn" : "ok", ...(alone && !d && { word: "Set up" }),
-      says: refused ? `The newsletter of ${dateLabel(d!.sent_at)} has not reached anyone.` : open ? `The newsletter of ${dateLabel(d!.sent_at)} stopped part of the way.` : alone ? last : "The newsletter will not go out by itself.",
-      why: open ? "Sending again carries on where it stopped." : alone ? "It goes out on the 1st and the 15th when there is something new." : `${s.email ? "The one on the 1st and the 15th needs CRON_SECRET. Sending it by hand works without." : "It needs email to be set up first."} ${last}`,
+      says: refused ? `The newsletter of ${dateLabel(d!.sent_at)} has not reached anyone.` : cut ? `The newsletter of ${dateLabel(d!.sent_at)} was cut off, and it is not known who ${d!.batch_remaining < d!.recipient_count ? "of its last round " : ""}got it.` : open ? `The newsletter of ${dateLabel(d!.sent_at)} stopped part of the way.` : alone ? last : "The newsletter will not go out by itself.",
+      why: cut ? "Its own page says how to go on." : open ? "Sending again carries on where it stopped." : alone ? "It goes out on the 1st and the 15th when there is something new." : `${s.email ? "The one on the 1st and the 15th needs CRON_SECRET. Sending it by hand works without." : "It needs email to be set up first."} ${last}`,
       link: { href: "/admin/newsletter", label: "Open the newsletter" },
       ...(refused || !s.email ? { because: "email" } : !open && !alone && { because: "schedule" }),
     });
@@ -254,12 +264,12 @@ export function judge(r: Readings): Check[] {
 
   // ── Voice, search by meaning, and help from AI ──
   const rec = job(r.jobs.recordings, now);
-  add({ id: "recordings", area: "help", title: "Recording articles", verdict: rec.verdict, says: rec.says, ...(rec.overdue && { fix: [BY_HAND] }), why: "New articles are read aloud within about six hours. A change to an older one can take up to ten days. Without a recording, a page uses the device’s own voice.", link: { href: r.jobs.recordings?.url ?? `${WORKFLOWS}/record-articles.yml`, label: r.jobs.recordings ? "Open the last run" : "Open the job on GitHub", external: true } });
+  add({ id: "recordings", area: "help", title: "Recording articles", verdict: rec.verdict, says: rec.says, ...(rec.verdict === "bad" ? { fix: ["Open the failed run and read its last lines.", BY_HAND] } : rec.overdue && { fix: [BY_HAND] }), why: `${rec.verdict === "bad" ? "" : "New articles are read aloud within about six hours. A change to an older one can take up to ten days. "}Without a recording, a page uses the device’s own voice.`, link: { href: r.jobs.recordings?.url ?? `${WORKFLOWS}/record-articles.yml`, label: rec.verdict === "bad" ? "Open the failed run" : r.jobs.recordings ? "Open the last run" : "Open the job on GitHub", external: true } });
   if (r.withoutEmbedding == null) {
     add({ id: "embeddings", area: "help", title: "Related articles", verdict: "unknown", says: "How many articles can be matched by meaning could not be read just now.", ...down });
   } else {
-    const n = r.withoutEmbedding;
-    add({ id: "embeddings", area: "help", title: "Related articles", verdict: !s.embed || n > 5 ? "warn" : "ok", says: n ? `${count(n, "live article")} can’t be matched by meaning yet.` : s.embed ? "Every live article can be matched by meaning." : "New articles won’t be matched by meaning.", why: s.embed ? "Saving an article prepares it." : `${n ? "" : "The articles you have are all prepared. "}New ones are matched by their tags only.`, ...(!s.embed && { fix: ["Add EMBED_FN_URL and EMBED_FN_SECRET in Vercel. Step 2 of docs/upgrade-rollout.md in the repository says where they come from.", DEPLOY], link: VERCEL }) });
+    const n = r.withoutEmbedding, some = (r.unmatched ?? []).map((t) => `“${t}”`).join(", ");
+    add({ id: "embeddings", area: "help", title: "Related articles", verdict: !s.embed || n > 5 ? "warn" : "ok", says: n ? `${count(n, "live article")} can’t be matched by meaning yet.` : s.embed ? "Every live article can be matched by meaning." : "New articles won’t be matched by meaning.", why: s.embed ? "Saving an article prepares it." : `${n ? "" : "The articles you have are all prepared. "}New ones are matched by their tags only.`, ...(s.embed && some && { fix: [`Open ${n === 1 ? "this article" : "these articles"} and press Update once: ${some}.${n > r.unmatched!.length ? " The next ones then show up here." : ""}`] }), ...(!s.embed && { fix: ["Add EMBED_FN_URL and EMBED_FN_SECRET in Vercel. Step 2 of docs/upgrade-rollout.md in the repository says where they come from.", DEPLOY], link: VERCEL }) });
   }
   add(s.ai
     ? { id: "ai", area: "help", title: "Ask Amr and writing help", verdict: "ok", word: "Set up", says: "A key for the AI service is set. Whether it works shows only when it is used." }

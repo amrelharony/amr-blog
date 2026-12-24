@@ -50,6 +50,7 @@ export default function Domains({ blocked, people }: { blocked: Blocked[] | null
       await logActivity(sb, "unblock", "domain", null, domain);
       toast(`Unblocked ${domain}.`, "ok", undone ? undefined : { label: "Undo", run: () => block(domain, true) });
     }
+    if (!undone) document.getElementById("su-domain")?.focus({ preventScroll: true }); // its button goes away
     refresh(() => router.refresh());
   };
   const submit = async (e: FormEvent) => {
