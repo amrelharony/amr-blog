@@ -3,7 +3,7 @@ import { SITE, author } from "@/lib/community";
 // scoped to one tag (tags are free-form, so no generateStaticParams; ISR
 // caches each requested tag for an hour).
 import { createPublicClient } from "@/lib/supabase/public";
-import { pgTextArrayLiteral } from "@/lib/queries/articles";
+import { getTagCount, pgTextArrayLiteral } from "@/lib/queries/articles";
 import { decodeRouteParam } from "@/lib/route-param";
 import { esc } from "@/lib/format";
 
@@ -33,7 +33,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tag: st
     created_at: string;
     tags: string[] | null;
   }[];
-  if (articles.length === 0) return new Response("Not found", { status: 404 });
+  if (articles.length === 0) {
+    // Topics are kept in lowercase. Feed readers that follow an older address go along.
+    const lower = clean.toLowerCase();
+    if (lower !== clean && (await getTagCount(lower)) > 0) {
+      return new Response(null, { status: 308, headers: { Location: `/feed/tag/${encodeURIComponent(lower)}` } });
+    }
+    return new Response("Not found", { status: 404 });
+  }
 
   const items = articles
     .map((a) => {

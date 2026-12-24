@@ -279,7 +279,7 @@ export default function LibraryClient() {
                   </Link>
                   <span className="lb-library-hmeta">
                     {e.completed ? "finished" : `${Math.round(e.progress || 0)}%`}
-                    {e.last_read_at ? ` · ${fmtDate(e.last_read_at)}` : ""}
+                    {e.last_read_at ? ` · ${fmtDate(e.last_read_at, true)}` : ""}
                   </span>
                 </li>
               ))}

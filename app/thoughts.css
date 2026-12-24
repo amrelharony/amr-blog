@@ -604,6 +604,9 @@
   border-color: rgba(0, 0, 0, 0.1);
   color: #1f2937;
 }
+.light-mode .blog-comment-send {
+  color: #fff;
+}
 .light-mode .blog-comment,
 .light-mode .blog-reaction-btn {
   background: rgba(0, 0, 0, 0.02);

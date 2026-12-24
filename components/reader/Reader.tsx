@@ -304,6 +304,8 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
     bring(target);
     // There may be nothing to scroll.
     dispatchEvent(new Event("scroll"));
+    // Older Safari doesn't tell when a scroll has ended.
+    if (!("onscrollend" in window)) setTimeout(() => dispatchEvent(new Event("scrollend")), 1200);
     history.replaceState(null, "", `#${id}`);
     // The keyboard and screen readers go along.
     target.tabIndex = -1;
