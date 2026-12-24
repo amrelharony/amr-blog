@@ -3,8 +3,8 @@
 import { CATEGORY_LABELS } from "@/lib/categories";
 import { csvCell } from "@/lib/csv";
 import { visitsSay } from "./overview";
-import { count, utcDay } from "./time";
-import { daily, findGaps, period, type Gap, type Period, type Point, type ViewRow } from "./views";
+import { count, dayName, utcDay } from "./time";
+import { daily, period, type Gap, type Period, type Point, type ViewRow } from "./views";
 
 const DAY = 86_400_000;
 
@@ -21,8 +21,6 @@ const inWords = (day: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-GB", { ...o, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`)).replace(",", "");
 /** "Tue 15 Dec" */
 export const dayLabel = (day: string) => inWords(day, { weekday: "short", day: "numeric", month: "short" });
-/** "15 December" */
-export const dayName = (day: string) => inWords(day, { day: "numeric", month: "long" });
 
 /** The first and the last whole day of a range that ends yesterday. */
 export const spanOf = (days: number, now = Date.now()) => ({ from: utcDay(now - days * DAY), to: utcDay(now - DAY) });
@@ -86,7 +84,7 @@ export function changeOf(a: Pick<Moved, "views" | "was">): Change | null {
   return gain > 0 ? { way: "up", says: `${gain.toLocaleString("en")} more` } : { way: "down", says: `${(-gain).toLocaleString("en")} fewer` };
 }
 
-/* ── Categories and topics ── */
+/* ── Categories and tags ── */
 
 export interface Fact {
   id: string;
@@ -131,7 +129,7 @@ export function byCategory(facts: Fact[], visits: Map<string, number>): Group[] 
   return grouped(sums).sort((a, b) => Number(a.name === null) - Number(b.name === null) || b.visits - a.visits || b.articles - a.articles || a.name!.localeCompare(b.name!));
 }
 
-export function byTopic(facts: Fact[], visits: Map<string, number>): Group[] {
+export function byTag(facts: Fact[], visits: Map<string, number>): Group[] {
   const sums = new Map<string | null, { articles: number; visits: number }>();
   for (const f of facts) {
     if (!f.published) continue;
@@ -144,10 +142,10 @@ export function byTopic(facts: Fact[], visits: Map<string, number>): Group[] {
   return grouped(sums);
 }
 
-/** With fewer articles than this, one lucky article makes a topic look good. */
+/** With fewer articles than this, one lucky article makes a tag look good. */
 export const LEAST_ARTICLES = 3;
 
-export function topTopics(all: Group[], by: "visits" | "each", n = 12): Group[] {
+export function topTags(all: Group[], by: "visits" | "each", n = 12): Group[] {
   return all.filter((g) => g.visits > 0 && (by === "visits" || g.articles >= LEAST_ARTICLES))
     .sort((a, b) => b[by] - a[by] || b.visits - a.visits || a.name!.localeCompare(b.name!)).slice(0, n);
 }

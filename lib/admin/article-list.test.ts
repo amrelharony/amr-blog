@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CLEARED, between, changed, chunks, fits, headline, isNarrowed, listHref, markWords, missingWords, nameOf, orderOf, ordersFor, pageNumbers, parseList, sameValues, setCount, toRow,
+  CLEARED, between, changed, chunks, fits, headline, isNarrowed, linkedinWords, listHref, markWords, missingWords, nameOf, orderOf, ordersFor, pageNumbers, parseList, sameValues, setCount, toRow,
   type ArticleRow, type StoredArticle,
 } from "./article-list";
 
@@ -52,6 +52,13 @@ describe("the address of the list", () => {
     expect(listHref(changed(parseList({}), { sort: "newest" }))).toBe("/admin/articles");
     expect(ordersFor(parseList({ status: "draft" }))).toEqual(["edited", "newest", "views", "title", "oldest"]);
   });
+  it("sorts by the last edit only where no visit can move it", () => {
+    expect(ordersFor(parseList({}))).not.toContain("edited");
+    expect(ordersFor(parseList({ status: "live" }))).not.toContain("edited");
+    expect(orderOf(parseList({ status: "scheduled", sort: "edited" }))).toBe("edited");
+    expect(orderOf(parseList({ sort: "edited" }))).toBe("newest");
+    expect(changed(parseList({ status: "scheduled", sort: "edited" }), { status: "live" }).sort).toBe("");
+  });
   it("takes signs alone for no search", () => {
     expect([parseList({ q: '"' }).q, parseList({ q: " % " }).q, parseList({ q: "100%" }).q]).toEqual(["", "", "100%"]);
   });
@@ -96,6 +103,25 @@ describe("rows", () => {
   it("shortens a long title without cutting a letter in two", () => {
     expect(nameOf([row({ title: "🚀".repeat(90) })])).toBe(`“${"🚀".repeat(68)}…”`);
     expect(nameOf([row(), row()])).toBe("2 articles");
+  });
+});
+
+describe("an article that was live before", () => {
+  const off = { published: false, views: 0 };
+  it("is known by its visits, by LinkedIn or by the note made when it went offline", () => {
+    expect(row(off).seen).toBe(false);
+    expect([row().seen, row({ ...off, views: 1 }).seen, row({ ...off, linkedin_posted: true }).seen]).toEqual([true, true, true]);
+    expect(toRow({ ...stored, ...off }, new Set(), NOW, new Set(["a"])).seen).toBe(true);
+  });
+  it("goes to LinkedIn again only while its date is new", () => {
+    const fresh = row(off), old = row({ ...off, views: 3 }), recent = row({ ...off, views: 3, created_at: "2026-12-24T09:00:00Z" });
+    const says = (...rows: ArticleRow[]) => linkedinWords(rows, NOW);
+    expect(says(fresh)).toBe("It should also be posted on LinkedIn at that job’s next run.");
+    expect(says(recent)).toBe(says(fresh));
+    expect([says(old), says({ ...recent, linkedin_posted: true })]).toEqual(["", ""]);
+    expect(says(fresh, recent)).toBe("They should also be posted on LinkedIn at that job’s next run.");
+    expect(says(fresh, old)).toBe("1 of them should also be posted on LinkedIn at that job’s next run.");
+    expect(says(old, ...Array(6).fill(fresh))).toBe("6 of them should also be posted on LinkedIn, five at each run of that job.");
   });
 });
 

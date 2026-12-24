@@ -57,5 +57,8 @@ export function fromLocalInput(value: string): string | null {
 /** "2026-12-24", in UTC, which is how days are counted in the database. */
 export const utcDay = (at: number | Date = Date.now()) => new Date(at).toISOString().slice(0, 10);
 
+/** "23 December", for a day as the database counts them. */
+export const dayName = (day: string) => format(new Date(`${day}T00:00:00Z`), "UTC", { day: "numeric", month: "long" });
+
 /** "18 days", "1 day", "1,204 views". */
 export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;

@@ -26,9 +26,13 @@ const NOBODY: Record<Show, { title: string; says: string }> = {
 };
 const STEP = 30, CHUNK = 150, FEW = 6;
 const people = (n: number) => count(n, "person", "people");
+const who = (rows: Person[]) => (rows.length === 1 ? rows[0].email : people(rows.length));
+const are = (rows: Person[]) => (rows.length === 1 ? "is" : "are");
+const LEFT = "had left the list already", BACK = "on the list already", GONE = "Nothing was changed. The list shows how it stands now.";
 const subs = (n: number) => (n === 1 ? "1 subscriber" : `${n} subscriber(s)`);
 
 type Patch = Partial<Pick<Person, "unsubscribed_at" | "frequency">>;
+interface Worked { done: Person[]; error: string | null }
 
 export default function People({ people: list, tally, start, asked, email }: {
   people: Person[];
@@ -64,59 +68,66 @@ export default function People({ people: list, tally, start, asked, email }: {
     setChosen(next);
   };
 
-  /** Works through the ids in portions; gives back how many rows really changed. */
-  const portions = async (ids: string[], work: (part: string[]) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) => {
-    let done = 0;
-    for (let i = 0; i < ids.length; i += CHUNK) {
-      const { data, error } = await work(ids.slice(i, i + CHUNK));
-      if (error) return { done, error: error.message };
-      done += data?.length ?? 0;
+  /** Works through people in portions; gives back those whose rows really changed. */
+  const portions = async (rows: Person[], work: (part: string[]) => PromiseLike<{ data: { id: string }[] | null; error: { message: string } | null }>): Promise<Worked> => {
+    const changed = new Set<string>();
+    let error: string | null = null;
+    for (let i = 0; i < rows.length && !error; i += CHUNK) {
+      const r = await work(rows.slice(i, i + CHUNK).map((p) => p.id));
+      error = r.error?.message ?? null;
+      r.data?.forEach((d) => changed.add(d.id));
     }
-    return { done, error: done ? null : "nobody on the list was changed" };
+    return { done: rows.filter((p) => changed.has(p.id)), error };
   };
-  const say = (r: { done: number; error: string | null }, good: string, bad: string, undo?: () => void) => {
-    if (r.error) toast(`Could not ${bad}${r.done ? `. It stopped after ${people(r.done)}` : ""}: ${r.error}`, "bad");
+  /** `none` is said when all of it had happened already. */
+  const say = (r: Worked, good: string, bad: string, none: string, undo?: () => void) => {
+    if (r.error) toast(`Could not ${bad}${r.done.length ? `. It stopped after ${people(r.done.length)}` : ""}: ${r.error}`, "bad");
+    else if (!r.done.length) toast(none, "info");
     else toast(good, "ok", undo && { label: "Undo", run: undo });
     setBusy(null);
     setChosen(new Set());
     refresh(() => router.refresh());
   };
+  // People come and go by themselves while this page is open, so leaving and coming back
+  // only touch those who are still where the page shows them.
   const update = (rows: Person[], patch: Patch) => {
     const sb = getBrowserClient();
-    return portions(rows.map((r) => r.id), (part) => sb.from("newsletter_subscribers").update(patch).in("id", part).select("id"));
+    return portions(rows, (part) => {
+      const q = sb.from("newsletter_subscribers").update(patch).in("id", part);
+      return (patch.unsubscribed_at === undefined ? q : patch.unsubscribed_at ? q.is("unsubscribed_at", null) : q.not("unsubscribed_at", "is", null)).select("id");
+    });
   };
   /** Gives each row back what it held in one column before the change. */
-  const putAsWas = async (rows: Person[], column: keyof Patch) => {
-    let done = 0;
+  const putAsWas = async (rows: Person[], column: keyof Patch): Promise<Worked> => {
+    const done: Person[] = [];
     for (const was of new Set(rows.map((r) => r[column]))) {
       const r = await update(rows.filter((p) => p[column] === was), { [column]: was });
-      done += r.done;
+      done.push(...r.done);
       if (r.error) return { done, error: r.error };
     }
     return { done, error: null };
   };
   const log = (action: string, summary: string) => logActivity(getBrowserClient(), action, "subscriber", null, summary);
-  const who = (rows: Person[]) => (rows.length === 1 ? rows[0].email : people(rows.length));
 
   const unsubscribe = async (rows: Person[]) => {
     setBusy(rows.length === 1 ? rows[0].id : "all");
-    const r = await update(rows, { unsubscribed_at: new Date().toISOString() });
-    if (r.done) await log("unsubscribe", subs(r.done));
-    say(r, `Unsubscribed ${who(rows)}.`, `unsubscribe ${who(rows)}`, async () => {
-      const back = await putAsWas(rows, "unsubscribed_at");
-      if (back.done) await log("bulk", `Put ${count(back.done, "subscriber")} back on the list`);
-      say(back, `${who(rows)} ${rows.length === 1 ? "is" : "are"} back on the list.`, `put ${who(rows)} back`);
+    const r = await update(rows, { unsubscribed_at: new Date().toISOString() }), { done } = r;
+    if (done.length) await log("unsubscribe", subs(done.length));
+    say(r, `Unsubscribed ${who(done)}.`, `unsubscribe ${who(rows)}`, `${who(rows)} ${LEFT}.`, async () => {
+      const back = await putAsWas(done, "unsubscribed_at");
+      if (back.done.length) await log("bulk", `Put ${count(back.done.length, "subscriber")} back on the list`);
+      say(back, `${who(back.done)} ${are(back.done)} back on the list.`, `put ${who(done)} back`, `${who(done)} ${are(done)} ${BACK}.`);
     });
   };
   const putBack = async (rows: Person[]) => {
     if (!(await ask({ title: `Put ${who(rows)} back?`, body: `${rows.length === 1 ? "This person" : "They"} left the list. Write to ${rows.length === 1 ? "someone" : "people"} again only when they asked for it.`, yes: rows.length === 1 ? "Put back" : `Put ${people(rows.length)} back` }))) return;
     setBusy(rows.length === 1 ? rows[0].id : "all");
-    const r = await update(rows, { unsubscribed_at: null });
-    if (r.done) await log("bulk", `Put ${count(r.done, "subscriber")} back on the list`);
-    say(r, `${who(rows)} ${rows.length === 1 ? "is" : "are"} back on the list.`, `put ${who(rows)} back`, async () => {
-      const again = await putAsWas(rows, "unsubscribed_at");
-      if (again.done) await log("unsubscribe", subs(again.done));
-      say(again, `Unsubscribed ${who(rows)}.`, `unsubscribe ${who(rows)}`);
+    const r = await update(rows, { unsubscribed_at: null }), { done } = r;
+    if (done.length) await log("bulk", `Put ${count(done.length, "subscriber")} back on the list`);
+    say(r, `${who(done)} ${are(done)} back on the list.`, `put ${who(rows)} back`, `${who(rows)} ${are(rows)} ${BACK}.`, async () => {
+      const again = await putAsWas(done, "unsubscribed_at");
+      if (again.done.length) await log("unsubscribe", subs(again.done.length));
+      say(again, `Unsubscribed ${who(again.done)}.`, `unsubscribe ${who(done)}`, `${who(done)} ${LEFT}.`);
     });
   };
   const rhythm = async (all: Person[], to: "instant" | "digest") => {
@@ -124,12 +135,12 @@ export default function People({ people: list, tally, start, asked, email }: {
     const words = to === "instant" ? "every new article at once" : "the newsletter, twice a month";
     if (!rows.length) return toast(`${all.length === 1 ? "This person gets" : "They all get"} ${words} already.`, "info");
     setBusy(rows.length === 1 ? rows[0].id : "all");
-    const r = await update(rows, { frequency: to });
-    if (r.done) await log("update", `the rhythm of ${count(r.done, "subscriber")}`);
-    say(r, `${who(rows)} now ${rows.length === 1 ? "gets" : "get"} ${words}.`, `change ${who(rows)}`, async () => {
-      const back = await putAsWas(rows, "frequency");
-      if (back.done) await log("update", `the rhythm of ${count(back.done, "subscriber")}`);
-      say(back, `Changed back for ${who(rows)}.`, `change ${who(rows)} back`);
+    const r = await update(rows, { frequency: to }), { done } = r;
+    if (done.length) await log("update", `the rhythm of ${count(done.length, "subscriber")}`);
+    say(r, `${who(done)} now ${done.length === 1 ? "gets" : "get"} ${words}.`, `change ${who(rows)}`, GONE, async () => {
+      const back = await putAsWas(done, "frequency");
+      if (back.done.length) await log("update", `the rhythm of ${count(back.done.length, "subscriber")}`);
+      say(back, `Changed back for ${who(back.done)}.`, `change ${who(done)} back`, GONE);
     });
   };
   const remove = async (rows: Person[]) => {
@@ -141,9 +152,9 @@ export default function People({ people: list, tally, start, asked, email }: {
     }))) return;
     setBusy(one ? rows[0].id : "all");
     const sb = getBrowserClient();
-    const r = await portions(rows.map((p) => p.id), (part) => sb.from("newsletter_subscribers").delete().in("id", part).select("id"));
-    if (r.done) await log("delete", subs(r.done));
-    say(r, `Removed ${who(rows)} for good.`, `remove ${who(rows)}`);
+    const r = await portions(rows, (part) => sb.from("newsletter_subscribers").delete().in("id", part).select("id"));
+    if (r.done.length) await log("delete", subs(r.done.length));
+    say(r, `Removed ${who(r.done)} for good.`, `remove ${who(rows)}`, `${who(rows)} had been removed already.`);
   };
   const copy = async (rows: Person[]) => {
     try {
@@ -201,22 +212,6 @@ export default function People({ people: list, tally, start, asked, email }: {
             <option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name">A to Z</option>
           </select>
           {exporting}
-        </div>
-      )}
-
-      {some.length > 0 && (
-        <div className="su-sel" role="group" aria-label="What to do with the chosen people">
-          <b aria-live="polite">{some.length.toLocaleString("en")} chosen</b>
-          {staying.length > 0 && <Button small icon="ban" busy={busy === "all"} onClick={() => unsubscribe(staying)}>Unsubscribe{gone.length ? ` ${staying.length}` : ""}</Button>}
-          {gone.length > 0 && <Button small icon="undo" busy={busy === "all"} onClick={() => putBack(gone)}>Put back{staying.length ? ` ${gone.length}` : ""}</Button>}
-          <Button small icon="copy" onClick={() => copy(some)}>Copy {some.length === 1 ? "address" : "addresses"}</Button>
-          <Menu small label="More for the chosen people" text="More">
-            <button type="button" onClick={() => rhythm(some, "instant")}><Icon name="flash" />Send every new article at once</button>
-            <button type="button" onClick={() => rhythm(some, "digest")}><Icon name="mail" />Send the newsletter, twice a month</button>
-            <hr />
-            <button type="button" className="danger" onClick={() => remove(some)}><Icon name="trash" />Remove for good</button>
-          </Menu>
-          <Button look="quiet" small icon="close" label="Choose nobody" onClick={() => setChosen(new Set())} />
         </div>
       )}
 
@@ -283,6 +278,24 @@ export default function People({ people: list, tally, start, asked, email }: {
         </Empty>
       ) : (
         <Empty icon={show === "left" ? "live" : "people"} title={NOBODY[show].title}>{NOBODY[show].says}</Empty>
+      )}
+
+      {some.length > 0 && (
+        <div className="su-sel" role="group" aria-label="What to do with the chosen people">
+          <b aria-live="polite">{some.length.toLocaleString("en")} chosen</b>
+          <Button look="quiet" small icon="close" label="Choose nobody" onClick={() => setChosen(new Set())} />
+          <div className="do">
+            {staying.length > 0 && <Button small icon="ban" busy={busy === "all"} onClick={() => unsubscribe(staying)}>Unsubscribe{gone.length ? ` ${staying.length}` : ""}</Button>}
+            {gone.length > 0 && <Button small icon="undo" busy={busy === "all"} onClick={() => putBack(gone)}>Put back{staying.length ? ` ${gone.length}` : ""}</Button>}
+            <Button small icon="copy" onClick={() => copy(some)}><span>Copy<span className="su-wide"> {some.length === 1 ? "address" : "addresses"}</span></span></Button>
+            <Menu small label="More for the chosen people" text="More">
+              <button type="button" onClick={() => rhythm(some, "instant")}><Icon name="flash" />Send every new article at once</button>
+              <button type="button" onClick={() => rhythm(some, "digest")}><Icon name="mail" />Send the newsletter, twice a month</button>
+              <hr />
+              <button type="button" className="danger" onClick={() => remove(some)}><Icon name="trash" />Remove for good</button>
+            </Menu>
+          </div>
+        </div>
       )}
     </Card>
   );

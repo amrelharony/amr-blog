@@ -22,6 +22,16 @@ export function put(area: HTMLTextAreaElement, e: Edit) {
   area.setSelectionRange(...e.select);
 }
 
+/** Leaves the focus where it is when a text comes into the editor by itself: put() moves it to the text. */
+export function keepFocus(run: () => void) {
+  const at = document.activeElement as HTMLElement | null;
+  run();
+  const now = document.activeElement as HTMLElement | null;
+  if (now === at) return;
+  now?.blur();
+  at?.focus({ preventScroll: true });
+}
+
 /** How far down in the textarea a position is, in pixels. Measured on a copy of the text up to there. */
 export function heightAt(area: HTMLTextAreaElement, at: number): number {
   const css = getComputedStyle(area);

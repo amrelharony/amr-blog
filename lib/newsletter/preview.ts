@@ -1,8 +1,11 @@
 // The next newsletter as readers would get it, for the console: shown on its page and
 // sent as a test. Nothing here sends to readers or writes to bulletin_log.
-import { bulletinHTML, bulletinSubject, rpc, rpcAll, type BulletinArticle, type Subscriber } from "./send";
+import { bulletinHTML, rpc, rpcAll, type BulletinArticle, type Subscriber } from "./send";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fintechbilinguals.amrelharony.com";
+// The same words as in lib/newsletter/send.ts; preview.test.ts holds the two together.
+export const FROM = "Amr Elharony <noreply@updates.amrelharony.com>";
+export const bulletinSubject = (articles: number) => `${articles} New Article${articles !== 1 ? "s" : ""} — Biweekly Digest`;
 
 export interface BulletinPreview {
   html: string;
@@ -18,8 +21,10 @@ export interface BulletinPreview {
 
 /** The next newsletter as readers would get it, for the admin preview and the test (no send, no log). */
 export async function previewBulletin(): Promise<BulletinPreview> {
-  const last = await rpc<{ sent_at: string }[]>("get_last_bulletin", { p_status: "sent" });
-  const since = Array.isArray(last) && last.length ? last[0].sent_at : new Date(Date.now() - 14 * 86400000).toISOString();
+  const latest = (status: string) => rpc<{ sent_at: string; articles_since: string }[]>("get_last_bulletin", { p_status: status }).then((rows) => (Array.isArray(rows) ? rows[0] : undefined));
+  const [last, stopped, running] = await Promise.all([latest("sent"), latest("pending"), latest("in_progress")]);
+  // A run that is not finished goes on with its own articles.
+  const since = (stopped ?? running)?.articles_since ?? last?.sent_at ?? new Date(Date.now() - 14 * 86400000).toISOString();
   const [fresh, subscribers] = await Promise.all([
     rpc<BulletinArticle[]>("get_bulletin_articles", { p_since: since }),
     rpcAll<Subscriber>("get_bulletin_subscribers"),
@@ -29,7 +34,7 @@ export async function previewBulletin(): Promise<BulletinPreview> {
   if (example) articles = await latestArticles(5);
   // The link in it belongs to nobody, so pressing it can't unsubscribe a reader.
   const unsubUrl = `${SITE}/api/newsletter/unsubscribe?token=PREVIEW`;
-  const quiet = Array.isArray(last) && last.length ? "since the last newsletter" : "in the last two weeks";
+  const quiet = last ? "since the last newsletter" : "in the last two weeks";
   const note = example ? `This is an example. Nothing new has come out ${quiet}, so it shows the latest articles.` : undefined;
   return {
     html: articles.length ? bulletinHTML(articles, unsubUrl, note) : "",

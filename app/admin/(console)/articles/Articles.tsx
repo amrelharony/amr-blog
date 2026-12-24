@@ -112,12 +112,26 @@ export default function Articles({ state, list }: { state: ListState; list: Arti
     const keys = (e: globalThis.KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented || document.querySelector("dialog[open]")) return;
-      if (el !== document.body && !box.current?.contains(el)) return;
+      // A click on an empty part of the page puts the focus on the page's main part.
+      if (el !== document.body && el.id !== "main-content" && !box.current?.contains(el)) return;
       if (/^[1-9]$/.test(e.key) && pressed.current(Number(e.key))) e.preventDefault();
     };
     document.addEventListener("keydown", keys);
     return () => document.removeEventListener("keydown", keys);
   }, [sorting]);
+
+  // An action can take away the row that had the focus, or the bar below. The nearest row that stays then takes it.
+  useEffect(() => {
+    const held = document.activeElement;
+    if (!at || !held || (held !== document.body && !held.closest("[inert]"))) return;
+    const all = [...(box.current?.querySelectorAll<HTMLElement>("li.ar-row") ?? [])];
+    const stays = (li: HTMLElement) => !li.inert;
+    const from = Math.max(0, all.findIndex((li) => li.querySelector(`[id="ar-${at}"]`)));
+    const to = all.slice(from).find(stays) ?? all.slice(0, from).findLast(stays);
+    (to?.querySelector<HTMLElement>(".ar-link") ?? box.current)?.focus({ preventScroll: true });
+    // Only who sees the focus is taken to it.
+    if (to?.querySelector(":focus-visible")) to.scrollIntoView({ block: "nearest" });
+  }, [at, leaving, chosen, list]);
 
   // The arrows walk from row to row, on whatever was in focus there.
   const walk = (e: KeyboardEvent<HTMLElement>) => {
@@ -165,7 +179,7 @@ export default function Articles({ state, list }: { state: ListState; list: Arti
           <div className="ar-list">
             <div className={`ar-cols ${state.status === "live" || state.status === "draft" ? "ar-same" : ""}`}>
               <label className="ar-check">
-                <input type="checkbox" checked={picked.length > 0 && picked.length === left.length} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < left.length; }} onChange={pickAll} aria-label="Select all on this page" />
+                <input type="checkbox" checked={picked.length > 0 && picked.length === left.length} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < left.length; }} onChange={pickAll} aria-label="Choose all on this page" />
                 <span aria-hidden="true">All {left.length} on this page</span>
               </label>
               <span className="ar-col-t">Article</span>
@@ -205,8 +219,8 @@ export default function Articles({ state, list }: { state: ListState; list: Arti
         )}
 
         {(picked.length > 0 || picking) && list && total(list.library) > 0 && (
-          <div className="ar-bar" role="group" aria-label="With the selected articles">
-            <b className="num" role="status">{picked.length ? `${picked.length} selected` : "Select some articles"}</b>
+          <div className="ar-bar" role="group" aria-label="With the chosen articles">
+            <b className="num" role="status">{picked.length ? `${picked.length} chosen` : "Choose some articles"}</b>
             {picked.length > 0 && (
               <div className="do">
                 <Button look="quiet" small icon="live" onClick={() => void work.publish(picked)}>Publish</Button>

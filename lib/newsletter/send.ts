@@ -12,11 +12,7 @@ const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 // (secret-authed cron route + session-authed admin route), never in a browser.
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fintechbilinguals.amrelharony.com";
-/** How many readers one run reaches. The rest wait for the next run. */
 export const BATCH = 90;
-export const FROM = "Amr Elharony <noreply@updates.amrelharony.com>";
-/** The subject line, for the real send, the preview and the test alike. */
-export const bulletinSubject = (articles: number) => `${articles} New Article${articles !== 1 ? "s" : ""} — Biweekly Digest`;
 
 export interface BulletinArticle {
   title: string;
@@ -165,9 +161,9 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
         method: "POST",
         headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          from: FROM,
+          from: "Amr Elharony <noreply@updates.amrelharony.com>",
           to: [sub.email],
-          subject: bulletinSubject(articles.length),
+          subject: `${articles.length} New Article${articles.length !== 1 ? "s" : ""} — Biweekly Digest`,
           html: bulletinHTML(articles, unsubUrl),
         }),
         // One hung Resend call must not eat the route's whole 60s budget mid-batch;
@@ -199,7 +195,6 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
   };
 }
 
-/** `note` is a line above the letter, which only a preview or a test has. */
 export function bulletinHTML(articles: BulletinArticle[], unsubUrl: string, note?: string) {
   const mono = "'JetBrains Mono',monospace";
   const sans = "'Inter',system-ui,-apple-system,sans-serif";

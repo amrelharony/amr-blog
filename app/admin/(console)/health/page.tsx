@@ -5,7 +5,7 @@ import Again from "@/components/admin/Again";
 import { Card, PageHead, Status, btn } from "@/components/admin/kit";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/require-admin";
-import { AREAS, troubles, worstFirst, type Check, type Verdict } from "@/lib/admin/health";
+import { AREAS, summary, type Check, type Verdict } from "@/lib/admin/health";
 import { health } from "@/lib/admin/health-read";
 
 export const metadata: Metadata = { title: "Site health" };
@@ -27,7 +27,7 @@ function Line({ check }: { check: Check }) {
     <div className={`he-check he-${check.verdict}`} id={check.id}>
       <Icon name={look.icon} size={20} />
       <h3>{check.title}</h3>
-      <Status tone={look.tone} icon={look.icon}>{look.word}</Status>
+      <Status tone={look.tone} icon={look.icon}>{check.word ?? look.word}</Status>
       <div className="body">
         <p>{check.says}</p>
         {check.why && <p className="why">{check.why}</p>}
@@ -47,12 +47,10 @@ function Line({ check }: { check: Check }) {
 export default async function HealthPage() {
   await requireAdmin();
   const checks = await health(await createClient(), true);
-  const wrong = checks.filter((c) => c.verdict === "bad").length, look = troubles(checks).length - wrong;
-  const verdict: Verdict = wrong ? "bad" : look ? "warn" : "ok";
-  const title = wrong ? `${wrong} of ${checks.length} things ${wrong === 1 ? "is" : "are"} not working` : look ? `Everything runs, with ${look} thing${look === 1 ? "" : "s"} worth a look` : "Everything is working";
+  const { verdict, title, says } = summary(checks);
   return (
     <>
-      <PageHead title="Site health" sub="Whether the site’s automatic work gets done. Each line looks at what the work left behind, not at whether it is planned.">
+      <PageHead title="Site health" sub="Whether the site’s automatic work really gets done, and what to do when it doesn’t.">
         <Again />
       </PageHead>
       <Card>
@@ -60,7 +58,7 @@ export default async function HealthPage() {
           <Icon name={LOOK[verdict].icon} size={46} />
           <div>
             <b>{title}</b>
-            <p>{troubles(checks).length ? worstFirst(troubles(checks)).map((c) => c.title).join(", ") + "." : "Publishing, email, LinkedIn, recordings and visit counting were all checked just now."}</p>
+            <p>{says}</p>
           </div>
         </div>
         <div style={{ marginTop: 22 }}>

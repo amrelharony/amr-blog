@@ -4,13 +4,17 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { useConsole } from "@/components/admin/Console";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { logActivity } from "@/lib/activity";
-import { neverLive } from "@/lib/admin/articles";
 import { refreshSite } from "@/lib/admin/refresh";
 import { count, dateLabel } from "@/lib/admin/time";
-import { chunks, fits, nameOf, sameValues, type ArticleRow, type ListState } from "@/lib/admin/article-list";
+import { chunks, fits, linkedinWords, nameOf, sameValues, type ArticleRow, type ListState } from "@/lib/admin/article-list";
 
 type Values = Partial<Pick<ArticleRow, "published" | "scheduled_at" | "created_at" | "category">>;
-interface Group { ids: string[]; values: Values }
+interface Group {
+  ids: string[];
+  values: Values;
+  /** Leaves alone what has gone live since the list was read. */
+  waiting?: boolean;
+}
 export type Ids = ReadonlySet<string>;
 
 const TABLE = "longform_articles";
@@ -19,13 +23,26 @@ const draftKey = (id: string) => `_lb_article_draft_${id}`;
 const reason = (message: string) => (/fetch|network/i.test(message) ? "the database can’t be reached. Check your connection." : message);
 const GONE = "the database did not take the change. Sign in again and try once more.";
 
-/** Writes each group and says which rows really changed: a row that is refused is no error to the database. */
-async function save(groups: Group[]): Promise<{ done: Ids; error: string | null }> {
-  const sb = getBrowserClient();
-  const results = await Promise.all(groups.flatMap((g) => chunks(g.ids).map((ids) => sb.from(TABLE).update(g.values).in("id", ids).select("id"))));
+/**
+ * Writes each group and says which rows really changed: a row that is refused is no error to the
+ * database. `live` are those left alone because they went live, with the time they were given.
+ */
+async function save(groups: Group[]): Promise<{ done: Ids; live: Map<string, string | null>; error: string | null }> {
+  const table = () => getBrowserClient().from(TABLE);
+  const results = await Promise.all(groups.flatMap((g) => chunks(g.ids).map((ids) => {
+    const write = table().update(g.values).in("id", ids);
+    return (g.waiting ? write.eq("published", false) : write).select("id");
+  })));
   const failed = results.find((r) => r.error)?.error;
-  return { done: new Set(results.flatMap((r) => (r.data ?? []).map((a: { id: string }) => a.id))), error: failed ? reason(failed.message) : null };
+  const done = new Set(results.flatMap((r) => (r.data ?? []).map((a: { id: string }) => a.id)));
+  const missed = failed ? [] : groups.flatMap((g) => (g.waiting ? g.ids.filter((id) => !done.has(id)) : []));
+  const live = missed.length ? (await table().select("id,scheduled_at").in("id", missed).eq("published", true)).data : null;
+  return { done, live: new Map((live ?? []).map((a: { id: string; scheduled_at: string | null }) => [a.id, a.scheduled_at])), error: failed ? reason(failed.message) : null };
 }
+
+/** Has the server note that readers had these, so that no email calls them new when they come back. */
+const passed = (ids: string[]) =>
+  fetch("/api/admin/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pass: ids }) }).then((r) => r.ok, () => false);
 
 export function useWork({ state, refresh, setLeaving, onDone }: {
   state: ListState;
@@ -62,13 +79,13 @@ export function useWork({ state, refresh, setLeaving, onDone }: {
     const out = rows.filter((r) => !fits(state, { ...r, ...after.get(r.id) })).map((r) => r.id);
     mark(setBusy, ids, true);
     mark(setLeaving, out, true);
-    const { done, error } = await save(groups.filter((g) => g.ids.length));
+    const { done, live, error } = await save(groups.filter((g) => g.ids.length));
     mark(setBusy, ids, false);
-    const changed = rows.filter((r) => done.has(r.id)), left = rows.filter((r) => !done.has(r.id));
-    if (left.length) {
-      mark(setLeaving, left.map((r) => r.id), false);
-      toast(`Could not ${could(nameOf(left))}: ${error ?? GONE}`, "bad");
-    }
+    mark(setLeaving, ids.filter((id) => !done.has(id)), false);
+    const changed = rows.filter((r) => done.has(r.id)), left = rows.filter((r) => !done.has(r.id) && !live.has(r.id));
+    if (left.length) toast(`Could not ${could(nameOf(left))}: ${error ?? GONE}`, "bad");
+    const early = rows.filter((r) => live.has(r.id)).map((r) => ({ ...r, published: true, scheduled_at: live.get(r.id) ?? null }));
+    if (early.length) toast(`${nameOf(early)} went live in the meantime.`, "warn", { label: "Take offline", run: () => void takeOffline(early) });
     if (changed.length) {
       const columns = [...new Set(groups.flatMap((g) => Object.keys(g.values)))] as (keyof Values)[];
       const sentence = says(nameOf(changed));
@@ -76,6 +93,8 @@ export function useWork({ state, refresh, setLeaving, onDone }: {
       void log(verb, changed, sentence);
       publicPages(changed, topics);
       onDone();
+      const off = changed.filter((r) => r.published && after.get(r.id)?.published === false).map((r) => r.id);
+      if (off.length && !(await passed(off))) toast(`The site could not note that ${off.length === 1 ? "it was" : "they were"} live before, so readers may get an email when ${off.length === 1 ? "it comes" : "they come"} back.`, "warn");
     }
     refresh();
     return changed.length > 0;
@@ -99,14 +118,15 @@ export function useWork({ state, refresh, setLeaving, onDone }: {
     const rows = chosen.filter((r) => !r.published), live = chosen.length - rows.length;
     if (!rows.length) return toast(live === 1 ? "It is live already." : `All ${live} are live already.`, "info");
     const one = rows.length === 1, blank = rows.filter((r) => r.missing.includes("text"));
-    const fresh = rows.filter(neverLive), before = rows.filter((r) => !neverLive(r));
+    const fresh = rows.filter((r) => !r.seen), before = rows.filter((r) => r.seen);
     const sure = await ask({
       title: `Publish ${nameOf(rows)}?`,
       body: [
         live > 0 && `The other ${live === 1 ? "one is" : `${live} are`} live already.`,
         blank.length > 0 && (one ? "It has no text yet, so readers would open an empty page." : `${nameOf(blank)} ${blank.length === 1 ? "has" : "have"} no text yet, so readers would open an empty page.`),
         one && before.length > 0 && `It was live before and keeps its date, ${dateLabel(rows[0].created_at)}.`,
-        `Readers see ${one ? "it" : "them"} at once. Those who asked for an email with every new article don’t get one: that is only sent when you publish from the editor.`,
+        `Readers see ${one ? "it" : "them"} at once. ${fresh.length ? "Those who asked for an email with every new article don’t get one: that is only sent when you publish from the editor." : "No email goes out."}`,
+        linkedinWords(rows),
       ].filter(Boolean).join(" "),
       yes: one ? "Publish" : `Publish ${rows.length} articles`,
     });
@@ -121,8 +141,11 @@ export function useWork({ state, refresh, setLeaving, onDone }: {
   const takeOffline = async (chosen: ArticleRow[]) => {
     const rows = chosen.filter((r) => r.published || r.scheduled_at);
     if (!rows.length) return toast(chosen.length === 1 ? "It is a draft, so nobody can see it." : "These are drafts, so nobody can see them.", "info");
-    const waiting = rows.every((r) => !r.published);
-    await change(rows, [{ ids: rows.map((r) => r.id), values: { published: false, scheduled_at: null } }], {
+    const waiting = rows.every((r) => !r.published), values = { published: false, scheduled_at: null };
+    await change(rows, [
+      { ids: rows.filter((r) => r.published).map((r) => r.id), values },
+      { ids: rows.filter((r) => !r.published).map((r) => r.id), values, waiting: true },
+    ], {
       verb: waiting ? "draft" : "unpublish", topics: true,
       could: (what) => (waiting ? `cancel the schedule of ${what}` : `take ${what} offline`),
       says: (what) => (waiting ? `Cancelled the schedule of ${what}.` : `Took ${what} offline.`),

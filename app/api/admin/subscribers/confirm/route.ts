@@ -6,7 +6,7 @@ import { isAdminUser } from "@/lib/auth/require-admin";
 import { createClient } from "@/lib/supabase/server";
 import { logActivity } from "@/lib/activity";
 import { sendConfirmation } from "@/lib/newsletter/confirmation";
-import { ASK_AGAIN_HOURS, askedLately } from "@/lib/admin/subscribers";
+import { ASK_AGAIN_HOURS, askedLately, isInstant } from "@/lib/admin/subscribers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,12 +22,12 @@ export async function POST(req: NextRequest) {
 
   const sb = await createClient();
   const [person, last] = await Promise.all([
-    sb.from("newsletter_subscribers").select("email,confirmed,unsubscribed_at,confirmation_token").eq("id", id).maybeSingle(),
+    sb.from("newsletter_subscribers").select("email,confirmed,unsubscribed_at,confirmation_token,frequency").eq("id", id).maybeSingle(),
     // Each sending is in the activity log under the person's id, which makes the guard hold on every server.
     sb.from("activity_log").select("created_at").eq("entity_type", "subscriber").eq("action", "send").eq("entity_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (person.error || last.error) return no("The list could not be read. Nothing was sent.", 502);
-  const row = person.data as { email: string; confirmed: boolean | null; unsubscribed_at: string | null; confirmation_token: string | null } | null;
+  const row = person.data as { email: string; confirmed: boolean | null; unsubscribed_at: string | null; confirmation_token: string | null; frequency: string | null } | null;
   if (!row) return no("This person is no longer on the list.", 404);
   if (row.confirmed) return no("This person has confirmed in the meantime.", 409);
   if (row.unsubscribed_at) return no("This person has unsubscribed.", 409);
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
   // Someone still waiting can always confirm with the token on their row, which is all that
   // confirm_newsletter() asks for.
   if (!row.confirmation_token) return no("This sign-up has no link to confirm with, so nothing was sent. They have to sign up again.", 409);
-  if (!(await sendConfirmation(row.email, row.confirmation_token))) return no("The mail service did not take it. Try again in a moment.", 502);
+  if (!(await sendConfirmation(row.email, row.confirmation_token, isInstant(row) ? "instant" : "digest"))) return no("The mail service did not take it. Try again in a moment.", 502);
   await logActivity(sb, "send", "subscriber", id, "the confirmation to 1 subscriber again");
   return NextResponse.json({ ok: true });
 }

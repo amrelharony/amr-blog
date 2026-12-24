@@ -13,7 +13,8 @@ const remember = (key: string, value: string) => { try { if (value) localStorage
 
 interface Kept { state?: string; remarks?: Remark[] }
 
-export default function ReviewComments({ token, initial }: { token: string; initial: Remark[] }) {
+export default function ReviewComments({ link, initial }: { /** The last part of the page's address: the token and its signature. */ link: string; initial: Remark[] }) {
+  const token = link.split(".")[0];
   const [remarks, setRemarks] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ bad?: boolean; text: string } | null>(null);
@@ -39,7 +40,7 @@ export default function ReviewComments({ token, initial }: { token: string; init
     remember(NAME, name);
     const { error } = await getBrowserClient().rpc("add_review_comment", { p_token: token, p_reviewer: name || NO_NAME, p_comment_text: text, p_paragraph_index: 0 });
     // No error does not mean that it was kept: the database is silent about a link that has ended.
-    const now: Kept | null = await fetch("/api/review", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) }).then((r) => r.json(), () => null).catch(() => null);
+    const now: Kept | null = await fetch("/api/review", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ link }) }).then((r) => r.json(), () => null).catch(() => null);
     setBusy(false);
     if (now?.remarks) setRemarks(now.remarks);
     if (now?.remarks && wasKept({ name, text }, remarks, now.remarks)) {

@@ -10,16 +10,16 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { serviceOrNull } from "@/lib/admin/health-read";
 import {
-  FEW_READINGS, MEASURED_SINCE, asked, byCategory, byTopic, changeOf, comingBack, dayLabel, dayName, duration, fairPeriod, goingUp, loved,
+  FEW_READINGS, MEASURED_SINCE, asked, byCategory, byTag, changeOf, comingBack, dayLabel, duration, fairPeriod, goingUp, loved,
   movedArticles, overall, readDays, spanOf, visitsBetween, weekdays, weekdaysSay, type Asked, type Days, type Fact, type FairPeriod, type Question, type Weekday,
 } from "@/lib/admin/analytics";
 import { visitsSay } from "@/lib/admin/overview";
-import { count, dateLabel } from "@/lib/admin/time";
+import { count, dateLabel, dayName } from "@/lib/admin/time";
 import { viewRows, type ViewRow } from "@/lib/admin/views";
 import { articleFacts, articleNames, askedQuestions, readingTotals, type Named } from "@/lib/queries/admin-analytics";
 import ChartCard from "./ChartCard";
 import Columns from "./Columns";
-import { Categories, Topics } from "./Groups";
+import { Categories, Tags } from "./Groups";
 import Range from "./Range";
 import Reads, { type Read } from "./Reads";
 
@@ -50,7 +50,7 @@ async function VisitsCard({ visits, days, hasKey }: { visits: Readings["visits"]
     <ChartCard title="Visits"
       lead={
         <div className="an-lead">
-          <div className="an-big"><b>{p.total.toLocaleString("en")}</b><span>in the {days} days to yesterday</span></div>
+          <div className="an-big"><b>{p.total.toLocaleString("en")}</b><span>in these {days} days</span></div>
           <div className="an-say">
             {say.share != null && <Delta now={1 + say.share} before={1} />}
             <p>{p.before || days < 60 ? say.note : "Visits per day are kept for about 60 days, so the 60 days before can’t be compared."}</p>
@@ -133,12 +133,12 @@ async function CategoriesCard({ visits, facts, days }: Readings & { days: Days }
   return <Categories groups={byCategory(all, seen)} average={overall(all, seen).each} days={days} />;
 }
 
-async function TopicsCard({ visits, facts, days }: Readings & { days: Days }) {
+async function TagsCard({ visits, facts, days }: Readings & { days: Days }) {
   const [read, all] = await Promise.all([visits, facts]);
   if (!read || !all) return null;
   const seen = seenIn(read);
-  // Only what a list can show travels to the browser: the site has thousands of topics.
-  return <Topics groups={byTopic(all, seen).filter((g) => g.visits)} average={overall(all, seen).each} days={days} />;
+  // Only what a list can show travels to the browser: the site has thousands of tags.
+  return <Tags groups={byTag(all, seen).filter((g) => g.visits)} average={overall(all, seen).each} days={days} />;
 }
 
 function Questions({ a, days }: { a: Asked; days: Days }) {
@@ -231,7 +231,7 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
             <Wait h={400}><CategoriesCard visits={visits} facts={facts} days={days} /></Wait>
             <Suspense fallback={null}><ByWeek week={week} told={ask} untold={reactions} /></Suspense>
           </div>
-          <Wait h={840}><TopicsCard visits={visits} facts={facts} days={days} /></Wait>
+          <Wait h={840}><TagsCard visits={visits} facts={facts} days={days} /></Wait>
         </div>
       </div>
     </>

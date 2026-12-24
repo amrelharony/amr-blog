@@ -18,6 +18,6 @@
 .he-check .steps .adm-btn { margin-top: 12px }
 .he-check:target { background: linear-gradient(90deg, transparent, var(--cardH) 12% 88%, transparent) }
 .he-check a.adm-link { font-size: 14px; white-space: nowrap }
-.he-ok { --tone: var(--ok) } .he-warn { --tone: var(--warn) } .he-bad { --tone: var(--bad) }
+.he-unknown { --tone: var(--sub) } .he-ok { --tone: var(--ok) } .he-warn { --tone: var(--warn) } .he-bad { --tone: var(--bad) }
 @media (max-width: 1080px) { .he-area { grid-template-columns: minmax(0, 1fr); padding-top: 12px } }
-@media (max-width: 900px) { .he-check > a { grid-column: 2; justify-self: start; padding: 4px 0 } }
+@media (max-width: 900px) { .he-check a.adm-link { display: inline-block; padding: 10px 0; margin-block: -7px } }

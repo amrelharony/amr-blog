@@ -12,13 +12,13 @@ export function tomorrow(): string {
   return toLocalInput(d.toISOString());
 }
 
-export function TimeField({ value, onChange, error, autoFocus, label = "Day and hour" }: { value: string; onChange: (at: string) => void; error?: string; autoFocus?: boolean; label?: string }) {
+export function TimeField({ value, onChange, error, first, label = "Day and hour" }: { value: string; onChange: (at: string) => void; error?: string; /** Has the focus when its window opens. */ first?: boolean; label?: string }) {
   const id = useId();
   const now = useNow();
   return (
     <div className="adm-field th-time">
       <label className="adm-label" htmlFor={id}>{label}</label>
-      <input id={id} type="datetime-local" className="adm-input" value={value} min={now ? toLocalInput(new Date(now).toISOString()) : undefined} autoFocus={autoFocus}
+      <input id={id} type="datetime-local" className="adm-input" value={value} min={now ? toLocalInput(new Date(now).toISOString()) : undefined} data-autofocus={first}
         aria-invalid={!!error || undefined} aria-describedby={`${id}h`} onChange={(e) => onChange(e.target.value)} />
       {error ? <span className="adm-err" role="alert" id={`${id}h`}>{error}</span> : <span className="adm-hint" id={`${id}h`}>It appears within about five minutes of this time.</span>}
     </div>

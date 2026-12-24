@@ -10,12 +10,12 @@ export interface Entry { id: string | null; title: string; at: string; /** Has n
 const SHOWN = 8;
 
 /** The articles in the letter, in its order. */
-export default function Inside({ entries, example, since }: { entries: Entry[]; example: boolean; since: string | null }) {
+export default function Inside({ entries, example, since }: { entries: Entry[]; example: boolean; /** The newsletter before this one; null when this is the first. */ since: string | null | undefined }) {
   const [all, setAll] = useState(false);
   const shown = all ? entries : entries.slice(0, SHOWN);
   return (
     <Card title={example ? "Your latest articles" : count(entries.length, "new article")}
-      sub={example ? "They stand in until something new comes out." : since ? <>Everything since the newsletter of <When at={since} />.</> : "Everything from the last two weeks."}>
+      sub={example ? "They stand in until something new comes out." : since ? <>Everything since the newsletter of <When at={since} />.</> : since === null && "Everything from the last two weeks."}>
       <ol className="adm-list">
         {shown.map((e) => (
           <li key={e.at + e.title} className="nl-in">

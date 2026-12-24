@@ -8,6 +8,7 @@ import { titleFilter } from "@/lib/admin/search";
 import { applyMode } from "@/lib/theme";
 import Icon, { type IconName } from "./Icon";
 import Modal from "./Modal";
+import { Button } from "./kit";
 
 interface Hit { id: string; label: string; note?: string; icon: IconName; group: string; run: () => void }
 interface Found { id: string; title: string; published: boolean; scheduled_at: string | null }
@@ -23,7 +24,8 @@ function Search({ onClose, go }: { onClose: () => void; go: (href: string) => vo
     const t = setTimeout(async () => {
       const base = getBrowserClient().from("longform_articles").select("id,title,published,scheduled_at");
       const like = titleFilter(q);
-      const { data } = await (like ? base.ilike("title", like).order("created_at", { ascending: false }) : base.order("updated_at", { ascending: false })).limit(q.trim() ? 8 : 4);
+      // Before anything is typed: what is still being worked on. Not the live ones, since every visit moves their updated_at.
+      const { data } = await (like ? base.ilike("title", like).order("created_at", { ascending: false }) : base.eq("published", false).order("updated_at", { ascending: false })).limit(q.trim() ? 8 : 4);
       if (live) setFound((data ?? []) as Found[]);
     }, q ? 180 : 0);
     return () => { live = false; clearTimeout(t); };
@@ -42,7 +44,7 @@ function Search({ onClose, go }: { onClose: () => void; go: (href: string) => vo
     ...NAV_ITEMS.filter((n) => fits(`${n.label} ${n.also ?? ""}`)).map((n) => ({ id: n.href, label: n.label, icon: n.icon, group: "Go to", run: () => go(n.href) })),
     ...found.map((a) => ({
       id: a.id, label: a.title || "Untitled", note: ARTICLE_STATE[articleState(a)].label, icon: "articles" as const,
-      group: words.length ? "Edit an article" : "Edited last", run: () => go(`/admin/write/${a.id}`),
+      group: words.length ? "Edit an article" : "Not live yet", run: () => go(`/admin/write/${a.id}`),
     })),
   ];
   const picked = Math.min(at, Math.max(0, hits.length - 1));
@@ -59,17 +61,20 @@ function Search({ onClose, go }: { onClose: () => void; go: (href: string) => vo
 
   return (
     <>
-      <label>
-        <Icon name="search" size={20} />
-        <input autoFocus value={q} placeholder="Find a page, an action or an article" aria-label="Find a page, an action or an article"
-          role="combobox" aria-expanded="true" aria-controls="find-list" aria-activedescendant={hits.length ? `find-${picked}` : undefined} autoComplete="off" spellCheck={false}
-          onChange={(e) => { setQ(e.target.value); setAt(0); }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); move(e.key === "ArrowDown" ? 1 : -1); }
-            else if (e.key === "Enter") { e.preventDefault(); choose(hits[picked]); }
-          }} />
-        <kbd>Esc</kbd>
-      </label>
+      <div className="top">
+        <label>
+          <Icon name="search" size={20} />
+          <input data-autofocus value={q} placeholder="Find a page, action or article" aria-label="Find a page, action or article"
+            role="combobox" aria-expanded="true" aria-controls="find-list" aria-activedescendant={hits.length ? `find-${picked}` : undefined} autoComplete="off" spellCheck={false}
+            onChange={(e) => { setQ(e.target.value); setAt(0); }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); move(e.key === "ArrowDown" ? 1 : -1); }
+              else if (e.key === "Enter") { e.preventDefault(); choose(hits[picked]); }
+            }} />
+          <kbd>Esc</kbd>
+        </label>
+        <Button look="quiet" icon="close" label="Close" onClick={onClose} />
+      </div>
       <ul id="find-list" role="listbox" aria-label="Results" ref={list}>
         {hits.map((h, i) => [
           h.group !== hits[i - 1]?.group && <li key={h.group} role="presentation">{h.group}</li>,

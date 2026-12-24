@@ -13,7 +13,7 @@ const VERBS: Record<string, { past: string; icon: IconName }> = {
   schedule: { past: "Scheduled", icon: "clock" },
   delete: { past: "Deleted", icon: "trash" },
   approved: { past: "Approved", icon: "check" },
-  pending: { past: "Put back in the queue", icon: "undo" },
+  pending: { past: "Hid", icon: "undo" },
   spam: { past: "Marked as spam", icon: "ban" },
   reply: { past: "Replied to", icon: "reply" },
   pin: { past: "Pinned", icon: "pin" },

@@ -100,7 +100,7 @@ export function placeOf(row: LogRow, alive: ReadonlySet<string>): string | null 
 
 const ACTIONS: Record<string, string> = {
   publish: "Published", update: "Updated", schedule: "Scheduled", draft: "Saved as a draft", unpublish: "Took offline", restore: "Went back to an earlier version",
-  delete: "Deleted", bulk: "Changed several at once", approved: "Approved", pending: "Put back in the queue", spam: "Marked as spam", reply: "Replied",
+  delete: "Deleted", bulk: "Changed several at once", approved: "Approved", pending: "Hidden", spam: "Marked as spam", reply: "Replied",
   pin: "Pinned", unpin: "Unpinned", send: "Sent", test: "Sent a test", unsubscribe: "Unsubscribed", block: "Blocked", unblock: "Unblocked",
 };
 const KINDS: Record<string, string> = { article: "Articles", thought: "Thoughts", comment: "Comments", subscriber: "Subscribers", newsletter: "Newsletter", domain: "Email domains" };

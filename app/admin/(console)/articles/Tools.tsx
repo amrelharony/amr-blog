@@ -80,7 +80,7 @@ export default function Tools({ state, go, found, lacking, picking, onPicking }:
   found: number;
   lacking?: { category: number; details: number };
   picking: boolean;
-  /** Brings out the checkboxes on phones. Not given when there is nothing to select. */
+  /** Brings out the checkboxes on phones. Not given when there is nothing to choose. */
   onPicking?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -116,7 +116,7 @@ export default function Tools({ state, go, found, lacking, picking, onPicking }:
       </div>
       <div className="ar-narrow">
         <Button icon="filter" onClick={() => { setStepped(false); setOpen(true); }} aria-haspopup="dialog">Filter{n > 0 && <b className="ar-n">{n}<span className="adm-vh"> on</span></b>}</Button>
-        {onPicking && <Button icon="check" aria-pressed={picking} onClick={onPicking}>Select</Button>}
+        {onPicking && <Button icon="check" aria-pressed={picking} onClick={onPicking}>Choose</Button>}
       </div>
       {(isNarrowed(state) || state.sort) && <Button look="quiet" icon="close" className="ar-reset" onClick={clear}>Clear</Button>}
 

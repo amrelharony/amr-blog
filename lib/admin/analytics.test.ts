@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORY_LABELS } from "@/lib/categories";
 import {
-  articlesCsv, asked, byCategory, byTopic, changeOf, comingBack, daysCsv, duration, eachLabel, fairPeriod, goingUp, loved,
-  movedArticles, overall, readDays, topTopics, weekdays, weekdaysSay, type Fact,
+  articlesCsv, asked, byCategory, byTag, changeOf, comingBack, daysCsv, duration, eachLabel, fairPeriod, goingUp, loved,
+  movedArticles, overall, readDays, topTags, weekdays, weekdaysSay, type Fact,
 } from "./analytics";
 import { visitsSay } from "./overview";
 import type { ViewRow } from "./views";
@@ -91,21 +91,21 @@ describe("byCategory", () => {
   });
 });
 
-describe("topics", () => {
+describe("tags", () => {
   const facts = [
     fact({ id: "1", tags: ["ai", "ai", " ", ""] }), fact({ id: "2", tags: ["ai", " banks "] }), fact({ id: "3", tags: ["ai"] }),
     fact({ id: "4", tags: ["one hit"] }), fact({ id: "5", tags: ["quiet"] }), fact({ id: "6", tags: ["ai"], published: false }), fact({ id: "7" }),
   ];
   const visits = new Map([["1", 3], ["2", 6], ["4", 50], ["6", 99]]);
-  it("counts an article once for each of its topics", () => {
-    expect(byTopic(facts, visits).find((g) => g.name === "ai")).toEqual({ name: "ai", articles: 3, visits: 9, each: 3 });
-    expect(byTopic(facts, visits).find((g) => g.name === "banks")).toMatchObject({ articles: 1, visits: 6 });
+  it("counts an article once for each of its tags", () => {
+    expect(byTag(facts, visits).find((g) => g.name === "ai")).toEqual({ name: "ai", articles: 3, visits: 9, each: 3 });
+    expect(byTag(facts, visits).find((g) => g.name === "banks")).toMatchObject({ articles: 1, visits: 6 });
   });
   it("ranks by visits, or by visits per article where there are enough articles", () => {
-    const all = byTopic(facts, visits);
-    expect(topTopics(all, "visits").map((g) => g.name)).toEqual(["one hit", "ai", "banks"]);
-    expect(topTopics(all, "each").map((g) => g.name)).toEqual(["ai"]);
-    expect(topTopics(all, "visits", 1)).toHaveLength(1);
+    const all = byTag(facts, visits);
+    expect(topTags(all, "visits").map((g) => g.name)).toEqual(["one hit", "ai", "banks"]);
+    expect(topTags(all, "each").map((g) => g.name)).toEqual(["ai"]);
+    expect(topTags(all, "visits", 1)).toHaveLength(1);
   });
   it("measures them against all live articles", () => {
     expect(overall(facts, visits)).toEqual({ name: null, articles: 6, visits: 59, each: 59 / 6 });
@@ -134,6 +134,11 @@ describe("weekdays", () => {
   it("says so when the days hardly differ", () => {
     expect(weekdaysSay(weekdays(month, [])!)).toBe("Much the same on every day of the week.");
     expect(weekdaysSay(weekdays(month.map((p) => ({ ...p, views: new Date(p.day).getUTCDay() === 6 ? 60 : 100 })), [])!)).toBe("Saturday is the quietest day. The others are much the same.");
+  });
+  it("does not call a weekday quiet for a day on which nothing was counted", () => {
+    const p = fairPeriod([...rows(60, 37, 100), ...rows(35, 1, 100)], 60, NOW); // 18 Nov, a Wednesday, is empty
+    expect(p.gaps).toEqual([{ from: day(36), to: day(36), days: 1 }]);
+    expect(weekdaysSay(weekdays(p.now, p.gaps)!)).toBe("Much the same on every day of the week.");
   });
   it("stays silent while too few days were counted", () => {
     expect(weekdays(month.slice(-7), [])).toBeNull();

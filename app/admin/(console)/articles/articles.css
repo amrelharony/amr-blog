@@ -74,7 +74,7 @@
 .ar-pager ol a:hover { background: var(--card); color: var(--text) }
 .ar-pager ol a[aria-current] { background: var(--card); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--edge) }
 
-/* What can be done with the selected ones */
+/* What can be done with the chosen ones */
 .ar-bar {
   position: sticky; z-index: 20; bottom: 20px; width: fit-content; max-width: 100%; margin-top: 16px; padding: 6px 8px 6px 16px;
   display: flex; align-items: center; gap: 4px 12px; background: var(--card); border: 1px solid var(--edge); border-radius: 13px; box-shadow: var(--lift); animation: adm-in .18s ease-out;
@@ -134,9 +134,13 @@
   .ar-in > .ar-link { grid-area: link; align-items: flex-start; gap: 12px; padding-bottom: 3px }
   .ar-in > .ar-menu { grid-area: menu; align-self: start; margin-top: 6px }
   .ar-title { -webkit-line-clamp: 3 }
-  .ar-meta { grid-area: meta; gap: 0 12px; margin: 0; padding: 0 12px 11px 78px }
-  .ar-meta > .ar-date { flex-basis: auto }
+  .ar-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 0; padding: 0 12px 11px 78px; font-size: 13.5px }
+  .ar-meta > .ar-date { flex-basis: auto; padding: 0 }
+  .ar-same .ar-date { order: -1 }
+  .ar-status { order: -1 }
   .ar-views { order: 3 }
+  .ar-views:empty { display: none }
+  .ar-views > small { position: static; width: auto; height: auto; clip-path: none; font-size: inherit }
   .ar-cols { display: none }
   .ar-row:first-child > .ar-in { border-top: 0 }
 

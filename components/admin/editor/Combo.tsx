@@ -42,9 +42,10 @@ export default function Combo({ value, onType, onPick, options, limit = 7, onKey
       <input {...rest} value={value} role="combobox" aria-expanded={up} aria-controls={id} aria-autocomplete="list" aria-activedescendant={up && shown[at] ? `${id}-${at}` : undefined} autoComplete="off"
         onChange={(e) => { onType(e.target.value); setOpen(true); setAt(-1); }} onKeyDown={keys} onClick={() => setOpen(true)}
         onBlur={(e) => { setOpen(false); onBlur?.(e); }} />
+      {/* The press leaves the focus in the field; the click chooses, so that a swipe over the list only scrolls. */}
       <ul id={id} role="listbox" aria-label="Suggestions" hidden={!up}>
         {shown.map((o, i) => (
-          <li key={o.value} id={`${id}-${i}`} role="option" aria-selected={i === at} onPointerDown={(e) => { e.preventDefault(); pick(o.value); }} onPointerEnter={() => setAt(i)}>
+          <li key={o.value} id={`${id}-${i}`} role="option" aria-selected={i === at} onPointerDown={(e) => e.preventDefault()} onClick={() => pick(o.value)} onPointerEnter={(e) => { if (e.pointerType === "mouse") setAt(i); }}>
             {o.value}{o.note && <small>{o.note}</small>}
           </li>
         ))}

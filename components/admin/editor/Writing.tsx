@@ -127,7 +127,7 @@ export default function Writing({ store, area, visible }: { store: Store; area: 
       put(el, link(value, from, to, text.trim()));
       return;
     }
-    if (!text && !html && e.clipboardData.files.length) toast("A picture can’t be pasted here. Once it is online, show it with ![what is on it](its address).", "info");
+    if (!text && !html && e.clipboardData.files.length) toast("Articles can’t show pictures. If this one is online, you can link to it: [what is on it](its address).", "info");
     if (asPlain || !html) return;
     const made = htmlToMarkdown(html).trim();
     if (!made || made === text.trim()) return;

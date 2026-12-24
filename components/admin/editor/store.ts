@@ -4,6 +4,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { slugify } from "@/lib/format";
 import { followsTitle, isSame, wasSeen, type Draft, type Form, type Mode, type Row } from "@/lib/admin/article-save";
+import type { Verdict } from "@/lib/admin/health";
 
 export interface Series { name: string; parts: number[] }
 
@@ -16,6 +17,8 @@ export interface Setup {
   ai: boolean;
   cron: boolean;
   email: boolean;
+  /** How the job that posts to LinkedIn is doing. Arrives later, since GitHub has to be asked. */
+  linkedin: Promise<Verdict>;
 }
 
 export interface Start {
@@ -31,12 +34,16 @@ export interface Start {
 
 export interface State {
   form: Form;
+  /** When something was last typed, in milliseconds. */
+  typedAt: number;
   /** The article as stored, and the same as a form: what "changed" is measured against. */
   row: Row | null;
   base: Form;
   slot: string;
   savedAt: number | null;
   told: number | null;
+  /** What a save has sent, until its answer is here, which can get lost. `first` when that publishes it for the first time, so that its readers are still to be told. */
+  sent: { form: Form; first: boolean } | null;
   /** Readers have had it, so its date and its address stay unless told otherwise. */
   seen: boolean;
   busy: Mode | "delete" | null;
@@ -48,6 +55,10 @@ export interface State {
   offers: Draft[];
   /** The address goes along with the title. */
   follow: boolean;
+  /** The texts found when the editor opened, with those since restored or thrown away. */
+  shown: Draft[];
+  /** The id that a new article gets here. It also tells this editor's texts from those of other tabs. */
+  me: string;
 }
 
 export interface Store {
@@ -59,8 +70,8 @@ export interface Store {
 export function createStore(start: Start): Store {
   const seen = wasSeen(start.row, start.told);
   let state: State = {
-    form: start.form, base: start.form, row: start.row, slot: start.slot, savedAt: start.savedAt ? Date.parse(start.savedAt) : null, told: start.told, seen,
-    busy: null, kept: false, failed: null, problems: {}, offers: [], follow: followsTitle(seen, start.form),
+    form: start.form, typedAt: 0, base: start.form, row: start.row, slot: start.slot, savedAt: start.savedAt ? Date.parse(start.savedAt) : null, told: start.told, sent: null, seen,
+    busy: null, kept: false, failed: null, problems: {}, offers: [], follow: followsTitle(seen, start.form), shown: [], me: crypto.randomUUID(),
   };
   const all = new Set<() => void>();
   return {
@@ -85,15 +96,24 @@ export function edit(store: Store, patch: Partial<Form>) {
   if (patch.title !== undefined && patch.slug === undefined && s.follow) form.slug = slugify(patch.title);
   const problems = (patch.title !== undefined && s.problems.title) || (form.slug !== s.form.slug && s.problems.slug)
     ? { ...s.problems, ...(patch.title !== undefined && { title: undefined }), ...(form.slug !== s.form.slug && { slug: undefined }) } : s.problems;
-  store.set({ form, problems, kept: s.kept === "no" ? "no" : false });
+  store.set({ form, typedAt: Date.now(), problems, kept: s.kept === "no" ? "no" : false });
 }
 
-/** Puts a whole form in place, as after a restore. Returns the way back. */
-export function replaceForm(store: Store, form: Form): () => void {
-  const { form: before, follow, seen } = store.get();
-  store.set({ form, follow: followsTitle(seen, form), kept: false, problems: {} });
-  return () => store.set({ form: before, follow, kept: false });
+/** What is typed and not saved, as a text that can wait. */
+export const typed = (s: State): Draft[] => (isDirty(s) ? [{ form: s.form, at: s.typedAt, by: s.me }] : []);
+
+/**
+ * Puts a whole form in place, as after a restore. `offers` are the texts that wait from then on;
+ * what was typed joins them unless told otherwise. Returns the way back.
+ */
+export function replaceForm(store: Store, form: Form, offers?: Draft[]): () => void {
+  const was = store.get();
+  store.set({ form, typedAt: Date.now(), follow: followsTitle(was.seen, form), kept: false, problems: {}, offers: offers ?? [...typed(was), ...was.offers] });
+  return () => store.set({ form: was.form, typedAt: was.typedAt, follow: was.follow, kept: false, offers: was.offers.map((d) => again(was, d)) });
 }
+
+/** A text that is offered once more. The browser may have dropped it by then, so this editor keeps it from now on. */
+export const again = (s: State, d: Draft): Draft => ({ ...d, by: s.me });
 
 /** Reads one thing from the store. `pick` has to give the same value as long as nothing changed. */
 export function useStore<T>(store: Store, pick: (s: State) => T): T {

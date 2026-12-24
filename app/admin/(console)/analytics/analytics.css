@@ -1,6 +1,9 @@
 /* Analytics. */
 .adm:has(.an-range[aria-busy="true"]) .an { opacity: .55; transition: opacity .2s .12s }
 .an .adm-card-head > h2 { flex: 1 1 auto }
+.an .adm-card-head > .adm-btn { margin-block: -8px } /* so that titles stand on one line, with a button or without */
+.an .adm-card-head > .adm-seg { margin-left: 0 }
+@media (min-width: 901px) { .an .adm-card-head > .adm-seg { margin-block: -8px } }
 .an .adm-card-head:not(:has(> :is(a, button, div))) { display: grid }
 .an-lead { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 14px 34px; margin-bottom: 18px }
 .an-big b { display: block; font-size: 52px; line-height: 1; font-weight: 600; letter-spacing: -.035em }
@@ -8,12 +11,34 @@
 .an-say { flex: 1 1 230px; max-width: 46ch; font-size: 14px; color: var(--sub); text-wrap: pretty }
 .an-say .adm-delta { font-size: 15px; display: flex }
 .an-facts { display: flex; flex-wrap: wrap; gap: 12px 34px }
-.an-facts > div { display: flex; flex-direction: column-reverse }
+.an-facts > div { display: flex; flex-direction: column-reverse; justify-content: flex-end } /* a label of two lines leaves its figure in line with the others */
 .an-facts dt { font-size: 13.5px; color: var(--sub) }
 .an-facts dd { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em }
 .an-legend { margin-top: 12px }
 .an-split { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start }
 .an-split.wide { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr) }
+/* The columns end together: the articles' rows grow, and the tags show as many whole rows as
+   fit beside the cards on their left. A row is about 63px high, the line above them 30px. */
+.an-fill tr:nth-child(n + 13) { display: none }
+@media (min-width: 1081px) {
+  .an-split { align-items: stretch }
+  .an-split.wide:has(.an-reads li:nth-child(11)) > .adm-stack { align-content: start } /* after “Show 20 more” */
+  .an-split > .adm-card { display: flex; flex-direction: column }
+  .an-split > .adm-card > .an-reads { flex: 1; display: flex; flex-direction: column }
+  .an-split > .adm-card > .an-reads li { flex: 1 0 auto; max-height: 90px; align-content: center }
+  .an-fill { container-type: size; flex: 1 0 calc(30px + var(--n) * 63px) }
+  .an-fill table { height: 100% }
+  .an-fill th a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  :where(.an-fill) tr:nth-child(n + 9) { display: none }
+  @container (min-height: 597px) { .an-fill tr:nth-child(-n + 9) { display: table-row } }
+  @container (min-height: 660px) { .an-fill tr:nth-child(-n + 10) { display: table-row } }
+  @container (min-height: 723px) { .an-fill tr:nth-child(-n + 11) { display: table-row } }
+  @container (min-height: 786px) { .an-fill tr:nth-child(-n + 12) { display: table-row } }
+  @container (min-height: 849px) { .an-fill tr:nth-child(-n + 13) { display: table-row } }
+  @container (min-height: 912px) { .an-fill tr:nth-child(-n + 14) { display: table-row } }
+  @container (min-height: 975px) { .an-fill tr:nth-child(-n + 15) { display: table-row } }
+  @container (min-height: 1038px) { .an-fill tr:nth-child(-n + 16) { display: table-row } }
+}
 .an-split > .adm-stack:empty { display: none }
 .an-split.even > .adm-stack:only-child { grid-column: 1 / -1 }
 
@@ -60,9 +85,9 @@
 
 @media (max-width: 1080px) {
   .an-split, .an-split.wide { grid-template-columns: minmax(0, 1fr) }
-  .an-split.wide > .adm-stack { grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); align-items: start }
+  .an-split.wide > .adm-stack { grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)) }
   .an-split.wide > .adm-stack > :last-child:nth-child(odd) { grid-column: 1 / -1 }
-  /* Topics follow the categories. */
+  /* Tags follow the categories. */
   .an-split.even > .adm-stack { display: contents }
   .an-split.even > .adm-stack > :first-child { order: -1 }
   .an-split.even > :last-child { order: 0 }

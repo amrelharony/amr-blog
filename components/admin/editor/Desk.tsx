@@ -18,5 +18,5 @@ export default function Desk({ setup, start }: { setup: Setup; start: Start }) {
   const [astray] = useState(() => !start.row && path !== NEW);
   useEffect(() => { if (astray) location.reload(); }, [astray]);
   if (astray) return null;
-  return <Editor key={here.round} setup={setup} start={start} path={path} />;
+  return <Editor key={`${here.round}:${start.slot}`} setup={setup} start={start} path={path} />;
 }

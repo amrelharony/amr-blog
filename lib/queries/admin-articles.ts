@@ -1,7 +1,7 @@
 // Reads articles for the console, drafts and scheduled ones included, through the
 // signed-in admin's own client. The public site's reads are in lib/queries/articles.ts.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { INCOMPLETE } from "@/lib/admin/articles";
+import { INCOMPLETE, neverLive } from "@/lib/admin/articles";
 import { articleSearch, titleFilter } from "@/lib/admin/search";
 import {
   PAGE_SIZE, inTab, isNarrowed, lateBefore, orderOf, toRow,
@@ -49,8 +49,11 @@ export interface ArticleList {
   lacking: { category: number; details: number };
 }
 
-/** One page of the list with every number around it. Throws when the database does not answer. */
-export async function readArticleList(sb: SupabaseClient, state: ListState, now = Date.now()): Promise<ArticleList> {
+/**
+ * One page of the list with every number around it. Throws when the database does not answer.
+ * `service` may read which articles were announced; without it that is taken for no.
+ */
+export async function readArticleList(sb: SupabaseClient, state: ListState, service: SupabaseClient | null, now = Date.now()): Promise<ArticleList> {
   const articles = () => sb.from("longform_articles");
   const amount = async (s: ListState, late = false) => {
     const all = narrow(articles().select("id", { count: "exact", head: true }), s);
@@ -106,7 +109,10 @@ export async function readArticleList(sb: SupabaseClient, state: ListState, now 
   const page = Math.min(state.page, pages);
   const rows = page === state.page ? asked : await readPage(page);
   const withoutText = new Set((empty.data ?? []).map((a: { id: string }) => a.id));
-  return { rows: rows.map((a) => toRow(a, withoutText, now)), page, pages, counts, library: library ?? counts, lacking: { category, details } };
+  const unsure = rows.filter(neverLive).map((a) => a.id);
+  const log = service && unsure.length ? (await service.from("article_notification_log").select("article_id").in("article_id", unsure)).data : null;
+  const announced = new Set((log ?? []).map((l: { article_id: string }) => l.article_id));
+  return { rows: rows.map((a) => toRow(a, withoutText, now, announced)), page, pages, counts, library: library ?? counts, lacking: { category, details } };
 }
 
 /**

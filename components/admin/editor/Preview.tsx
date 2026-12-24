@@ -107,7 +107,10 @@ export default function Preview({ store, area, view, narrow }: {
   const tldr = useStore(store, (s) => s.form.tldr);
   const tags = useStore(store, (s) => s.form.tags);
   const slug = useSettled(store, (s) => slugOf(s.form), 700) || "draft";
-  const date = useStore(store, (s) => dateFor(s.row?.published ? "save" : "publish", s.form, s.row, MINUTE(), undefined, s.seen) ?? s.row?.created_at ?? "");
+  const date = useStore(store, ({ row, form, seen }) => {
+    const at = (!row?.published && row?.scheduled_at) || undefined;
+    return dateFor(row?.published ? "save" : at ? "schedule" : "publish", form, row, MINUTE(), at, seen) ?? row?.created_at ?? "";
+  });
   const minutes = useSettled(store, (s) => readingTime(s.form.content));
   const points = useMemo(() => (tldr.trim() ? sentences(tldr).map(({ start, end }) => tldr.slice(start, end)) : []), [tldr]);
   const body = useMemo(() => ({ __html: html ?? "" }), [html]);

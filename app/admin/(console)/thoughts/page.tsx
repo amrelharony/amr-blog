@@ -62,7 +62,7 @@ export default async function ThoughtsPage({ searchParams }: { searchParams: Pro
       <div className="adm-stack">
         <NewThought />
 
-        <section className="th-all" aria-label="Your thoughts">
+        <section className="th-all" id="your-thoughts" aria-label="Your thoughts">
           {counts.all > 0 && (
             <Tabs label="Which thoughts" open={show} tabs={TABS.filter((t) => t.show !== "stuck" || counts.stuck || show === "stuck").map((t) => ({ key: t.show, label: t.label, count: counts[t.show], href: address(t.show) }))} />
           )}

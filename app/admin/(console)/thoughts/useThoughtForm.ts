@@ -28,6 +28,8 @@ export function useThoughtForm(key: string, base: ThoughtForm) {
   const reset = () => {
     setForm(base);
     setRestored(false);
+    // Here as well as above: a window that closes in the same moment has no effects left to run.
+    try { localStorage.removeItem(key); } catch { /* then nothing is kept there */ }
   };
   return { form, setForm, dirty, restored, reset };
 }

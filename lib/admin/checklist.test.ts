@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checklist, wordCount, type CheckItem } from "./checklist";
+import { checklist, pictureAt, wordCount, type CheckItem } from "./checklist";
 
 const good = {
   title: "What open banking changes for small lenders", content: `## Start\n\n${"word ".repeat(400)}`, tldr: "It changes much.",
@@ -44,6 +44,21 @@ describe("checklist", () => {
       expect(new Set(says.filter((i) => !i.ok).map((i) => i.says)).has(says[0].says)).toBe(false);
       for (const i of says) expect(i.says).toMatch(/^[A-Z\d].*\.$/);
     }
+  });
+});
+
+describe("pictureAt", () => {
+  it("finds a picture, and points it out", () => {
+    const content = `## One\n\nBefore.\n\n![A chart](https://example.com/a.png)\n\n${"word ".repeat(200)}`;
+    expect(content.slice(pictureAt(content))).toMatch(/^!\[A chart\]/);
+    expect(of({ content }, "pictures")).toMatchObject({ ok: false, must: false });
+    expect(pictureAt('<IMG src="a.png">')).toBe(0);
+    expect(pictureAt("[![Buy](a.png)](https://example.com)")).toBe(1);
+  });
+  it("takes a link, code or a plain sign for none", () => {
+    for (const md of ["", "[a](b)", "Wow! [a](b)", "`![a](b)`", "```\n![a](b)\n```", "~~~\n<img src=a>\n~~~", "Wow\\![a](b)", "What an image"]) expect(pictureAt(md)).toBe(-1);
+    const after = "```\n![no](a)\n```\n`<img>` then ![yes](b)";
+    expect(after.slice(pictureAt(after))).toBe("![yes](b)");
   });
 });
 

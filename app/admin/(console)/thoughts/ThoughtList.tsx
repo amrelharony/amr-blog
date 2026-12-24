@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useConsole } from "@/components/admin/Console";
 import Icon from "@/components/admin/Icon";
 import Menu from "@/components/admin/Menu";
@@ -22,7 +22,7 @@ function Results({ poll }: { poll: NonNullable<ThoughtRow["poll"]> }) {
     <div className="th-results">
       <p>{poll.question || "A poll without a question"}</p>
       {all > 0
-        ? <Bars rows={poll.options.map((o, i) => ({ key: String(i), label: o.text, value: o.votes || 0, shown: `${count(o.votes || 0, "vote")}, ${Math.round(((o.votes || 0) / all) * 100)}%` }))} />
+        ? <Bars of={all} rows={poll.options.map((o, i) => ({ key: String(i), label: o.text, value: o.votes || 0, shown: `${count(o.votes || 0, "vote")}, ${Math.round(((o.votes || 0) / all) * 100)}%` }))} />
         : <ol>{poll.options.map((o, i) => <li key={i}>{o.text}</li>)}</ol>}
     </div>
   );
@@ -32,6 +32,7 @@ function TimeWindow({ thought: t, onClose, onSave }: { thought: ThoughtRow; onCl
   const [at, setAt] = useState(() => (t.state === "scheduled" ? toLocalInput(t.scheduled_at) : tomorrow()));
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const id = useId();
   const label = useScheduleLabel(at);
   const save = async () => {
     const iso = fromLocalInput(at), wrong = check({ text: "x", poll: null, later: true, at }, "schedule", iso).at;
@@ -43,11 +44,11 @@ function TimeWindow({ thought: t, onClose, onSave }: { thought: ThoughtRow; onCl
   };
   return (
     <Modal open onClose={onClose} width={440} title={t.state === "scheduled" ? "Change the time" : "Give it a time"} footer={
-      <><Button look="quiet" onClick={onClose}>Cancel</Button><Button look="primary" icon="clock" busy={busy} onClick={save}>{label}</Button></>
+      <><Button look="quiet" onClick={onClose}>Cancel</Button><Button type="submit" form={id} look="primary" icon="clock" busy={busy}>{label}</Button></>
     }>
-      <form noValidate className="adm-stack" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <form noValidate id={id} className="adm-stack" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <p className="adm-clip two">{nameOf(t, 160)}</p>
-        <TimeField value={at} onChange={(v) => { setAt(v); setError(undefined); }} error={error} autoFocus />
+        <TimeField value={at} onChange={(v) => { setAt(v); setError(undefined); }} error={error} first />
       </form>
     </Modal>
   );
@@ -55,15 +56,29 @@ function TimeWindow({ thought: t, onClose, onSave }: { thought: ThoughtRow; onCl
 
 export default function ThoughtList({ rows }: { rows: ThoughtRow[] }) {
   const { toast, ask } = useConsole();
-  const { busy, change, remove } = useThoughtActions();
+  const { busy, verb, change, remove } = useThoughtActions();
   const [editing, setEditing] = useState<ThoughtRow | null>(null);
   const [timing, setTiming] = useState<ThoughtRow | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  /** The thought that last had the focus, and its place in the list. */
+  const at = useRef<{ id: string; i: number } | null>(null);
 
-  /** Puts back what an action changed. */
-  const undo = (t: ThoughtRow, verb: string, says: string) => ({
+  // An action can take away the button that was pressed, or the whole thought. It, or the one now in its place, then takes the focus.
+  useEffect(() => {
+    if (!at.current || document.activeElement !== document.body) return;
+    const all = [...(list.current?.children ?? [])] as HTMLElement[], { id, i } = at.current;
+    const to = all.find((li) => li.dataset.id === id) ?? all[Math.min(i, all.length - 1)];
+    to?.querySelector<HTMLElement>(".th-do button")?.focus({ preventScroll: true });
+    // Only who sees the focus is taken to it.
+    if (to?.querySelector(":focus-visible")) to.scrollIntoView({ block: "nearest" });
+  }, [rows, editing, timing]);
+  useEffect(() => () => { if (document.activeElement === document.body) document.getElementById("main-content")?.focus({ preventScroll: true }); }, []);
+
+  /** Puts back what an action changed, and only that: another may have followed it. */
+  const undo = (t: ThoughtRow, was: Partial<ThoughtRow>, verb: string, says: string) => ({
     label: "Undo",
     run: async () => {
-      if (await change(t, { published: t.published, scheduled_at: t.scheduled_at, created_at: t.created_at, pinned: t.pinned }, verb, "Could not undo it")) toast(says);
+      if (await change(t, was, verb, "Could not undo it")) toast(says);
     },
   });
 
@@ -91,11 +106,11 @@ export default function ThoughtList({ rows }: { rows: ThoughtRow[] }) {
     // A time that never came is no date for a draft.
     const created = Date.parse(t.created_at) > Date.now() ? new Date().toISOString() : t.created_at;
     if (await change(t, placement("draft", null, created), live ? "unpublish" : "draft", live ? "Could not take it offline" : "Could not make it a draft"))
-      toast(live ? "Taken offline. It is among your drafts." : "It is a draft now.", "ok", undo(t, live ? "publish" : "update", live ? "Live again." : "Put back as it was."));
+      toast(live ? "Taken offline. It is among your drafts." : "It is a draft now.", "ok", undo(t, { published: t.published, scheduled_at: t.scheduled_at, created_at: t.created_at }, live ? "publish" : "update", live ? "Live again." : "Put back as it was."));
   };
   const pin = async (t: ThoughtRow) => {
     if (await change(t, { pinned: !t.pinned }, t.pinned ? "unpin" : "pin", t.pinned ? "Could not unpin it" : "Could not pin it"))
-      toast(t.pinned ? "Unpinned." : "Pinned to the top of the page.", "ok", undo(t, t.pinned ? "pin" : "unpin", t.pinned ? "Pinned again." : "Unpinned."));
+      toast(t.pinned ? "Unpinned." : "Pinned to the top of the page.", "ok", undo(t, { pinned: t.pinned }, t.pinned ? "pin" : "unpin", t.pinned ? "Pinned again." : "Unpinned."));
   };
   const erase = async (t: ThoughtRow) => {
     const goes = [t.views && count(t.views, "view"), reactionsOf(t) && count(reactionsOf(t), "reaction"), votesOf(t.poll) && count(votesOf(t.poll), "vote")].filter(Boolean) as string[];
@@ -112,13 +127,13 @@ export default function ThoughtList({ rows }: { rows: ThoughtRow[] }) {
 
   return (
     <>
-      <ul className="adm-card adm-list th-list">
-        {rows.map((t) => {
+      <ul className="adm-card adm-list th-list" ref={list}>
+        {rows.map((t, i) => {
           const look = THOUGHT_STATE[t.state], off = busy === t.id, idle = t.state === "draft" || t.state === "stuck";
           const reactions = reactionsOf(t), votes = votesOf(t.poll);
           const text = t.poll && t.content.trim() === t.poll.question.trim() ? "" : t.content;
           return (
-            <li key={t.id} aria-busy={off || undefined}>
+            <li key={t.id} data-id={t.id} aria-busy={off || undefined} onFocus={() => { at.current = { id: t.id, i }; }}>
               <div className="th-meta">
                 <Status tone={look.tone} icon={look.icon}>{look.label}</Status>
                 <span className="adm-row-s">
@@ -138,11 +153,10 @@ export default function ThoughtList({ rows }: { rows: ThoughtRow[] }) {
                 </p>
               )}
               <div className="adm-actions th-do">
-                {off && <span className="adm-spin" role="status" aria-label="Saving" />}
-                {idle && <Button small icon="send" disabled={off} onClick={() => publish(t)}>Publish now</Button>}
+                {idle && <Button small icon="send" busy={off && verb === "publish"} disabled={off} onClick={() => publish(t)}>Publish now</Button>}
                 {t.state === "stuck" && <Button small icon="clock" disabled={off} onClick={() => setTiming(t)}>New time</Button>}
                 {t.state !== "stuck" && <Button small icon="write" disabled={off} onClick={() => setEditing(t)}>Edit</Button>}
-                <Menu small label={`More for “${nameOf(t, 40)}”`}>
+                <Menu small busy={off && !(idle && verb === "publish")} label={`More for “${nameOf(t, 40)}”`}>
                   {t.state === "stuck" && <button type="button" onClick={() => setEditing(t)}><Icon name="write" />Edit</button>}
                   {t.state === "scheduled" && <button type="button" onClick={() => publish(t)}><Icon name="send" />Publish now</button>}
                   {t.state === "scheduled" && <button type="button" onClick={() => setTiming(t)}><Icon name="clock" />Change the time</button>}

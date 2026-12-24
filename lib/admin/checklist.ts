@@ -3,7 +3,7 @@ import { count } from "./time";
 import { headings, tidyTags } from "./editing";
 
 export interface CheckItem {
-  id: "title" | "content" | "excerpt" | "summary" | "category" | "tags" | "headings" | "slug";
+  id: "title" | "content" | "excerpt" | "summary" | "category" | "tags" | "headings" | "slug" | "pictures";
   ok: boolean;
   /** The article can't go out without it. Only a missing title or text; one that is too long or short is advice. */
   must: boolean;
@@ -12,9 +12,17 @@ export interface CheckItem {
 
 const TITLE = 70, SHORT = 150, LONG = 300, EXCERPT = [60, 200], TAGS = [2, 6];
 
+const FENCES = /^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1.*$|$(?![\s\S]))/gm;
+
 /** Words as a reader counts them: signs and code do not count. */
-export const wordCount = (md: string) =>
-  md.replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1.*$|$(?![\s\S]))/gm, "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+export const wordCount = (md: string) => md.replace(FENCES, "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+
+/** Where the text shows a picture, not counting code; -1 when it shows none. */
+export function pictureAt(md: string): number {
+  // Code is blanked out at its full length, so that the place found is the place in the text.
+  const blank = (code: string) => " ".repeat(code.length);
+  return md.replace(FENCES, blank).replace(/`[^`\n]+`/g, blank).search(/(?<!\\)!\[[^\]]*\]\(|<img\b/i);
+}
 
 export function checklist(a: { title: string; content: string; excerpt: string; tldr: string; category: string; tags: string[]; slug: string }): CheckItem[] {
   const title = a.title.trim().length, excerpt = a.excerpt.trim().length, words = wordCount(a.content), parts = headings(a.content).length;
@@ -29,6 +37,8 @@ export function checklist(a: { title: string; content: string; excerpt: string; 
         : item("content", true, `The text has ${count(words, "word")}.`, true),
     item("headings", parts > 0 || words <= LONG, parts ? `${count(parts, "heading")} ${parts === 1 ? "divides" : "divide"} the text.`
       : words > LONG ? "Add a heading or two. The contents list beside the article is made of them." : "The text is short enough to go without headings."),
+    // The site takes every picture out (lib/markdown/sanitize.ts), and nothing on the page says so.
+    ...(pictureAt(a.content) < 0 ? [] : [item("pictures", false, "There is a picture in the text, and readers see nothing in its place. Make it a link, or take it out.")]),
     item("excerpt", excerpt >= EXCERPT[0] && excerpt <= EXCERPT[1], !excerpt ? "Write an excerpt. It stands under the title in lists and search results."
       : excerpt < EXCERPT[0] ? `The excerpt has ${count(excerpt, "character")}. Say a little more, up to ${EXCERPT[1]}.`
         : excerpt > EXCERPT[1] ? `The excerpt has ${count(excerpt, "character")}. Search results cut it after about ${EXCERPT[1]}.` : "The excerpt has a good length."),

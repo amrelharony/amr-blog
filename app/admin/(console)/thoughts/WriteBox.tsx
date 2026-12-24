@@ -25,6 +25,7 @@ const TOOLS: { kind: Mark; icon: IconName; label: string }[] = [
 function PollFields({ poll, saved, problems, onChange, onRemove }: { poll: PollForm; saved?: Poll | null; problems: Problems; onChange: (p: PollForm) => void; onRemove: () => void }) {
   const id = useId();
   const list = useRef<HTMLOListElement>(null);
+  const more = useRef<HTMLDivElement>(null);
   const answers = poll.answers;
   const full = answers.length >= MOST_ANSWERS;
   const focus = (i: number) => list.current?.querySelectorAll("input")[i]?.focus();
@@ -33,6 +34,11 @@ function PollFields({ poll, saved, problems, onChange, onRemove }: { poll: PollF
     // Drawn at once, so that the next letter typed already lands in it.
     flushSync(() => onChange({ ...poll, answers: [...answers, { key: Math.max(0, ...answers.map((a) => a.key)) + 1, text: "" }] }));
     focus(answers.length);
+  };
+  const drop = (key: number) => {
+    // Its button goes with it, so the next one takes the focus.
+    flushSync(() => onChange({ ...poll, answers: answers.filter((x) => x.key !== key) }));
+    more.current?.querySelector("button")?.focus({ preventScroll: true });
   };
   // Enter goes on to the next answer, and makes one while there is room.
   const enter = (e: KeyboardEvent, i: number) => {
@@ -58,14 +64,14 @@ function PollFields({ poll, saved, problems, onChange, onRemove }: { poll: PollF
                 <input className="adm-input" aria-label={`Answer ${i + 1}`} value={a.text} aria-invalid={!!problems.answers || undefined}
                   onChange={(e) => onChange({ ...poll, answers: answers.map((x) => (x.key === a.key ? { ...x, text: e.target.value } : x)) })} onKeyDown={(e) => enter(e, i)} />
                 {!!votes && <small className="num">{count(votes, "vote")}</small>}
-                {answers.length > LEAST_ANSWERS && <Button look="quiet" icon="close" label={`Remove answer ${i + 1}`} onClick={() => onChange({ ...poll, answers: answers.filter((x) => x.key !== a.key) })} />}
+                {answers.length > LEAST_ANSWERS && <Button look="quiet" icon="close" label={`Remove answer ${i + 1}`} onClick={() => drop(a.key)} />}
               </li>
             );
           })}
         </ol>
         {problems.answers && <span className="adm-err" role="alert">{problems.answers}</span>}
       </div>
-      <div className="adm-actions">
+      <div className="adm-actions" ref={more}>
         {!full && <Button small icon="plus" onClick={add}>Add an answer</Button>}
         <Button look="quiet" small icon="trash" onClick={onRemove}>Remove the poll</Button>
       </div>
@@ -85,6 +91,7 @@ export default function WriteBox({ form, onChange, problems, saved, pinned, box,
 }) {
   const { toast } = useConsole();
   const [link, setLink] = useState<{ url: string; wrong?: boolean } | null>(null);
+  const tools = useRef<HTMLDivElement>(null);
   const left = MAX - form.text.trim().length;
 
   const write = (text: string) => {
@@ -117,6 +124,10 @@ export default function WriteBox({ form, onChange, problems, saved, pinned, box,
     setLink(null);
     put(putVideo(found, el.value, el.selectionStart, el.selectionEnd));
   };
+  const dropPoll = () => {
+    flushSync(() => onChange({ ...form, poll: null }));
+    tools.current?.querySelector<HTMLElement>("button:last-child")?.focus({ preventScroll: true }); // the one that makes a poll
+  };
   const keys = (e: KeyboardEvent) => {
     const kind = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && ({ b: "bold", i: "italic" } as Record<string, Mark>)[e.key.toLowerCase()];
     if (!kind) return;
@@ -132,7 +143,7 @@ export default function WriteBox({ form, onChange, problems, saved, pinned, box,
           <textarea id={id} ref={box} className="adm-textarea th-text" value={form.text} aria-invalid={!!problems.text || left < 0 || undefined}
             onChange={(e) => write(e.target.value)} onKeyDown={keys} />
         </Field>
-        <div className="th-tools" role="group" aria-label="Put into the text">
+        <div className="th-tools" role="group" aria-label="Put into the text" ref={tools}>
           {TOOLS.map((t) => <Button key={t.kind} look="quiet" small icon={t.icon} onClick={() => wrap(t.kind)}>{t.label}</Button>)}
           <Button look="quiet" small aria-expanded={!!link} onClick={() => setLink(link ? null : { url: "" })}><VideoIcon />Video</Button>
           {!form.poll && <Button look="quiet" small icon="poll" onClick={() => onChange({ ...form, poll: newPoll() })}>Poll</Button>}
@@ -150,7 +161,7 @@ export default function WriteBox({ form, onChange, problems, saved, pinned, box,
             <Button onClick={video} disabled={!link.url.trim()}>Add video</Button>
           </div>
         )}
-        {form.poll && <PollFields poll={form.poll} saved={saved} problems={problems} onChange={(poll) => onChange({ ...form, poll })} onRemove={() => onChange({ ...form, poll: null })} />}
+        {form.poll && <PollFields poll={form.poll} saved={saved} problems={problems} onChange={(poll) => onChange({ ...form, poll })} onRemove={dropPoll} />}
       </div>
       <Preview form={form} pinned={pinned} />
     </div>

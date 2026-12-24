@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  EMPTY, changed, changedElsewhere, copyFrom, dateFor, draftKey, failureSays, followsTitle, formFrom, isSame, isSignedOut,
-  quickTimes, readDrafts, rowFor, slugOf, tagsToRefresh, timeProblem, verbFor, wasSeen, writeDrafts, type Form, type Row,
+  EMPTY, changed, contested, copyFrom, dateFor, draftKey, failureSays, followsTitle, formFrom, isSame, isSignedOut, merged,
+  quickTimes, readDrafts, rowFor, slugOf, tagsToRefresh, timeProblem, unmoved, verbFor, wasSeen, withOthers, writeDrafts, type Draft, type Form, type Row,
 } from "./article-save";
 
 const NOW = Date.parse("2026-12-24T10:00:00Z");
@@ -109,13 +109,25 @@ describe("the log", () => {
 });
 
 describe("another tab", () => {
-  const loaded = { base: formFrom(live), updated_at: live.updated_at };
   it("is no matter when only a visit was counted", () => {
-    expect(changedElsewhere(loaded, { ...live, views: 41, updated_at: "2026-12-24T09:59:00Z" })).toBe(false);
-    expect(changedElsewhere(loaded, live)).toBe(false);
+    expect(unmoved(live, { ...live, views: 41, updated_at: "2026-12-24T09:59:00Z" })).toBe(true);
+    expect(unmoved(live, live)).toBe(true);
   });
-  it("is noticed when words changed", () => {
-    expect(changedElsewhere(loaded, { ...live, content: "Else", updated_at: "2026-12-24T09:59:00Z" })).toBe(true);
+  it("is noticed when words, state or date changed", () => {
+    for (const change of [{ content: "Else" }, { tldr: "New" }, { published: false }, { scheduled_at: later }, { created_at: today }, { linkedin_posted: true }]) expect(unmoved(live, { ...live, ...change })).toBe(false);
+  });
+
+  const base = formFrom(live), theirs = { ...base, tldr: "Their summary", category: "Tech" };
+  it("keeps what each side changed", () => {
+    const mine = { ...base, content: "Mine", date: "fresh" };
+    expect(contested(base, mine, theirs)).toEqual([]);
+    expect(merged(base, mine, theirs)).toEqual({ ...theirs, content: "Mine", date: "fresh" });
+    expect(merged(base, base, theirs)).toEqual(theirs);
+  });
+  it("asks only about what both changed in different ways", () => {
+    expect(contested(base, { ...theirs, title: "Mine" }, theirs)).toEqual([]);
+    expect(contested(base, { ...base, content: "Mine", tldr: "My summary" }, theirs)).toEqual(["tldr"]);
+    expect(merged(base, { ...base, tldr: "", category: "Business" }, theirs)).toMatchObject({ tldr: "Their summary", category: "Business" });
   });
 });
 
@@ -159,6 +171,21 @@ describe("what the browser keeps", () => {
     expect(readDrafts(writeDrafts([a]))).toEqual([a]);
     expect(readDrafts(writeDrafts([a, b]))).toEqual([a, b]);
     expect(writeDrafts([])).toBeNull();
+  });
+  it("leaves the texts of other tabs alone", () => {
+    const text = (by: string | undefined, at: number, title = `${by} ${at}`): Draft => ({ form: form({ title }), at, ...(by && { by }) });
+    const a = text("a", 5), b = text("b", 9), old = text(undefined, 1);
+    // Typed in one of two tabs, saved in one of two tabs.
+    expect(withOthers([b, a], "a", [text("a", 12)], [], [])).toEqual([text("a", 12), b]);
+    expect(withOthers([b, a], "a", [], [], [])).toEqual([b]);
+    // Offered here: it stays as long as it waits, and goes once it was restored or thrown away.
+    expect(withOthers([b, old], "a", [], [b, old], [b, old])).toEqual([b, old]);
+    expect(withOthers([b, old], "a", [], [b, old], [old])).toEqual([old]);
+    // Taken back after that, it is this editor's own.
+    expect(withOthers([old], "a", [{ ...b, by: "a" }], [b, old], [{ ...b, by: "a" }, old])).toEqual([{ ...b, by: "a" }, old]);
+    // One that the other tab has written since then is a new one.
+    expect(withOthers([text("b", 20)], "a", [], [b], [])).toEqual([text("b", 20)]);
+    expect(readDrafts(writeDrafts([b, a, old]))).toEqual([b, a, old]);
   });
   it("makes nothing of a broken value", () => {
     for (const v of [null, "", "{", "null", "3", "[]", '{"form":null}', '{"form":{"id":"a"}}']) expect(readDrafts(v)).toEqual([]);

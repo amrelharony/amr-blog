@@ -5,28 +5,47 @@ import Link from "next/link";
 import When, { useNow } from "@/components/admin/When";
 import { useConsole } from "@/components/admin/Console";
 import { Button, Card, Empty, Status } from "@/components/admin/kit";
-import { RUN_LOOK, failureSays, runSays, runState, type Run } from "@/lib/admin/newsletter";
+import { RUN_LOOK, againSays, failureSays, noticeSays, runSays, runState, type Run, type Tale } from "@/lib/admin/newsletter";
 import { count } from "@/lib/admin/time";
 
 /** The email about one new article, to those who chose to hear of each one. */
-export interface Notice { id: string; status: string; recipient_count: number; batch_remaining: number; created_at: string; sent_at: string | null; article: { id: string; title: string } | null }
+export interface Notice { id: string; status: string; recipient_count: number; batch_remaining: number; created_at: string; sent_at: string | null; article: { id: string; title: string; published: boolean } | null }
 
-export default function Past({ runs, mails, instant, most }: {
+const LOOK_MS = 2500, LOOKS = 30;
+
+/** Looks at the row until the sending is over; the server answers before it begins. */
+async function follow(m: Notice): Promise<Tale> {
+  for (let i = 0; i < LOOKS; i++) {
+    await new Promise((on) => setTimeout(on, LOOK_MS));
+    const row = (await fetch(`/api/admin/newsletter?notice=${m.id}`).then((r) => (r.ok ? r.json() : null), () => null)) as Notice | null;
+    const told = row && noticeSays(m, row);
+    // Untouched at first only means that nobody has taken it up yet.
+    if (told && (row.sent_at !== m.sent_at || i > 2)) return told;
+  }
+  return { tone: "info", title: "It is still being sent. This list shows how far it got." };
+}
+
+export default function Past({ runs, mails, instant, email, most, loaded }: {
   runs: Run[];
   /** Null when they can't be read. */
   mails: Notice[] | null;
   instant: number;
+  /** Whether the site can send email. */
+  email: boolean;
   /** How many of each are loaded at most. */
   most: number;
+  /** When the server read this. */
+  loaded: number;
 }) {
   const router = useRouter();
-  const { toast } = useConsole();
-  const now = useNow() ?? 0;
+  const { toast, ask } = useConsole();
+  const now = useNow() ?? loaded;
   const [tab, setTab] = useState<"runs" | "mails">(runs.length || !mails?.length ? "runs" : "mails");
   const [busy, setBusy] = useState<string | null>(null);
   const [, refresh] = useTransition();
 
   const carryOn = async (m: Notice) => {
+    if (runState(m, now) === "cut" && !(await ask({ title: "Send it again?", body: againSays(m, now), yes: "Send it again" }))) return;
     setBusy(m.id);
     let status = 0, error: string | undefined;
     try {
@@ -34,9 +53,9 @@ export default function Past({ runs, mails, instant, most }: {
       status = res.status;
       error = res.ok ? undefined : ((await res.json().catch(() => null)) as { error?: string } | null)?.error;
     } catch { /* status stays 0 */ }
+    const { tone, title } = status === 202 ? await follow(m) : { tone: "bad" as const, title: `Could not carry on. ${failureSays(status, error)}` };
     setBusy(null);
-    if (status === 202) toast(`Carrying on with ${count(m.batch_remaining, "reader")}. It takes a minute or two.`);
-    else toast(`Could not carry on. ${failureSays(status, error)}`, "bad");
+    toast(title, tone);
     refresh(() => router.refresh());
   };
 
@@ -68,16 +87,16 @@ export default function Past({ runs, mails, instant, most }: {
           : mails.length ? (
             <ul className="adm-list">
               {mails.map((m) => {
-                const state = runState(m, now), nobody = state === "sent" && !m.recipient_count;
+                const state = runState(m, now), open = state === "stopped" || state === "cut";
                 return (
                   <li key={m.id} className="adm-row nl-one">
                     <span className="grow">
                       {m.article ? <Link className="adm-row-t nl-name" href={`/admin/write/${m.article.id}`}>{m.article.title}</Link> : <span className="adm-row-t">An article that is gone</span>}
-                      <span className="adm-row-s nl-sub"><When at={m.sent_at ?? m.created_at} as="moment" />{nobody ? "" : `, to ${count(m.recipient_count, "reader")}`}</span>
+                      <span className="adm-row-s nl-sub"><When at={m.sent_at ?? m.created_at} as="moment" />{m.recipient_count > 0 && `, to ${count(m.recipient_count, "reader")}`}{open && m.article?.published === false && ". The article is offline."}</span>
                     </span>
                     <span className="nl-end">
-                      {nobody ? <Status tone="off" icon="minus">Nobody had asked</Status> : <Status {...RUN_LOOK[state]}>{runSays(m, now)}</Status>}
-                      {state === "stopped" && m.article && <Button small busy={busy === m.id} onClick={() => carryOn(m)}>Carry on</Button>}
+                      <Status {...RUN_LOOK[state]}>{runSays(m, now)}</Status>
+                      {open && email && m.article?.published && <Button small busy={busy === m.id} onClick={() => carryOn(m)}>Carry on</Button>}
                     </span>
                   </li>
                 );

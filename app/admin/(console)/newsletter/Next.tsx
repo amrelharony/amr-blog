@@ -6,17 +6,25 @@ import Icon from "@/components/admin/Icon";
 import Again from "@/components/admin/Again";
 import { useConsole } from "@/components/admin/Console";
 import { useNow, useZone } from "@/components/admin/When";
-import { Button, Notice, Skeleton, btn } from "@/components/admin/kit";
-import { brokeSays, endSays, outlook, skippedSays, type Answer, type Facts, type Tale } from "@/lib/admin/newsletter";
+import { Button, Notice, btn } from "@/components/admin/kit";
+import { brokeSays, endSays, failureSays, outlook, skippedSays, type Answer, type Facts, type Tale } from "@/lib/admin/newsletter";
 import { count } from "@/lib/admin/time";
 
 /** What happens next, and sending by hand. */
-export default function Next({ facts, subject, first }: { facts: Facts; subject: string; /** None has gone out yet. */ first: boolean }) {
+export default function Next({ facts, subject, first, loaded }: {
+  facts: Facts;
+  subject: string;
+  /** None has gone out yet. */
+  first: boolean;
+  /** When the server read all this. It stands in for the reader's clock until the page is live. */
+  loaded: number;
+}) {
   const router = useRouter();
   const { ask } = useConsole();
-  const zone = useZone(), now = useNow();
+  const zone = useZone(), now = useNow() ?? loaded;
   const [going, setGoing] = useState<{ done: number; of: number } | null>(null);
   const [stopping, setStopping] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [tale, setTale] = useState<Tale | null>(null);
   const [, refresh] = useTransition();
   const stop = useRef(false);
@@ -25,14 +33,13 @@ export default function Next({ facts, subject, first }: { facts: Facts; subject:
     return () => { stop.current = true; }; // leaving the page ends the sending after the round that runs
   }, []);
 
-  if (now == null) return <section className="adm-card nl-next"><Skeleton h={46} w={46} /><div className="adm-stack" style={{ gap: 10 }}><Skeleton h={26} w="min(100%, 420px)" /><Skeleton h={18} w="min(100%, 560px)" /></div></section>;
   const o = outlook(facts, now, zone);
 
-  const run = async (of: number, fresh: boolean) => {
+  const run = async (of: number, after: number, fresh: boolean) => {
     setTale(null);
     setStopping(false);
     stop.current = false;
-    let goal = of, left = of, sent = 0, told: Tale | null = null;
+    let goal = of, left = of, sent = 0, listed = Infinity, told: Tale | null = null;
     for (;;) {
       setGoing({ done: goal - left, of: goal });
       let status = 0, a: Answer = {};
@@ -42,7 +49,7 @@ export default function Next({ facts, subject, first }: { facts: Facts; subject:
         a = ((await res.json().catch(() => null)) ?? {}) as Answer;
       } catch { /* status stays 0 */ }
       if (status !== 200) {
-        told = brokeSays(status, a.error, sent);
+        told = brokeSays(status, a.error, sent, a.remaining);
         break;
       }
       if (a.skipped) {
@@ -52,18 +59,34 @@ export default function Next({ facts, subject, first }: { facts: Facts; subject:
       // The list can have grown or shrunk since the page was read, so the sender's own numbers count.
       if (fresh && !sent) goal = left = a.totalSubscribers ?? of;
       const before = left;
+      listed = a.totalSubscribers ?? listed;
       sent += a.sent ?? 0;
       left = Math.max(0, a.remaining ?? 0);
       if (left && left < before && a.sent && !stop.current) continue;
       break;
     }
     setGoing(null);
-    setTale(told ?? endSays({ sent, tried: goal - left, left }));
+    // Whoever left the list since the last round was not tried.
+    setTale(told ?? endSays({ sent, tried: Math.min(goal - left, Math.max(0, listed - after)), left }));
+    refresh(() => router.refresh());
+  };
+
+  const close = async ({ id, missed }: NonNullable<typeof o.close>) => {
+    if (missed && !(await ask({ title: "Close it without carrying on?", body: "Whoever has not got it misses it. The next newsletter holds only what came out after this one began.", yes: "Close it", danger: true }))) return;
+    setClosing(true);
+    let status = 0, error: string | undefined;
+    try {
+      const res = await fetch("/api/admin/newsletter", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+      status = res.status;
+      error = ((await res.json().catch(() => null)) as Answer | null)?.error;
+    } catch { /* status stays 0 */ }
+    setClosing(false);
+    setTale(status === 200 ? { tone: "ok", title: "Closed. The next newsletter can go out." } : { tone: "bad", title: "It could not be closed", says: failureSays(status, error) });
     refresh(() => router.refresh());
   };
 
   const press = async () => {
-    const { does, to } = o.send!;
+    const { does, to, after } = o.send!;
     if (does === "send" && !(await ask({
       title: `Send it to ${count(to, "reader")} now?`,
       body: (
@@ -75,8 +98,8 @@ export default function Next({ facts, subject, first }: { facts: Facts; subject:
       ),
       yes: `Send to ${count(to, "reader")}`, type: String(to),
     }))) return;
-    if (does === "carry" && !(await ask({ title: `Send to the other ${count(to, "reader")}?`, body: "Those who already got it are left out.", yes: `Send to ${count(to, "reader")}` }))) return;
-    await run(to, does === "send");
+    if (o.ask && !(await ask({ ...o.ask, yes: `Send to ${count(to, "reader")}` }))) return;
+    await run(to, after, does === "send");
   };
 
   return (
@@ -85,16 +108,17 @@ export default function Next({ facts, subject, first }: { facts: Facts; subject:
       <div className="nl-say">
         {going ? (
           <div role="status">
-            <h2>{going.of ? `Sending to ${count(going.of, "reader")}` : "Closing it"}</h2>
+            <h2>Sending to {count(going.of, "reader")}</h2>
             <p>{going.done ? `${going.done.toLocaleString("en")} done. ` : ""}Each round of {facts.batch} takes up to a minute. Keep this page open; if you leave, you can carry on later.</p>
           </div>
         ) : <><h2>{o.title}</h2><p>{o.says}</p></>}
       </div>
       {going ? going.of > facts.batch && <Button disabled={stopping} onClick={() => { stop.current = true; setStopping(true); }}>{stopping ? "Stopping after this round" : "Stop after this round"}</Button>
-        : o.kind === "sending" ? <Again>Look again</Again> : (o.send || o.link) && (
+        : o.kind === "sending" ? <Again>Look again</Again> : (o.send || o.link || o.close) && (
           <div className="adm-actions">
             {o.link && <Link className={btn()} href={o.link.href}>{o.link.label}</Link>}
-            {o.send && <Button look="primary" icon="send" onClick={press}>{o.send.does === "send" ? `Send now to ${count(o.send.to, "reader")}` : o.send.does === "carry" ? `Carry on with ${count(o.send.to, "reader")}` : "Close it"}</Button>}
+            {o.close && <Button look={o.send || o.link ? undefined : "primary"} busy={closing} onClick={() => close(o.close!)}>Close it</Button>}
+            {o.send && <Button look="primary" icon="send" onClick={press}>{o.send.does === "send" ? "Send now to" : "Carry on with"} {count(o.send.to, "reader")}</Button>}
           </div>
         )}
       {going && <progress className="nl-bar" max={going.of || 1} value={going.done || undefined} aria-label="Readers written to" />}

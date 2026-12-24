@@ -68,6 +68,13 @@ export default function Inbox({ cards, nodes, show, mailWorks, oneArticle }: {
     el.focus({ preventScroll: true });
     if (scroll) el.scrollIntoView({ block: "nearest" });
   }, []);
+  // The message with “Undo” takes the focus away with it, so the comment that is back gets it.
+  const back = useRef<string | null>(null);
+  useEffect(() => {
+    if (!back.current || !list.current?.querySelector(`li[data-id="${back.current}"]:not([inert])`)) return;
+    if (document.activeElement === document.body) focusOn(back.current);
+    back.current = null;
+  }, [cards, moved, focusOn]);
   /** When cards leave, the one after them is next. */
   const goOn = (ids: string[]) => {
     const at = here.findIndex((c) => ids.includes(c.id));
@@ -122,14 +129,15 @@ export default function Inbox({ cards, nodes, show, mailWorks, oneArticle }: {
     toast(`${says}${along ? ` ${count(along, "reply", "replies")} under ${one ? "it" : "them"} ${along === 1 ? "is" : "are"} hidden too.` : ""}`, hidden ? "warn" : "ok", {
       label: "Undo",
       run: async () => {
-        const back = withReplies(before, ids);
-        mark(back);
+        const were = withReplies(before, ids);
+        back.current = ids[0];
+        mark(were);
         const failed = await putBack(before, ids);
         if (failed) {
-          mark(back.filter((n) => was.some((w) => w.id === n.id)), status);
+          mark(were.filter((n) => was.some((w) => w.id === n.id)), status);
           toast(`Could not undo it: ${failed}`, "bad");
         } else {
-          const old = back.find((n) => n.id === ids[0])!.status;
+          const old = were.find((n) => n.id === ids[0])!.status;
           await (one ? logActivity(sb, old, "comment", ids[0], nameOf(first)) : logActivity(sb, "bulk", "comment", null, `Put ${ids.length} comments back as they were`));
         }
         refresh();

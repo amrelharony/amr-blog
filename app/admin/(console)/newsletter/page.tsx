@@ -11,9 +11,9 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { readSettings } from "@/lib/admin/health";
 import { serviceOrNull } from "@/lib/admin/health-read";
-import { runState, type Facts, type Run } from "@/lib/admin/newsletter";
-import { BATCH, FROM } from "@/lib/newsletter/send";
-import { previewBulletin } from "@/lib/newsletter/preview";
+import { type Facts, type Run } from "@/lib/admin/newsletter";
+import { BATCH } from "@/lib/newsletter/send";
+import { FROM, previewBulletin } from "@/lib/newsletter/preview";
 
 export const metadata: Metadata = { title: "Newsletter" };
 export const dynamic = "force-dynamic";
@@ -29,7 +29,8 @@ async function pastRuns(sb: SupabaseClient): Promise<Run[]> {
 }
 
 async function articleMails(service: SupabaseClient): Promise<ArticleMail[]> {
-  const { data, error } = await service.from("article_notification_log").select("id,status,recipient_count,batch_remaining,created_at,sent_at,article:longform_articles(id,title)").order("created_at", { ascending: false }).limit(KEPT);
+  // A finished one that went to nobody is no email: nobody had asked, or the article was live before.
+  const { data, error } = await service.from("article_notification_log").select("id,status,recipient_count,batch_remaining,created_at,sent_at,article:longform_articles(id,title,published)").or("status.neq.sent,recipient_count.gt.0").order("created_at", { ascending: false }).limit(KEPT);
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as ArticleMail[];
 }
@@ -48,7 +49,7 @@ export default async function NewsletterPage() {
   ]);
   const shown = letter instanceof Error ? null : letter;
   const past = runs instanceof Error ? [] : runs;
-  const last = past.find((r) => runState(r, new Date().getTime()) === "sent");
+  const last = past.find((r) => r.status === "sent"), now = new Date().getTime();
 
   // The letter knows its articles by address only; the console needs their ids to open them.
   const slugs = shown?.articles.map((a) => a.slug) ?? [];
@@ -65,15 +66,15 @@ export default async function NewsletterPage() {
     <>
       <PageHead title="Newsletter" sub="The new articles in one email, on the 1st and the 15th of each month." />
       <div className="adm-stack">
-        {facts ? <Next facts={facts} subject={shown!.subject} first={!last} /> : (
+        {facts ? <Next facts={facts} subject={shown!.subject} first={!last} loaded={now} /> : (
           <Notice tone="bad" title={service ? "What comes next could not be read" : "The newsletter needs the site’s service key"} action={<Again>Try again</Again>}>
             {service ? `Nothing can be sent from here until it can. The database said: ${((runs instanceof Error ? runs : letter) as Error).message.slice(0, 200)}` : "Only that key may read who gets it. Add SUPABASE_SERVICE_ROLE_KEY in Vercel; it is in Supabase, under Settings, API Keys."}
           </Notice>
         )}
         <div className="nl">
           <div className="adm-stack">
-            {shown && entries.length > 0 && <Inside entries={entries} example={shown.example} since={last ? shown.since : null} />}
-            {!(runs instanceof Error) && <Past runs={past} mails={mails instanceof Error ? null : mails} instant={instant} most={KEPT} />}
+            {shown && entries.length > 0 && <Inside entries={entries} example={shown.example} since={last ? shown.since : past.length ? undefined : null} />}
+            {!(runs instanceof Error) && <Past runs={past} mails={mails instanceof Error ? null : mails} instant={instant} email={settings.email} most={KEPT} loaded={now} />}
           </div>
           {shown?.html ? <Letter html={shown.html} subject={shown.subject} from={FROM} example={shown.example} email={settings.email} /> : shown && (
             <Card title="The email"><p className="adm-row-s">It can be shown once the first article is live.</p></Card>

@@ -26,11 +26,14 @@
 .su-lab { display: none }
 .su-ask { width: 190px } .su-ask .adm-row-s { display: block; margin-top: 3px }
 .adm-table.su-table .su-do { width: 40px; padding-right: 0; text-align: right } .su-do .adm-menu { display: inline-block }
+/* At the bottom, so that choosing somebody does not move the list under the finger. */
 .su-sel {
-  position: sticky; top: 10px; z-index: 20; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; padding: 8px 8px 8px 14px;
-  background: var(--cardH); border: 1px solid var(--edge); border-radius: var(--r-s);
+  position: sticky; bottom: 20px; z-index: 20; display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin-top: 14px; padding: 6px 8px 6px 16px;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 13px; box-shadow: var(--lift); animation: adm-in .18s ease-out;
 }
-.su-sel b { font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums } .su-sel > :last-child { margin-left: auto }
+.su-sel b { font-weight: 600; font-size: 14.5px; white-space: nowrap; font-variant-numeric: tabular-nums }
+.su-sel .do { display: flex; flex-wrap: wrap; gap: 8px }
+.adm-shell:has(.su-sel) ~ .adm-toasts { bottom: 84px }
 
 .su-dom { display: grid; gap: 14px } .su-dom .adm-card-head { margin-bottom: 0 }
 .su-add { display: flex; gap: 8px } .su-add input { flex: 1; min-width: 0 }
@@ -60,6 +63,10 @@
   .su-table .su-who { flex: 1 0 100% }
   .su-table :is(.su-gets, .su-day) { font-size: 13.5px } .su-lab { display: inline }
   .su-ask { flex: 1 0 100%; width: auto } .su-ask .adm-btn { margin-top: 8px }
-  .su-sel { top: 62px } .su-sel .adm-menu { position: static } .su-sel .adm-menu > div { left: 0 }
+  .su-sel { bottom: calc(76px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr auto; gap: 0; width: auto; margin-inline: -8px; padding: 6px 8px }
+  .su-sel b { padding-left: 8px } .su-sel .su-wide { display: none }
+  .su-sel .do { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--border) }
+  .adm .su-sel .do .adm-btn { flex-direction: column; gap: 4px; width: 100%; min-height: 54px; padding: 0 2px; border: 0; font-size: 13px }
+  .adm-shell:has(.su-sel) ~ .adm-toasts { bottom: calc(200px + env(safe-area-inset-bottom)) }
   .su-doms { grid-template-columns: minmax(0, 1fr) } .su-doms > li:first-child { border-top: 0 }
 }

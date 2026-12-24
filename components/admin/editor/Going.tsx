@@ -1,6 +1,6 @@
 "use client";
 // The two windows an article passes on its way to readers: publishing now, and at a time.
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, use, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import Modal from "@/components/admin/Modal";
@@ -31,6 +31,19 @@ function useInstant(): number | null | false {
   return n;
 }
 
+const SHOULD = "It should be posted on LinkedIn at that job’s next run";
+
+/** What becomes of a new article on LinkedIn, going by how the job that posts there is doing. */
+function LinkedIn({ how }: { how: Setup["linkedin"] }) {
+  const verdict = use(how);
+  if (verdict === "bad") return (
+    <Fact icon="send" title="It will not reach LinkedIn for now">
+      The last run of the job that posts there failed. Once it works again, it still posts articles of the last two days. <Link className="adm-link" href="/admin/health#linkedin" target="_blank">What to do</Link>
+    </Fact>
+  );
+  return <Fact icon="send" title={verdict === "ok" ? "It is posted on LinkedIn at that job’s next run" : SHOULD}>That can take some hours.</Fact>;
+}
+
 export function PublishWindow({ open, ...rest }: { open: boolean; onClose: () => void; store: Store; setup: Setup; onPublish: (readers?: number) => void; onMissing: (id: CheckItem["id"]) => void }) {
   return open ? <Publish {...rest} /> : null;
 }
@@ -45,34 +58,34 @@ function Publish({ onClose, store, setup, onPublish, onMissing }: { onClose: () 
   const must = missing.filter((c) => c.must);
   const slug = slugOf(form);
   const seen = useStore(store, (s) => s.seen);
+  const old = seen || told !== null;
   const date = dateFor("publish", form, row, now, undefined, seen) ?? row?.created_at ?? "";
   const recent = now - Date.parse(date) < LINKEDIN_WINDOW_MS;
 
   return (
     <Modal open onClose={onClose} title={must.length ? "Not ready to publish" : "Publish this article?"} width={540} footer={
-      must.length ? <Button look="primary" autoFocus onClick={() => onMissing(must[0].id)}>{must[0].id === "title" ? "Go to the title" : "Go to the text"}</Button>
-        : <><Button look="quiet" onClick={onClose}>Not yet</Button><Button look="primary" icon="live" autoFocus onClick={() => onPublish(setup.email && readers !== null && readers !== false ? readers : undefined)}>Publish now</Button></>
+      must.length ? <Button look="primary" data-autofocus onClick={() => onMissing(must[0].id)}>{must[0].id === "title" ? "Go to the title" : "Go to the text"}</Button>
+        : <><Button look="quiet" onClick={onClose}>Not yet</Button><Button look="primary" icon="live" data-autofocus onClick={() => onPublish(setup.email && readers !== null && readers !== false ? readers : undefined)}>Publish now</Button></>
     }>
       {must.length ? <ul className="ed-steps">{must.map((c) => <Fact key={c.id} icon="bad" title={c.says} />)}</ul> : (
         <>
           <p className="ed-publish-title">{form.title.trim()}</p>
           <ul className="ed-steps">
             <Fact icon="link" title="Readers find it at"><span className="ed-url">{SITE.replace("https://", "")}/p/<b>{slug || "…"}</b></span></Fact>
-            <Fact icon="clock" title={`It is dated ${fmtDate(date)}`}>{seen && <KeepDate store={store} />}</Fact>
+            <Fact icon="clock" title={`It is dated ${fmtDate(date)}`}>{seen && <KeepDate store={store} later={false} />}</Fact>
             <Fact icon="mail" title={
-              told !== null ? "No email goes out"
-                : !setup.email ? "No email goes out"
-                  : readers === null ? "Counting the readers who get an email"
-                    : readers === false ? "Readers who asked for every new article get an email"
-                      : readers ? `${count(readers, "reader")} ${readers === 1 ? "gets" : "get"} an email` : "No email goes out"
+              old || !setup.email || readers === 0 ? "No email goes out"
+                : readers === null ? "Counting the readers who get an email"
+                  : readers === false ? "Readers who asked for every new article get an email"
+                    : `${count(readers, "reader")} ${readers === 1 ? "gets" : "get"} an email`
             }>
-              {told !== null ? (told ? `${count(told, "reader")} had one about this article before.` : "Its turn has passed: it was live before, when nobody had asked for one.")
+              {told ? `${count(told, "reader")} had one about this article before.` : old ? "It was live before, and only new articles are announced."
                 : !setup.email ? <>Sending email is not set up. <Link className="adm-link" href="/admin/health#email" target="_blank">What to do</Link></>
                   : readers === 0 ? "Nobody has asked to hear of every new article yet." : readers ? "They asked to hear of every new article." : ""}
             </Fact>
-            <Fact icon="send" title={row?.linkedin_posted ? "It is on LinkedIn already" : recent ? "It is posted on LinkedIn within the hour" : "It is not posted on LinkedIn"}>
-              {row?.linkedin_posted ? "It is not posted there again." : recent ? "" : "Only articles dated today are. Use today’s date to have it posted."}
-            </Fact>
+            {row?.linkedin_posted ? <Fact icon="send" title="It is on LinkedIn already">It is not posted there again.</Fact>
+              : !recent ? <Fact icon="send" title="It is not posted on LinkedIn">Only articles dated within the last two days are. Use today’s date to have it posted.</Fact>
+                : <Suspense fallback={<Fact icon="send" title={SHOULD} />}><LinkedIn how={setup.linkedin} /></Suspense>}
           </ul>
           {missing.length > 0 && (
             <div className="ed-missing">
@@ -86,11 +99,12 @@ function Publish({ onClose, store, setup, onPublish, onMissing }: { onClose: () 
   );
 }
 
-export function ScheduleWindow({ open, ...rest }: { open: boolean; onClose: () => void; store: Store; setup: Setup; onSchedule: (at: string) => void }) {
+export function ScheduleWindow({ open, ...rest }: { open: boolean; onClose: () => void; store: Store; setup: Setup; onSchedule: (at: string) => void; onMissing: (id: CheckItem["id"]) => void }) {
   return open ? <Schedule {...rest} /> : null;
 }
 
-function Schedule({ onClose, store, setup, onSchedule }: { onClose: () => void; store: Store; setup: Setup; onSchedule: (at: string) => void }) {
+function Schedule({ onClose, store, setup, onSchedule, onMissing }: { onClose: () => void; store: Store; setup: Setup; onSchedule: (at: string) => void; onMissing: (id: CheckItem["id"]) => void }) {
+  const must = useChecks(store).filter((c) => !c.ok && c.must);
   const row = useStore(store, (s) => s.row);
   const zone = useZone();
   const [quick] = useState(() => quickTimes(new Date()));
@@ -103,6 +117,14 @@ function Schedule({ onClose, store, setup, onSchedule }: { onClose: () => void; 
     setTried(true);
     if (at && !timeProblem(at, Date.now())) onSchedule(at);
   };
+  // It goes live by itself, so what it can't go live without has to be there now.
+  if (must.length) {
+    return (
+      <Modal open onClose={onClose} title="Not ready to schedule" width={520} footer={<Button look="primary" data-autofocus onClick={() => onMissing(must[0].id)}>{must[0].id === "title" ? "Go to the title" : "Go to the text"}</Button>}>
+        <ul className="ed-steps">{must.map((c) => <Fact key={c.id} icon="bad" title={c.says} />)}</ul>
+      </Modal>
+    );
+  }
   return (
     <Modal open onClose={onClose} title={row?.scheduled_at ? "Change the time" : "When should it go live?"} width={520} footer={
       <><Button look="quiet" onClick={onClose}>Cancel</Button><Button look="primary" icon="clock" onClick={go}>{row?.scheduled_at ? "Change the time" : "Schedule"}</Button></>
@@ -114,10 +136,10 @@ function Schedule({ onClose, store, setup, onSchedule }: { onClose: () => void; 
             return <button key={q.label} type="button" aria-pressed={at === iso} onClick={() => setAt(iso)}><b>{q.label}</b><span>{momentLabel(iso, zone, now).replace(/^\S+ /, "")}</span></button>;
           })}
         </div>
-        <Field label="Day and hour" htmlFor="ed-when" error={(tried || (at && problem)) && problem} hint={at && !problem ? `${momentLabel(at, zone, now)}, by the clock in ${zone.split("/").pop()?.replaceAll("_", " ")}. The job that publishes runs once an hour, so it can be up to an hour later.` : "In your own time."}>
-          <input id="ed-when" className="adm-input" type="datetime-local" value={toLocalInput(at)} min={toLocalInput(new Date(now).toISOString())} onChange={(e) => setAt(fromLocalInput(e.target.value))} />
+        <Field label="Day and hour" htmlFor="ed-when" error={(tried || (at && problem)) && problem} hint={at && !problem ? `${momentLabel(at, zone, now)}, by the clock in ${zone.split("/").pop()?.replaceAll("_", " ")}. The job that publishes does not run every hour, so it can be some hours later.` : "In your own time."}>
+          <input id="ed-when" data-autofocus className="adm-input" type="datetime-local" value={toLocalInput(at)} min={toLocalInput(new Date(now).toISOString())} onChange={(e) => setAt(fromLocalInput(e.target.value))} />
         </Field>
-        {seen && <div className="adm-field"><span className="adm-label">Date readers see</span><KeepDate store={store} /></div>}
+        {seen && <div className="adm-field"><span className="adm-label">Date readers see</span><KeepDate store={store} later /></div>}
         {!setup.cron && <Notice tone="warn" title="It will not go live by itself">The job that publishes is refused, because CRON_SECRET is not set. <Link className="adm-link" href="/admin/health#schedule" target="_blank">What to do</Link></Notice>}
       </form>
     </Modal>

@@ -2,13 +2,14 @@
 // The console's frame: the menu at the side, the bars on phones, the finder, and
 // what every page can call on: a passing message, a question, a guard on unsaved work.
 import { Suspense, createContext, use, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { NAV, NAV_ITEMS, isHere } from "@/lib/admin/nav";
 import Icon, { type IconName } from "./Icon";
 import Seal from "./Seal";
-import Modal from "./Modal";
+import Modal, { useTopWindow } from "./Modal";
 import Finder from "./Finder";
 import ThemePicker from "./ThemePicker";
 import { Button } from "./kit";
@@ -50,11 +51,36 @@ export interface Badges { comments: number; health: number }
 
 const TONE_ICON: Record<ToastTone, IconName> = { ok: "live", warn: "warn", bad: "bad", info: "info" };
 
+/** Whether an address is another page. A new article and a copy of one share the path. */
+const leaves = (to: { pathname: string; search: string }) => to.pathname + to.search !== location.pathname + location.search;
+
 /** How many things wait behind a menu item. Arrives after the page itself, which does not wait for it. */
 function Badge({ kind, from }: { kind: keyof Badges; from: Promise<Badges> }) {
   const n = use(from)[kind];
   if (!n) return null;
   return <span className="adm-badge" aria-label={kind === "comments" ? `${n} waiting` : `${n} to look at`}>{n > 99 ? "99+" : n}</span>;
+}
+
+/** The passing messages, in a corner above everything else. */
+function Shelf({ toasts, drop }: { toasts: Toast[]; drop: (id: number) => void }) {
+  const shelf = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = shelf.current;
+    if (!el?.showPopover || !el.isConnected) return;
+    if (el.matches(":popover-open")) el.hidePopover();
+    if (toasts.length) el.showPopover();
+  }, [toasts.length]);
+  return (
+    <div className="adm-toasts" ref={shelf} popover="manual" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} className={`adm-notice ${t.tone}`}>
+          <Icon name={TONE_ICON[t.tone]} size={18} />
+          <div>{t.text}{t.action && <> <button type="button" className="do" onClick={() => { t.action?.run(); drop(t.id); }}>{t.action.label}</button></>}</div>
+          <button type="button" aria-label="Close" onClick={() => drop(t.id)}><Icon name="close" size={16} /></button>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function Console({ badges, children }: { badges: Promise<Badges>; children: ReactNode }) {
@@ -67,7 +93,7 @@ export default function Console({ badges, children }: { badges: Promise<Badges>;
   const [typed, setTyped] = useState("");
   const guarded = useRef(false);
   const seq = useRef(0);
-  const shelf = useRef<HTMLDivElement>(null);
+  const top = useTopWindow();
 
   const drop = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
   const toast = useCallback<ConsoleTools["toast"]>((text, tone = "ok", action) => {
@@ -81,7 +107,7 @@ export default function Console({ badges, children }: { badges: Promise<Badges>;
   }), []);
   const guard = useCallback((on: boolean) => { guarded.current = on; }, []);
   const go = useCallback(async (href: string) => {
-    if (guarded.current && new URL(href, location.href).pathname !== location.pathname) {
+    if (guarded.current && leaves(new URL(href, location.href))) {
       if (!(await ask({ title: "Leave without saving?", body: "Your changes stay in this browser and are offered again when you come back to this page.", yes: "Leave", no: "Stay here" }))) return;
       guarded.current = false;
     }
@@ -94,14 +120,6 @@ export default function Console({ badges, children }: { badges: Promise<Badges>;
     setQuestion(null);
   };
 
-  // Messages sit above any open window.
-  useEffect(() => {
-    const el = shelf.current;
-    if (!el?.showPopover) return;
-    if (el.matches(":popover-open")) el.hidePopover();
-    if (toasts.length) el.showPopover();
-  }, [toasts.length, question]);
-
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k" && !e.defaultPrevented) {
@@ -113,7 +131,7 @@ export default function Console({ badges, children }: { badges: Promise<Badges>;
     const links = (e: MouseEvent) => {
       if (!guarded.current || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || a.target === "_blank" || a.origin !== location.origin || a.pathname === location.pathname) return;
+      if (!a || a.target === "_blank" || a.origin !== location.origin || !leaves(a)) return;
       e.preventDefault();
       e.stopPropagation();
       setMore(false);
@@ -204,33 +222,27 @@ export default function Console({ badges, children }: { badges: Promise<Badges>;
       </Modal>
       <Finder open={finding} onClose={() => setFinding(false)} go={go} />
 
-      <Modal open={!!question} onClose={() => answer(false)} title={question?.title ?? ""} width={460} footer={
+      <Modal open={!!question} onClose={() => answer(false)} title={question?.title ?? ""} width={460} describedBy="adm-question" footer={
         <>
-          <Button look="quiet" onClick={() => answer(false)}>{question?.no ?? "Cancel"}</Button>
-          <Button look={question?.danger ? ["danger", "primary"] : "primary"} autoFocus={!question?.type}
-            disabled={!!question?.type && typed.trim() !== question.type} onClick={() => answer(true)}>{question?.yes}</Button>
+          <Button look="quiet" data-autofocus={question?.danger && !question.type ? "" : undefined} onClick={() => answer(false)}>{question?.no ?? "Cancel"}</Button>
+          <Button look={question?.danger ? ["danger", "primary"] : "primary"} data-autofocus={question?.danger || question?.type ? undefined : ""}
+            type="submit" form="adm-question" disabled={!!question?.type && typed.trim() !== question.type}>{question?.yes}</Button>
         </>
       }>
-        <div className="adm-stack">
+        <form id="adm-question" className="adm-stack" onSubmit={(e) => { e.preventDefault(); answer(true); }}>
           {typeof question?.body === "string" ? <p style={{ color: "var(--sub)" }}>{question.body}</p> : question?.body}
           {question?.type && (
             <label className="adm-field">
               <span className="adm-label">Type {question.type} to go ahead</span>
-              <input className="adm-input" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus autoComplete="off" />
+              <input className="adm-input" value={typed} onChange={(e) => setTyped(e.target.value)} data-autofocus autoComplete="off" />
             </label>
           )}
-        </div>
+        </form>
       </Modal>
 
-      <div className="adm-toasts" ref={shelf} popover="manual" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className={`adm-notice ${t.tone}`}>
-            <Icon name={TONE_ICON[t.tone]} size={18} />
-            <div>{t.text}{t.action && <> <button type="button" className="do" onClick={() => { t.action?.run(); drop(t.id); }}>{t.action.label}</button></>}</div>
-            <button type="button" aria-label="Close" onClick={() => drop(t.id)}><Icon name="close" size={16} /></button>
-          </div>
-        ))}
-      </div>
+      {/* Two shelves: a screen reader only hears what arrives in a place that was already there. */}
+      <Shelf toasts={top ? [] : toasts} drop={drop} />
+      {top && createPortal(<Shelf toasts={toasts} drop={drop} />, top)}
     </Ctx.Provider>
   );
 }

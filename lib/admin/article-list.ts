@@ -1,5 +1,7 @@
 // The list of articles: what its address asks for, and what its rows say.
 import { categoryByLabel } from "@/lib/categories";
+import { LINKEDIN_WINDOW_MS } from "./article-save";
+import { neverLive } from "./articles";
 import { titleFilter } from "./search";
 import { LATE_AFTER_MS, articleState, type ArticleState } from "./status";
 import { count } from "./time";
@@ -43,11 +45,13 @@ const oneOf = <T extends string>(v: string, all: readonly T[]): T | "" => all.fi
 export const usualOrder = (s: Pick<ListState, "status" | "q">): Order =>
   s.q ? "match" : s.status === "scheduled" ? "due" : s.status === "draft" ? "edited" : "newest";
 export const orderOf = (s: ListState): Order => s.sort || usualOrder(s);
+/** The database moves `updated_at` with every visit too, so only what readers can't open yet is known by its last edit. */
+const editsShow = (s: Pick<ListState, "status">) => s.status === "draft" || s.status === "scheduled";
 /** The orders to choose from, the usual one first. */
-export const ordersFor = (s: ListState): Order[] => [usualOrder(s), ...SORTS.filter((o) => o !== usualOrder(s))];
+export const ordersFor = (s: ListState): Order[] => [usualOrder(s), ...SORTS.filter((o) => o !== usualOrder(s) && (o !== "edited" || editsShow(s)))];
 
 function tidy(s: ListState): ListState {
-  return { ...s, category: s.needs === "category" ? "" : s.category, sort: s.sort === usualOrder(s) ? "" : s.sort };
+  return { ...s, category: s.needs === "category" ? "" : s.category, sort: s.sort === usualOrder(s) || (s.sort === "edited" && !editsShow(s)) ? "" : s.sort };
 }
 
 /** Reads the address. Whatever it does not know counts as not asked for. */
@@ -154,10 +158,13 @@ export interface ArticleRow {
   tags: string[];
   excerpt: string;
   linkedin_posted: boolean;
+  /** Readers have had it, so it keeps its date when it comes back. */
+  seen: boolean;
   missing: Missing[];
 }
 
-export function toRow(a: StoredArticle, withoutText: ReadonlySet<string>, now = Date.now()): ArticleRow {
+/** `announced`: articles whose turn for an email to readers is over, which tells of those that were live without a single visit. */
+export function toRow(a: StoredArticle, withoutText: ReadonlySet<string>, now = Date.now(), announced: ReadonlySet<string> = new Set()): ArticleRow {
   const lacks: Record<Missing, boolean> = {
     text: withoutText.has(a.id), category: !a.category, excerpt: !a.excerpt?.trim(), summary: !a.tldr?.trim(), tags: !a.tags?.length,
   };
@@ -166,6 +173,7 @@ export function toRow(a: StoredArticle, withoutText: ReadonlySet<string>, now = 
     published: !!a.published, scheduled_at: a.scheduled_at, created_at: a.created_at, updated_at: a.updated_at,
     views: a.views ?? 0, category: a.category, tags: a.tags ?? [], excerpt: a.excerpt?.trim() ?? "", linkedin_posted: !!a.linkedin_posted,
     series: a.series_name?.trim() ? `${a.series_name.trim()}${a.series_order ? `, part\u00a0${a.series_order}` : ""}` : "",
+    seen: !neverLive(a) || announced.has(a.id),
     missing: (Object.keys(lacks) as Missing[]).filter((k) => lacks[k]),
   };
 }
@@ -223,4 +231,12 @@ export function nameOf(rows: Pick<ArticleRow, "title">[]): string {
   if (rows.length !== 1) return count(rows.length, "article");
   const title = [...rows[0].title];
   return `“${title.length > 70 ? `${title.slice(0, 68).join("").trimEnd()}…` : title.join("")}”`;
+}
+
+/** What publishing these leads to on LinkedIn: its job takes what is dated in the last two days, five at a time, when it works. */
+export function linkedinWords(rows: Pick<ArticleRow, "seen" | "linkedin_posted" | "created_at">[], now = Date.now()): string {
+  const n = rows.filter((r) => !r.linkedin_posted && (!r.seen || now - Date.parse(r.created_at) < LINKEDIN_WINDOW_MS)).length;
+  if (!n) return "";
+  const who = rows.length === 1 ? "It" : n === rows.length ? "They" : `${n} of them`;
+  return `${who} should also be posted on LinkedIn${n > 5 ? ", five at each run of that job" : " at that job’s next run"}.`;
 }

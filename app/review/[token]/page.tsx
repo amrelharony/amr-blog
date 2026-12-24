@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import When from "@/components/admin/When";
 import ReviewComments from "@/components/ReviewComments";
 import { serviceOrNull } from "@/lib/admin/health-read";
-import { isToken, openReview, type Review } from "@/lib/admin/reviews";
+import { signedToken } from "@/lib/admin/review-link";
+import { openReview, type Review } from "@/lib/admin/reviews";
 import { author } from "@/lib/community";
 import { readingTime } from "@/lib/format";
 import { logEvent } from "@/lib/log";
@@ -22,13 +23,14 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 /** Only the server can look behind a link: a draft is closed to everyone but the author and the service key. */
-async function behind(token: string): Promise<Review | { state: "closed" }> {
-  if (!isToken(token)) return { state: "unknown" };
+async function behind(link: string): Promise<Review | { state: "closed" }> {
   const service = serviceOrNull();
   if (!service) {
     logEvent("review.failed", { message: "SUPABASE_SERVICE_ROLE_KEY is not set" });
     return { state: "closed" };
   }
+  const token = signedToken(link);
+  if (!token) return { state: "unknown" };
   const review = await openReview(service, token);
   if (review.state === "failed") logEvent("review.failed", { message: review.why });
   return review;
@@ -55,8 +57,8 @@ const Sorry = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 export default async function ReviewPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
-  const review = await behind(token);
+  const { token: link } = await params; // with its signature
+  const review = await behind(link);
 
   if (review.state === "unknown") return <Sorry title="There is no draft behind this link">Check that the whole link was copied. If it was, ask the person who sent it to you for a new one.</Sorry>;
   if (review.state === "ended") return <Sorry title="This review link has ended">{review.ends ? <>It worked until <When at={review.ends} as="moment" />. </> : null}Ask the person who sent it to you for a new one if you would still like to read the draft.</Sorry>;
@@ -102,7 +104,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ token: 
         </div>
       </article>
 
-      <ReviewComments token={token} initial={remarks} />
+      <ReviewComments link={link} initial={remarks} />
     </Frame>
   );
 }

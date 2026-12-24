@@ -2,7 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TAG_VOCABULARY } from "@/lib/ai/tags";
 import { readSettings } from "@/lib/admin/health";
-import { serviceOrNull } from "@/lib/admin/health-read";
+import { health, serviceOrNull } from "@/lib/admin/health-read";
 import { EDITOR_COLUMNS, type Row } from "@/lib/admin/article-save";
 import { neverLive } from "@/lib/admin/articles";
 import type { Series, Setup } from "@/components/admin/editor/store";
@@ -38,6 +38,8 @@ export async function readSetup(sb: SupabaseClient): Promise<Setup> {
     series: [...names.values()].map((s) => ({ ...s, parts: s.parts.sort((a, b) => a - b) })),
     tags: [...spelled.values()].slice(0, 500),
     ai, cron, email,
+    // Only the publish window asks, so the page does not wait for GitHub.
+    linkedin: health(sb).then((checks) => checks.find((c) => c.id === "linkedin")?.verdict ?? "unknown", () => "unknown" as const),
   };
 }
 

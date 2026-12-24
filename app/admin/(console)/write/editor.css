@@ -18,8 +18,8 @@ html:has(.ed) { scroll-padding: 128px 0 30vh }
 .ed-side-buttons { display: flex; flex: 1 1 0; justify-content: flex-end }
 .ed-do { display: flex; gap: 8px; flex: none }
 .ed-both { display: flex }
-.ed .ed-both > .adm-btn { border-start-end-radius: 0; border-end-end-radius: 0 }
-.ed-both:has(> .adm-btn:disabled) > .adm-menu { opacity: .55; pointer-events: none }
+.ed .ed-both > .adm-btn:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0 }
+.ed-both:has(> .adm-btn:is(:disabled, [aria-busy])) > .adm-menu { opacity: .55; pointer-events: none }
 .ed .ed-both > .adm-menu > .adm-btn { border-start-start-radius: 0; border-end-start-radius: 0; width: 36px; border-left-color: color-mix(in srgb, var(--on-accent) 28%, var(--accent)) }
 
 /* ── The page: text in the middle, everything else at its right ── */
@@ -270,8 +270,7 @@ html:has(.ed[data-focus]) .adm-shell { display: block }
   .ed-do { position: fixed; z-index: 1; inset: auto 0 0; gap: 10px; padding: 9px 16px calc(9px + env(safe-area-inset-bottom)); background: var(--side); border-top: 1px solid var(--border) }
   .ed-do > * { flex: 1 }
   .ed-both > .adm-btn { flex: 1 }
-  .ed-both:has(> .adm-btn:disabled) > .adm-menu { opacity: .55; pointer-events: none }
-.ed .ed-both > .adm-menu > .adm-btn { width: 48px }
+  .ed .ed-both > .adm-menu > .adm-btn { width: 48px }
   .ed-do .adm-menu > div { top: auto; bottom: calc(100% + 8px) }
 
   .ed .ed-desk, .ed[data-view] .ed-desk { grid-template-columns: minmax(0, 1fr) }

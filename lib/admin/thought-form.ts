@@ -180,6 +180,12 @@ export function pollChange(saved: Poll | null, form: PollForm | null): PollChang
 export const votesKept = (saved: Poll | null, form: PollForm | null) =>
   (form?.answers ?? []).reduce((n, a) => n + (a.from != null && a.text.trim() ? saved?.options[a.from]?.votes || 0 : 0), 0);
 
+/** What a changed poll costs in votes, and whether that has to be asked. `now` is the poll freshly read, since readers go on voting while the page is open. */
+export function votesAtStake(how: PollChange, now: Poll | null, form: PollForm | null): { ask: "" | "answers" | "removed"; votes: number; kept: number } {
+  const votes = votesOf(now);
+  return { ask: votes && (how === "answers" || how === "removed") ? how : "", votes, kept: votesKept(now, form) };
+}
+
 /** The poll to save. With `keep`, each answer takes along the votes it has in `saved`, which should be freshly read. */
 export function toPoll(form: PollForm | null, saved: Poll | null = null, keep = false): Poll | null {
   if (!form) return null;

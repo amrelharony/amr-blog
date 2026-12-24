@@ -6,13 +6,27 @@ import When, { useNow } from "@/components/admin/When";
 import { Button, Empty, Notice, Skeleton } from "@/components/admin/kit";
 import { NO_NAME, byEnd, type Remark, type ReviewLink, type ReviewLinks } from "@/lib/admin/reviews";
 import { count } from "@/lib/admin/time";
-import { getBrowserClient } from "@/lib/supabase/browser";
 import "./windows.css";
 
-const WEEK = 7 * 86_400_000;
 const never = () => () => {};
-const address = (token: string) => `${location.origin}/review/${token}`;
+const NO_SITE = "there is no connection to the site.";
 const copy = (text: string) => (navigator.clipboard ? navigator.clipboard.writeText(text).then(() => true, () => false) : Promise.resolve(false));
+/** Copies a text that is still on its way. Safari only allows copying that starts with the press itself, so it is handed the promise. */
+const copySoon = async (text: Promise<string>) => {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then((t) => new Blob([t], { type: "text/plain" })) })]);
+    return true;
+  } catch {
+    return text.then(copy, () => false); // older browsers, which don't take promises
+  }
+};
+/** Makes a link, or says why it can't. */
+async function newLink(article: string): Promise<ReviewLink> {
+  const r = await fetch("/api/review", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ article }) }).catch(() => null);
+  const said = (await r?.json().catch(() => null)) as (ReviewLink & { error?: string }) | null;
+  if (!said?.path) throw new Error(said?.error ?? NO_SITE);
+  return said;
+}
 
 export default function Reviews({ open, onClose, articleId }: { open: boolean; onClose: () => void; articleId: string }) {
   return (
@@ -57,14 +71,13 @@ function Links({ articleId }: { articleId: string }) {
   const past = useMemo(() => ended.flatMap((l) => l.remarks).sort((a, b) => Date.parse(b.at ?? "") - Date.parse(a.at ?? "") || 0), [ended]);
 
   const make = async () => {
-    const token = crypto.randomUUID();
     setMaking(true);
-    // Copied at once: some browsers only allow it right after the press.
-    const [copied, { error }] = await Promise.all([copy(address(token)), getBrowserClient().rpc("create_review_link", { p_article_id: articleId, p_token: token })]);
+    const made = newLink(articleId);
+    const copied = await copySoon(made.then((l) => location.origin + l.path));
+    const link = await made.catch((e: Error) => e);
     setMaking(false);
-    if (error) return toast(`Could not make a link: ${error.message}`, "bad");
-    const at = Date.now();
-    setFresh((all) => [{ token, made: new Date(at).toISOString(), ends: new Date(at + WEEK).toISOString(), remarks: [] }, ...all]);
+    if (link instanceof Error) return toast(`Could not make a link: ${link.message}`, "bad");
+    setFresh((all) => [link, ...all]);
     toast(copied ? "Link copied. It works for 7 days." : "The link is ready. It works for 7 days.");
     again();
   };
@@ -73,7 +86,7 @@ function Links({ articleId }: { articleId: string }) {
     if (!(await ask({ title: "End this link now?", body: "Whoever has it can no longer open the draft. The feedback stays here.", yes: "End the link", danger: true }))) return;
     const r = await fetch("/api/review", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: link.token }) }).catch(() => null);
     const said = (await r?.json().catch(() => null)) as { ended?: string; error?: string } | null;
-    if (!said?.ended) return toast(`Could not end the link: ${said?.error ?? "there is no connection to the site."}`, "bad");
+    if (!said?.ended) return toast(`Could not end the link: ${said?.error ?? NO_SITE}`, "bad");
     const over = (all: ReviewLink[]) => all.map((l) => (l.token === link.token ? { ...l, ends: said.ended! } : l));
     setFresh(over);
     setRead((old) => old && { ...old, links: over(old.links) });
@@ -82,14 +95,14 @@ function Links({ articleId }: { articleId: string }) {
 
   if (!read) return <div className="adm-stack" aria-busy="true"><span className="adm-vh">Loading</span><Skeleton h={48} /><Skeleton h={132} /></div>;
 
-  const button = <Button look="primary" icon="link" busy={making} onClick={make}>{open.length ? "Make another link" : "Make a link"}</Button>;
+  const button = read.opens && <Button look="primary" icon="link" busy={making} onClick={make}>{open.length ? "Make another link" : "Make a link"}</Button>;
   return (
     <div className="adm-stack">
       {!read.opens && (
         <Notice tone="warn" title="Review links do not open yet">The site needs its service key to show a draft to someone who is not signed in. Add SUPABASE_SERVICE_ROLE_KEY in Vercel; it is in Supabase, under Settings, API Keys.</Notice>
       )}
       {failed && (
-        <Notice tone="warn" title="Earlier links could not be read" action={<Button small onClick={again}>Try again</Button>}>You can still make a new one. {failed}</Notice>
+        <Notice tone="warn" title="Earlier links could not be read" action={<Button small onClick={again}>Try again</Button>}>{read.opens && "You can still make a new one. "}{failed}</Notice>
       )}
       {open.length ? (
         <>
@@ -110,15 +123,15 @@ function Open({ link, onEnd }: { link: ReviewLink; onEnd?: () => void }) {
   const { toast } = useConsole();
   const field = useRef<HTMLInputElement>(null);
   const shares = useSyncExternalStore(never, () => typeof navigator.share === "function", () => false);
-  const url = address(link.token), newest = [...link.remarks].reverse();
+  const url = link.path && location.origin + link.path, newest = [...link.remarks].reverse();
 
-  const take = async () => {
+  const take = async (url: string) => {
     if (await copy(url)) return toast("Link copied.");
     field.current?.focus();
     field.current?.select();
     toast("This browser does not allow copying from here. The link is selected, so copy it yourself.", "warn");
   };
-  const share = () => navigator.share({ title: "A draft to read", url }).catch((e: Error) => { if (e.name !== "AbortError") toast("This browser could not share the link. Copy it instead.", "bad"); });
+  const share = (url: string) => navigator.share({ title: "A draft to read", url }).catch((e: Error) => { if (e.name !== "AbortError") toast("This browser could not share the link. Copy it instead.", "bad"); });
 
   return (
     <li>
@@ -126,11 +139,13 @@ function Open({ link, onEnd }: { link: ReviewLink; onEnd?: () => void }) {
         <p><b>Made <When at={link.made} as="ago" /></b><span>Works until <When at={link.ends} as="moment" /></span></p>
         {onEnd && <Button look="quiet" small onClick={onEnd}>End it now</Button>}
       </div>
-      <div className="ew-link">
-        <input ref={field} className="adm-input" readOnly value={url} aria-label="Review link" onFocus={(e) => e.currentTarget.select()} />
-        <Button icon="copy" onClick={take}><span>Copy</span></Button>
-        {shares && <Button icon="send" onClick={share}><span>Share</span></Button>}
-      </div>
+      {url && (
+        <div className="ew-link">
+          <input ref={field} className="adm-input" readOnly value={url} aria-label="Review link" onFocus={(e) => e.currentTarget.select()} />
+          <Button icon="copy" onClick={() => take(url)}><span>Copy</span></Button>
+          {shares && <Button icon="send" onClick={() => share(url)}><span>Share</span></Button>}
+        </div>
+      )}
       {newest.length ? <><h3>{count(newest.length, "remark")}</h3><Remarks of={newest} /></> : <p className="ew-none">Nobody has left feedback yet.</p>}
     </li>
   );

@@ -41,6 +41,11 @@ function Composer({ live }: { live: boolean }) {
     setDoing(null);
     if (!ok) return;
     reset();
+    // The form shrinks, which on a phone can leave one far down the list and past the new thought.
+    requestAnimationFrame(() => {
+      const list = document.getElementById("your-thoughts");
+      if (list && list.getBoundingClientRect().top < 80) list.scrollIntoView();
+    });
     if (as === "publish") toast("Published. Readers can see it now.", "ok", seeOnSite);
     else toast(as === "draft" ? "Saved as a draft." : `Scheduled for ${momentLabel(at, Intl.DateTimeFormat().resolvedOptions().timeZone)}.`);
   };
@@ -54,7 +59,7 @@ function Composer({ live }: { live: boolean }) {
           <Timing form={form} onChange={(f) => { setForm(f); setProblems({}); }} error={problems.at} />
           <div className="adm-actions">
             {restored && dirty && <span className="adm-row-s th-kept">Kept from your last visit.</span>}
-            {dirty && <Button look="quiet" disabled={!!doing} onClick={() => { const was = form; reset(); setProblems({}); toast("Cleared.", "info", { label: "Undo", run: () => setForm(was) }); }}>Clear</Button>}
+            {dirty && <Button look="quiet" disabled={!!doing} onClick={(e) => { const was = form; (e.currentTarget.nextElementSibling as HTMLElement).focus(); reset(); setProblems({}); toast("Cleared.", "info", { label: "Undo", run: () => setForm(was) }); }}>Clear</Button>}
             <Button busy={doing === "draft"} disabled={!!doing} onClick={() => save("draft")}>Save as draft</Button>
             <Button type="submit" look="primary" icon={form.later ? "clock" : "send"} busy={doing === "go"} disabled={!!doing}>{form.later ? label : "Publish now"}</Button>
           </div>

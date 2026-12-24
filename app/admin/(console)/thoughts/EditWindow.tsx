@@ -4,7 +4,7 @@ import { useConsole } from "@/components/admin/Console";
 import Modal from "@/components/admin/Modal";
 import { Button } from "@/components/admin/kit";
 import { count, fromLocalInput, momentLabel, toLocalInput } from "@/lib/admin/time";
-import { check, fromThought, outOn, placement, pollChange, toPoll, votesKept, votesOf, type Problems, type ThoughtRow } from "@/lib/admin/thought-form";
+import { check, fromThought, outOn, placement, pollChange, toPoll, votesAtStake, type Problems, type ThoughtRow } from "@/lib/admin/thought-form";
 import type { Poll } from "@/lib/types";
 import WriteBox from "./WriteBox";
 import Timing, { useScheduleLabel } from "./Timing";
@@ -22,11 +22,12 @@ export default function EditWindow({ thought: t, onDone }: { thought: ThoughtRow
   const [open, setOpen] = useState(true);
   const [problems, setProblems] = useState<Problems>({});
   const [doing, setDoing] = useState<"go" | "draft" | null>(null);
-  const [asking, setAsking] = useState<{ done: (v: Votes) => void } | null>(null);
+  const [asking, setAsking] = useState<{ votes: number; kept: number; done: (v: Votes) => void } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
   const label = useScheduleLabel(form.at);
   const live = t.state === "live";
-  const votes = votesOf(t.poll), kept = votesKept(t.poll, form.poll);
+  const { votes, kept } = asking ?? { votes: 0, kept: 0 };
 
   useEffect(() => {
     guard(dirty);
@@ -41,26 +42,32 @@ export default function EditWindow({ thought: t, onDone }: { thought: ThoughtRow
     onDone();
   };
 
+  /** The poll with the votes it has now. False when it can't be read. */
+  const pollNow = async (): Promise<Poll | null | false> => {
+    const { data, error } = await sb.from("microblog").select("poll").eq("id", t.id).single();
+    if (!error) return data.poll as Poll | null;
+    toast(`Could not save the changes: ${because(error)}`, "bad");
+    return false;
+  };
+
   /** The poll to save, asking first when votes are at stake. Undefined: nothing to change. False: called off. */
   const pollToSave = async (): Promise<Poll | null | undefined | false> => {
     const how = pollChange(t.poll, form.poll);
     if (how === "none") return undefined;
-    let keep = true;
-    if (votes && how === "removed" && !(await ask({ title: `Remove the poll and its ${count(votes, "vote")}?`, body: "The votes can’t be brought back.", yes: "Remove the poll", danger: true }))) return false;
-    if (votes && how === "answers") {
-      const say = await new Promise<Votes>((done) => setAsking({ done }));
+    if (how === "new") return toPoll(form.poll);
+    let now = await pollNow();
+    if (now === false) return false;
+    const stake = votesAtStake(how, now, form.poll);
+    if (stake.ask === "removed" && !(await ask({ title: `Remove the poll and its ${count(stake.votes, "vote")}?`, body: "The votes can’t be brought back.", yes: "Remove the poll", danger: true }))) return false;
+    if (stake.ask === "answers") {
+      const say = await new Promise<Votes>((done) => setAsking({ ...stake, done }));
       setAsking(null);
       if (!say) return false;
-      keep = say === "keep";
+      if (say === "zero") return toPoll(form.poll);
+      now = await pollNow(); // the question may have been open for a while
+      if (now === false) return false;
     }
-    if (!votes || !keep || !form.poll) return toPoll(form.poll);
-    // Readers may have voted since this page was loaded.
-    const { data, error } = await sb.from("microblog").select("poll").eq("id", t.id).single();
-    if (error) {
-      toast(`Could not save the changes: ${because(error)}`, "bad");
-      return false;
-    }
-    return toPoll(form.poll, data.poll as Poll | null, true);
+    return toPoll(form.poll, now, true);
   };
 
   const save = async (as: "publish" | "schedule" | "draft") => {
@@ -98,9 +105,9 @@ export default function EditWindow({ thought: t, onDone }: { thought: ThoughtRow
         </div>
       }>
         {restored && dirty && (
-          <p className="th-back">These are changes you made before and did not save. <button type="button" className="adm-link" onClick={reset}>Show the saved thought</button></p>
+          <p className="th-back">These are changes you made before and did not save. <button type="button" className="adm-link" onClick={() => { reset(); fields.current?.focus(); }}>Show the saved thought</button></p>
         )}
-        <div onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !((live || sameTime) && !dirty)) { e.preventDefault(); main(); } }}>
+        <div ref={fields} tabIndex={-1} style={{ outline: 0 }} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !((live || sameTime) && !dirty)) { e.preventDefault(); main(); } }}>
           <WriteBox id={`edit-${t.id}`} box={box} form={form} onChange={(f) => { setForm(f); setProblems({}); }} problems={problems} saved={t.poll} pinned={t.pinned} />
         </div>
       </Modal>
@@ -109,7 +116,7 @@ export default function EditWindow({ thought: t, onDone }: { thought: ThoughtRow
         <>
           <Button look="quiet" onClick={() => asking?.done(null)}>Go back</Button>
           <Button look="danger" onClick={() => asking?.done("zero")}>Start at zero</Button>
-          {kept > 0 && <Button look="primary" autoFocus onClick={() => asking?.done("keep")}>{kept === votes ? "Keep the votes" : `Keep ${count(kept, "vote")}`}</Button>}
+          {kept > 0 && <Button look="primary" data-autofocus onClick={() => asking?.done("keep")}>{kept === votes ? "Keep the votes" : `Keep ${count(kept, "vote")}`}</Button>}
         </>
       }>
         <div className="adm-stack" style={{ gap: 10 }}>

@@ -11,10 +11,9 @@ import Plate from "./Plate";
 import type { Work } from "./work";
 
 function Actions({ row, work }: { row: ArticleRow; work: Work }) {
-  if (work.busy.has(row.id)) return <span className="ar-menu"><span className="adm-spin" role="status" aria-label="Saving" /></span>;
   return (
     <span className="ar-menu">
-      <Menu label={`More for “${row.title}”`} small>
+      <Menu label={`More for “${row.title}”`} small busy={work.busy.has(row.id)}>
         <Link href={`/admin/write/${row.id}`} prefetch={false}><Icon name="write" size={17} />Edit</Link>
         {row.published && <a href={`/p/${row.slug}`} target="_blank" rel="noopener"><Icon name="out" size={17} />Open on the site</a>}
         {row.state !== "draft" && <button type="button" onClick={() => void work.copyLink(row)}><Icon name="link" size={17} />Copy the link</button>}
@@ -36,7 +35,7 @@ export default function Row({ row, state, order, work, chosen, leaving, picking,
   chosen: boolean;
   /** Folding away, because it no longer belongs here. */
   leaving: boolean;
-  /** On phones: a press anywhere on the card selects it. */
+  /** On phones: a press anywhere on the card chooses it. */
   picking: boolean;
   /** The row that the number keys are for. */
   current: boolean;
@@ -48,12 +47,12 @@ export default function Row({ row, state, order, work, chosen, leaving, picking,
   const look = ARTICLE_STATE[row.state];
   const lacks = missingWords(row.missing);
   const status = <Status tone={look.tone} icon={look.icon}>{look.label}</Status>;
-  const edited = order === "edited" || row.state === "draft";
+  const edited = !row.published && (order === "edited" || row.state === "draft");
   return (
     <li className={`ar-row ${leaving ? "leaving" : ""} ${chosen ? "chosen" : ""} ${current ? "now" : ""}`} inert={leaving} onFocus={() => onHere(row.id)}>
       <div className={`ar-in ${state.status === "live" || state.status === "draft" ? "ar-same" : ""}`}>
         <label className="ar-check">
-          <input type="checkbox" checked={chosen} aria-label={`Select “${row.title}”`}
+          <input type="checkbox" checked={chosen} aria-label={`Choose “${row.title}”`}
             onChange={(e) => onPick(row.id, e.target.checked, (e.nativeEvent as globalThis.MouseEvent).shiftKey)} />
         </label>
         <Link className="ar-link" id={`ar-${row.id}`} href={`/admin/write/${row.id}`} prefetch={false} aria-labelledby={`ar-t-${row.id}`} aria-describedby={`ar-s-${row.id}`}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Poll } from "@/lib/types";
 import {
   EMPTY, check, fromThought, listHtml, mark, nameOf, outOn, placement, pollChange, previewHtml, putVideo, reactionsOf,
-  readPollCode, readShow, same, toPoll, videoId, votesKept, type Change, type PollForm, type ThoughtForm,
+  readPollCode, readShow, same, toPoll, videoId, votesAtStake, votesKept, type Change, type PollForm, type ThoughtForm,
 } from "./thought-form";
 
 const NOW = Date.parse("2026-12-24T10:00:00Z");
@@ -142,6 +142,25 @@ describe("votes", () => {
     expect(toPoll(form, POLL, true)).toEqual({ question: "Q", options: [{ text: "Legacy systems", votes: 29 }, { text: "New", votes: 0 }] });
     expect(toPoll(form, POLL)?.options[0].votes).toBe(0);
     expect(toPoll({ question: " ", answers: [] })).toBeNull();
+  });
+});
+
+describe("votes that came in after the page was loaded", () => {
+  const loaded: Poll = { question: "Slowst?", options: [{ text: "Approvals", votes: 0 }, { text: "Legacy", votes: 0 }] };
+  it("are kept without a question when only the wording of the question changes", () => {
+    const how = pollChange(loaded, FORM);
+    expect(how).toBe("question");
+    expect(votesAtStake(how, POLL, FORM)).toEqual({ ask: "", votes: 70, kept: 70 });
+    expect(toPoll(FORM, POLL, true)).toEqual(POLL);
+  });
+  it("are asked about when an answer changes or the poll goes", () => {
+    const form: PollForm = { question: "Slowst?", answers: [{ key: 1, text: "Approvals", from: 0 }, { key: 3, text: "Other" }] };
+    expect(votesAtStake(pollChange(loaded, form), POLL, form)).toEqual({ ask: "answers", votes: 70, kept: 41 });
+    expect(votesAtStake(pollChange(loaded, null), POLL, null)).toEqual({ ask: "removed", votes: 70, kept: 0 });
+  });
+  it("need no question when there are none", () => {
+    expect(votesAtStake("removed", loaded, null).ask).toBe("");
+    expect(votesAtStake("answers", null, FORM).ask).toBe("");
   });
 });
 

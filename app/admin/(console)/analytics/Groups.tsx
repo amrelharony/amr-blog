@@ -1,11 +1,11 @@
 "use client";
-// Categories and topics: how much each is read, and how much an article on it is read.
+// Categories and tags: how much each is read, and how much an article with it is read.
 // Two amounts of different size, so each has its own row of bars and its own scale.
 import { useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { Card } from "@/components/admin/kit";
 import { categoryByLabel } from "@/lib/categories";
-import { LEAST_ARTICLES, eachLabel, topTopics, type Group } from "@/lib/admin/analytics";
+import { LEAST_ARTICLES, eachLabel, topTags, type Group } from "@/lib/admin/analytics";
 import { count } from "@/lib/admin/time";
 
 const Bar = ({ value, most, second }: { value: number; most: number; second?: boolean }) =>
@@ -27,7 +27,7 @@ function Amounts({ groups, caption, first, link }: {
       <tbody>
         {groups.map((g) => (
           <tr key={g.name ?? ""}>
-            <th scope="row">{link(g, <>{g.name ?? "Uncategorised"}<small>{count(g.articles, "live article")}</small></>)}</th>
+            <th scope="row">{link(g, <>{g.name ?? "No category"}<small>{count(g.articles, "live article")}</small></>)}</th>
             <td>{g.visits.toLocaleString("en")}<Bar value={g.visits} most={visits} /></td>
             <td>{g.articles ? eachLabel(g.each) : "None"}<Bar value={g.each} most={each} second /></td>
           </tr>
@@ -50,29 +50,31 @@ export function Categories({ groups, average, days }: { groups: Group[]; average
     <Card title="By category" sub={bestSay(best, average, days, "in")}>
       <Amounts groups={groups} first="Category" caption="Visits by category, and visits per live article in each"
         link={(g, inside) => (g.name === null ? <Link href="/admin/articles?status=live&needs=category">{inside}</Link>
-          : categoryByLabel(g.name) ? <Link href={`/admin/articles?category=${encodeURIComponent(g.name)}`}>{inside}</Link> : inside)} />
+          : categoryByLabel(g.name) ? <Link href={`/admin/articles?status=live&category=${encodeURIComponent(g.name)}`}>{inside}</Link> : inside)} />
     </Card>
   );
 }
 
-export function Topics({ groups, average, days }: { groups: Group[]; /** Visits an average live article had. */ average: number; days: number }) {
+export function Tags({ groups, average, days }: { groups: Group[]; /** Visits an average live article had. */ average: number; days: number }) {
   const [by, setBy] = useState<"visits" | "each">("visits");
-  const shown = topTopics(groups, by);
+  const shown = topTags(groups, by, 16); // analytics.css shows as many as there is room for
   const [top] = shown;
   return (
-    <Card title="By topic"
+    <Card title="By tag"
       action={
-        <div className="adm-seg" role="group" aria-label="Order of the topics">
+        <div className="adm-seg" role="group" aria-label="Order of the tags">
           <button type="button" aria-pressed={by === "visits"} onClick={() => setBy("visits")}>Most visits</button>
           <button type="button" aria-pressed={by === "each"} onClick={() => setBy("each")}>Most per article</button>
         </div>
       }
-      sub={by === "visits" ? "An article counts for each of its topics."
-        : [bestSay(top, average, days, "on"), `Topics with at least ${LEAST_ARTICLES} live articles.`].filter(Boolean).join(" ")}>
+      sub={by === "visits" ? "An article counts for each of its tags."
+        : [bestSay(top, average, days, "on"), `Tags with at least ${LEAST_ARTICLES} live articles.`].filter(Boolean).join(" ")}>
       {shown.length ? (
-        <Amounts groups={shown} first="Topic" caption={by === "visits" ? "The topics with the most visits" : `The topics with the most visits per article, of those with at least ${LEAST_ARTICLES} articles`}
-          link={(g, inside) => <a href={`/tag/${encodeURIComponent(g.name!)}`} target="_blank" rel="noopener">{inside}<span className="adm-vh"> (opens the site)</span></a>} />
-      ) : <p className="adm-row-s">{by === "visits" ? "No article with a topic was opened in these days." : `No topic with at least ${LEAST_ARTICLES} live articles was read in these days.`}</p>}
+        <div className="an-fill" style={{ "--n": Math.min(shown.length, 8) } as CSSProperties}>
+          <Amounts groups={shown} first="Tag" caption={by === "visits" ? "The tags with the most visits" : `The tags with the most visits per article, of those with at least ${LEAST_ARTICLES} articles`}
+            link={(g, inside) => <a href={`/tag/${encodeURIComponent(g.name!)}`} target="_blank" rel="noopener">{inside}<span className="adm-vh"> (opens the site)</span></a>} />
+        </div>
+      ) : <p className="adm-row-s">{by === "visits" ? "No article with a tag was opened in these days." : `No tag with at least ${LEAST_ARTICLES} live articles was read in these days.`}</p>}
     </Card>
   );
 }

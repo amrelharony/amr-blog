@@ -94,6 +94,15 @@ export function asSaved(form: Form, key: keyof Form): string {
 export const changed = (a: Form, b: Form): (keyof Form)[] => FIELDS.map(([key]) => key).filter((key) => asSaved(a, key) !== asSaved(b, key));
 export const isSame = (a: Form, b: Form): boolean => a === b || FIELDS.every(([key]) => asSaved(a, key) === asSaved(b, key));
 
+/** What was typed here, laid over what another tab or device saved since `base`. */
+export const merged = (base: Form, mine: Form, theirs: Form): Form => ({ ...theirs, ...Object.fromEntries(changed(base, mine).map((key) => [key, mine[key]])) });
+
+/** The fields that both sides changed, each in its own way. */
+export function contested(base: Form, mine: Form, theirs: Form): (keyof Form)[] {
+  const there = changed(base, theirs), differ = changed(mine, theirs);
+  return changed(base, mine).filter((key) => there.includes(key) && differ.includes(key));
+}
+
 /** `save` keeps the article where it stands; the others move it. */
 export type Mode = "save" | "publish" | "schedule" | "draft";
 
@@ -144,11 +153,12 @@ export function verbFor(mode: Mode, before: Pick<Row, "published" | "scheduled_a
 }
 
 /**
- * Whether someone else changed the words since they were loaded. `updated_at` alone can't
- * tell: every visit to a live article counts a view, and that moves it too.
+ * Whether an article is still as it was loaded, in its words and where it stands. `updated_at`
+ * can't tell: every visit to a live article counts a view, and that moves it too.
  */
-export const changedElsewhere = (loaded: { base: Form; updated_at: string }, now: Row): boolean =>
-  now.updated_at !== loaded.updated_at && !isSame(loaded.base, formFrom(now));
+export const unmoved = (loaded: Row, now: Row): boolean =>
+  !!loaded.published === !!now.published && loaded.scheduled_at === now.scheduled_at && loaded.created_at === now.created_at
+  && loaded.linkedin_posted === now.linkedin_posted && isSame(formFrom(loaded), formFrom(now));
 
 /** Pages of tags that were taken off have to drop the article, so old and new ones are made again. */
 export const tagsToRefresh = (before: string[] | null | undefined, after: string[]) => [...new Set([...after, ...(before ?? [])])];
@@ -174,7 +184,7 @@ export function timeProblem(at: string | null, now: number): string | null {
 }
 
 /** How far back the LinkedIn job looks (scripts/publish-linkedin.mjs). */
-export const LINKEDIN_WINDOW_MS = 6 * 3_600_000;
+export const LINKEDIN_WINDOW_MS = 48 * 3_600_000;
 
 // ── What the browser keeps ──
 
@@ -184,6 +194,8 @@ export interface Draft {
   form: Form;
   /** When it was typed, in milliseconds; 0 when not known. */
   at: number;
+  /** The open editor it was typed in. Each editor only ever replaces its own. */
+  by?: string;
 }
 
 const text = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
@@ -209,15 +221,25 @@ export function readDrafts(raw: string | null): Draft[] {
   if (!raw) return [];
   try {
     const one = (v: unknown): Draft[] => {
-      const d = v as { form?: unknown; at?: unknown } | null;
+      const d = v as { form?: unknown; at?: unknown; by?: unknown } | null;
       const form = readForm(d?.form);
-      return form ? [{ form, at: typeof d?.at === "number" ? d.at : 0 }] : [];
+      return form ? [{ form, at: typeof d?.at === "number" ? d.at : 0, ...(typeof d?.by === "string" && { by: d.by }) }] : [];
     };
     const kept = JSON.parse(raw) as { waiting?: unknown } | null;
     return [...one(kept), ...(Array.isArray(kept?.waiting) ? kept.waiting.flatMap(one) : [])];
   } catch {
     return [];
   }
+}
+
+/**
+ * The texts to keep under a key when one editor writes there and others may have it open too.
+ * `mine` are the texts of the editor `me`, and replace those it kept before. Of the others only
+ * those go that it was offered (`shown`) and that were since restored or thrown away.
+ */
+export function withOthers(stored: Draft[], me: string, mine: Draft[], shown: Draft[], offers: Draft[]): Draft[] {
+  const among = (list: Draft[], d: Draft) => list.some((x) => x.at === d.at && x.by === d.by);
+  return [...mine, ...stored.filter((d) => d.by !== me && (among(offers, d) || !among(shown, d)))].sort((a, b) => b.at - a.at);
 }
 
 /** The value for a key; null when there is nothing worth keeping. */

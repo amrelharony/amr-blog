@@ -33,10 +33,11 @@ async function readRows(service: SupabaseClient, from: string): Promise<ViewRow[
 const kept = new Map<string, { at: number; rows: Promise<ViewRow[]> }>();
 const KEEP_MS = 3 * 60_000;
 
-export function viewRows(service: SupabaseClient, days = 90, now = Date.now()): Promise<ViewRow[]> {
+/** `fresh` reads them again, for a reader who wants to see whether a repair worked. */
+export function viewRows(service: SupabaseClient, days = 90, now = Date.now(), fresh = false): Promise<ViewRow[]> {
   const from = utcDay(now - days * DAY);
   const had = kept.get(from);
-  if (had && now - had.at < KEEP_MS) return had.rows;
+  if (!fresh && had && now - had.at < KEEP_MS) return had.rows;
   const rows = readRows(service, from);
   kept.clear();
   kept.set(from, { at: now, rows });
@@ -60,15 +61,17 @@ export interface Gap { from: string; to: string; days: number }
 
 /**
  * Runs of days on which nobody was counted at all, although days before were
- * busy. With visits every day of the year, two empty days in a row mean that the
- * counting stopped, not the reading. An empty stretch that is still going on
- * counts too; days before the first visit do not.
+ * busy. With visits every day of the year, an empty day means that the counting
+ * stopped, not the reading; while there are few visits, it takes two in a row. An
+ * empty stretch that is still going on counts too; days before the first visit do not.
  */
-export function findGaps(points: Point[], least = 2): Gap[] {
+export function findGaps(points: Point[]): Gap[] {
   const first = points.findIndex((p) => p.views > 0);
   if (first < 0) return [];
   const busy = points.filter((p) => p.views > 0).map((p) => p.views).sort((a, b) => a - b);
-  if (busy[busy.length >> 1] < 5) return []; // too quiet for an empty day to mean anything
+  const usual = busy[busy.length >> 1];
+  if (usual < 5) return []; // too quiet for an empty day to mean anything
+  const least = usual < 20 ? 2 : 1;
   const gaps: Gap[] = [];
   for (let i = first; i < points.length; i++) {
     if (points[i].views > 0) continue;

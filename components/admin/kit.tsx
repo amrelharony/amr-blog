@@ -1,7 +1,7 @@
 // The console's shared parts that need no state, so server and client pages can
 // both use them. Styles are in app/admin/admin.css.
 import Link from "next/link";
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, MouseEvent, ReactNode } from "react";
 import Icon, { type IconName } from "./Icon";
 
 export type Tone = "ok" | "warn" | "bad" | "info" | "off";
@@ -130,11 +130,12 @@ export function Button({ look, small, icon, label, busy, children, className = "
   icon?: IconName;
   /** Names a button that shows only an icon. */
   label?: string;
+  /** While its own work runs. It ignores presses but keeps the focus, which a disabled button would lose. */
   busy?: boolean;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" {...rest} className={`${btn(look, small, !children)} ${className}`} aria-label={label} title={rest.title ?? label}
-      aria-busy={busy || undefined} disabled={rest.disabled || busy}>
+      {...(busy && { "aria-busy": true, "aria-disabled": true, disabled: false, onClick: (e: MouseEvent) => e.preventDefault() })}>
       {busy ? <span className="adm-spin" aria-hidden="true" /> : icon && <Icon name={icon} size={small ? 16 : 18} />}
       {children}
     </button>
@@ -163,9 +164,9 @@ export function Field({ label, htmlFor, count, hint, error, children, className 
 
 export interface BarRow { key: string; label: ReactNode; value: number; shown?: ReactNode; href?: string; external?: boolean }
 
-/** Amounts side by side, one ink, longest first as given. */
-export function Bars({ rows, unit }: { rows: BarRow[]; unit?: string }) {
-  const max = Math.max(1, ...rows.map((r) => r.value));
+/** Amounts side by side, one ink, longest first as given. A full bar is `of`, or the longest when there is no whole to be a part of. */
+export function Bars({ rows, unit, of }: { rows: BarRow[]; unit?: string; of?: number }) {
+  const max = of || Math.max(1, ...rows.map((r) => r.value));
   return (
     <ul className="adm-bars">
       {rows.map((r) => (

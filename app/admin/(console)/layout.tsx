@@ -1,18 +1,16 @@
 import Console, { type Badges } from "@/components/admin/Console";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/require-admin";
-import { health } from "@/lib/admin/health-read";
+import { health, orNull } from "@/lib/admin/health-read";
 import { troubles } from "@/lib/admin/health";
 
 export const dynamic = "force-dynamic";
 
 async function badges(): Promise<Badges> {
   const sb = await createClient();
-  const [comments, checks] = await Promise.all([
-    sb.from("article_comments").select("id", { count: "exact", head: true }).eq("status", "pending").then((r) => r.count ?? 0, () => 0),
-    health(sb).catch(() => []),
-  ]);
-  return { comments, health: troubles(checks).length };
+  const comments = await orNull(sb.from("article_comments").select("id", { count: "exact", head: true }).eq("status", "pending").then((r) => r.count)) ?? 0;
+  // Asked last: by now the health page has started its own fresh checks, and this gets the same ones.
+  return { comments, health: troubles(await health(sb).catch(() => [])).length };
 }
 
 export default async function ConsoleLayout({ children }: { children: React.ReactNode }) {

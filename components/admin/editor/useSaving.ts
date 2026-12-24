@@ -8,15 +8,16 @@ import { slugTakenServer } from "@/lib/queries/admin-articles";
 import { refreshSite } from "@/lib/admin/refresh";
 import { momentLabel } from "@/lib/admin/time";
 import {
-  EDITOR_COLUMNS, EMPTY, changedElsewhere, draftKey, failureSays, followsTitle, formFrom, isSame, isSignedOut, rowFor, slugOf, tagsToRefresh, verbFor, wasSeen, writeDrafts,
-  type Failure, type Mode, type Row,
+  EDITOR_COLUMNS, EMPTY, contested, draftKey, failureSays, followsTitle, formFrom, isSame, isSignedOut, merged, readDrafts, rowFor, slugOf, tagsToRefresh, unmoved, verbFor, wasSeen, withOthers, writeDrafts,
+  type Failure, type Form, type Mode, type Row,
 } from "@/lib/admin/article-save";
 import type { useConsole } from "@/components/admin/Console";
-import type { Store } from "./store";
+import { isDirty, typed, type State, type Store } from "./store";
+import { keepFocus } from "./textarea";
 
 type Tools = ReturnType<typeof useConsole>;
 
-/** What to do when another tab or device saved the article in the meantime. */
+/** What to do when another tab or device changed the same fields in the meantime. */
 export type Verdict = "mine" | "theirs" | null;
 
 export interface SaveOptions {
@@ -39,14 +40,22 @@ export function keep(slot: string, value: string | null): boolean {
   }
 }
 
-/** A call that nothing waits for. False when the server did not take it. */
-const post = (path: string, id: string) =>
-  fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }).then((r) => r.ok, () => false);
+/** Keeps what this editor holds that is not saved, and leaves alone what other tabs keep in the same place. */
+export function keepOwn(slot: string, s: State): boolean {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(draftKey(slot)); } catch { /* keep() says so */ }
+  return keep(slot, writeDrafts(withOthers(readDrafts(raw), s.me, [...typed(s), ...s.offers.filter((d) => d.by === s.me)], s.shown, s.offers)));
+}
+
+/** A call that nothing waits for, not even the page. False when the server did not take it. */
+const post = (path: string, body: { id: string } | { pass: string[] }) =>
+  fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true }).then((r) => r.ok, () => false);
 
 /** `onProblem` and `settle` have to stay the same functions. */
-export function useSaving(store: Store, { toast, ask }: Tools, onProblem: (field: "title" | "slug") => void, settle: (theirs: Row) => Promise<Verdict>) {
+export function useSaving(store: Store, { toast, ask }: Tools, onProblem: (field: "title" | "slug") => void, settle: (theirs: Row, both: (keyof Form)[]) => Promise<Verdict>) {
   return useMemo(() => {
     const sb: SupabaseClient = getBrowserClient();
+    const read = (id: string) => sb.from("longform_articles").select(EDITOR_COLUMNS).eq("id", id).maybeSingle<Row>();
 
     /** Says why something failed and keeps everything. An ended session gets its own words. */
     const fail = async (what: string, e: Failure) => {
@@ -56,95 +65,115 @@ export function useSaving(store: Store, { toast, ask }: Tools, onProblem: (field
       return false;
     };
 
+    /** The database answers with nothing when the article is gone, or when the session is. */
+    const gone = async () => {
+      if (!(await sb.auth.getSession()).data.session) return await fail("", { status: 401 });
+      store.set({ busy: null, row: null, base: EMPTY, seen: false, told: null, failed: { says: "The article was deleted somewhere else. Your text is still here, and saving again makes a new article of it.", signedOut: false } });
+      return false;
+    };
+
+    /** An address that can't be used. Goes to the field. */
+    const refuse = (slug: string) => {
+      store.set({ busy: null, problems: { ...store.get().problems, slug } });
+      onProblem("slug");
+      return false;
+    };
+
     /** Starts the email to readers who asked for every new article. The server sends it once, however often it is asked. */
     const tellReaders = async (id: string, readers?: number) => {
-      if (await post("/api/admin/notify", id)) {
+      if (await post("/api/admin/notify", { id })) {
         if (readers !== undefined) store.set({ told: store.get().told ?? readers });
       } else toast("It is published, but the email to readers could not be started.", "bad", { label: "Send it now", run: () => { void tellReaders(id, readers); } });
     };
 
+    /** Marks an article that readers have had as announced, so that no email calls it new when it comes back. */
+    const passTurn = async (id: string) => {
+      if (!(await post("/api/admin/notify", { pass: [id] }))) toast("When this article comes back, readers may get an email about it as if it were new.", "bad", { label: "Prevent that", run: () => { void passTurn(id); } });
+    };
+
     const save = async (mode: Mode, { at, quiet, readers }: SaveOptions = {}): Promise<boolean> => {
-      const { form, row, slot, busy, base, seen } = store.get();
+      const { row: loaded, slot, busy, base, me, sent } = store.get();
+      let { form } = store.get();
       if (busy) return false;
+      const stop = () => { store.set({ busy: null }); return false; };
       if (!form.title.trim()) {
         store.set({ problems: { ...store.get().problems, title: "Give it a title first. It can still change." } });
         onProblem("title");
         return false;
       }
-      const slug = slugOf(form);
-      if (!slug) {
-        store.set({ problems: { ...store.get().problems, slug: "The title gives no address. Type one with letters from a to z." } });
-        onProblem("slug");
-        return false;
-      }
-      if (mode === "save" && row && isSame(form, base)) {
+      if (!slugOf(form)) return refuse("The title gives no address. Type one with letters from a to z.");
+      if (mode === "save" && loaded && isSame(form, base)) {
         if (!quiet) toast("Nothing has changed since the last save.", "info");
         return true;
       }
-      if (row?.published && slug !== row.slug && mode !== "draft" && !(await ask({
-        title: "Change the address of a live article?", yes: "Change it and update", no: "Go back", danger: true,
-        body: `Links to /p/${row.slug} stop working. Whoever follows one, from a search, from LinkedIn or from an email, gets “not found”. There is no redirect.`,
-      }))) return false;
-
       store.set({ busy: mode, failed: null });
       try {
-        if (slug !== row?.slug && await slugTakenServer(sb, slug, row?.id ?? "")) {
-          store.set({ busy: null, problems: { ...store.get().problems, slug: "Another article already uses this address." } });
-          onProblem("slug");
-          return false;
-        }
-
-        let kept: Failure | null = null;
-        if (row) {
-          const { data: theirs, error } = await sb.from("longform_articles").select(EDITOR_COLUMNS).eq("id", row.id).maybeSingle<Row>();
-          if (error) return await fail("It could not be saved.", error);
-          if (theirs && changedElsewhere({ base, updated_at: row.updated_at }, theirs) && !isSame(form, formFrom(theirs))) {
-            const verdict = await settle(theirs);
-            if (verdict !== "mine") {
-              store.set({ busy: null });
-              // Theirs comes into the editor, and what was typed here waits as an unsaved text.
-              if (verdict) {
-                const now = store.get(), next = formFrom(theirs), had = now.seen || wasSeen(theirs);
-                store.set({ row: theirs, base: next, form: next, seen: had, follow: followsTitle(had, next), savedAt: Date.parse(theirs.updated_at), offers: [{ form: now.form, at: Date.now() }, ...now.offers], kept: false });
-              }
-              return false;
-            }
-          }
-          // The version before this one, so that every save can be taken back.
-          if (theirs) kept = (await sb.rpc("save_article_version", { p_article_id: row.id })).error;
-        }
-
-        const write = rowFor(mode, form, row, Date.now(), at, seen);
-        const { data: saved, error } = row
-          ? await sb.from("longform_articles").update(write).eq("id", row.id).select(EDITOR_COLUMNS).maybeSingle<Row>()
-          : await sb.from("longform_articles").insert(write).select(EDITOR_COLUMNS).maybeSingle<Row>();
-        if (error) {
-          if (error.code === "23505") {
-            store.set({ busy: null, problems: { ...store.get().problems, slug: failureSays(error) } });
-            onProblem("slug");
+        // The hourly job, the phone or another tab may have moved it since it was loaded. A new
+        // article can be there too, when the answer to its first save got lost: then this goes on with it.
+        const { data: row, error: unread } = await read(loaded?.id ?? me);
+        if (unread) return await fail("It could not be saved.", unread);
+        if (loaded && !row) return await gone();
+        const wentLive = !!loaded && !loaded.published && !!row?.published;
+        if (loaded && row && !unmoved(loaded, row)) {
+          const other = formFrom(row);
+          // What a save from here has sent is not another's, even when its answer got lost.
+          const ground = sent && isSame({ ...sent.form, date: "" }, other) ? other : base;
+          const both = contested(ground, form, other);
+          const verdict = both.length ? await settle(row, both) : "mine";
+          if (!verdict) return stop();
+          const now = store.get(), had = now.seen || wasSeen(row);
+          if (verdict === "theirs") {
+            // Theirs comes into the editor, and what was typed here waits as an unsaved text.
+            store.set({ busy: null, row, base: other, form: other, seen: had, follow: followsTitle(had, other), savedAt: null, offers: [...typed(now), ...now.offers], kept: false });
             return false;
           }
-          return await fail("It could not be saved.", error);
+          // Only what was changed here goes over it. An address that readers have by now stays, unless it was typed by hand.
+          const over = (mine: Form): Form => ({ ...merged(ground, mine, other), ...(row.published && now.follow && { slug: row.slug }) });
+          form = over(form);
+          keepFocus(() => store.set({ row, base: other, form: over(now.form), seen: had, follow: now.follow && !had }));
         }
-        // The database answers with nothing when the article is gone, or when the session is.
-        if (!saved) {
-          if (!(await sb.auth.getSession()).data.session) return await fail("", { status: 401 });
-          store.set({ busy: null, row: null, base: EMPTY, seen: false, told: null, failed: { says: "The article was deleted somewhere else. Your text is still here, and saving again makes a new article of it.", signedOut: false } });
-          return false;
+        if (wentLive && (mode === "draft" || mode === "schedule") && !(await ask({
+          title: "It has gone live in the meantime", yes: mode === "draft" ? "Take offline" : "Take offline until then", no: "Leave it live", danger: true,
+          body: "Readers can open it now. If you go on, they get “not found”.",
+        }))) return stop();
+
+        const slug = slugOf(form);
+        if (loaded && row?.published && slug !== row.slug && mode !== "draft" && !(await ask({
+          title: "Change the address of a live article?", yes: "Change it and update", no: "Go back", danger: true,
+          body: `Links to /p/${row.slug} stop working. Whoever follows one, from a search, from LinkedIn or from an email, gets “not found”. There is no redirect.`,
+        }))) return stop();
+        if (slug !== row?.slug && await slugTakenServer(sb, slug, row?.id ?? me)) return refuse("Another article already uses this address.");
+
+        // The version before this one, so that every save can be taken back.
+        const kept: Failure | null = row && (await sb.rpc("save_article_version", { p_article_id: row.id })).error;
+
+        const { seen } = store.get(), had = seen || wasSeen(row);
+        const write = rowFor(mode, form, row, Date.now(), at, had);
+        const first = (mode === "publish" && !had) || !!sent?.first;
+        store.set({ sent: { form, first } });
+        const { data: saved, error } = row
+          ? await sb.from("longform_articles").update(write).eq("id", row.id).select(EDITOR_COLUMNS).maybeSingle<Row>()
+          : await sb.from("longform_articles").insert({ ...write, id: me }).select(EDITOR_COLUMNS).maybeSingle<Row>();
+        if (error) {
+          if (error.code) store.set({ sent: null }); // an answer, and nothing was saved
+          return error.code === "23505" ? refuse(failureSays(error)) : await fail("It could not be saved.", error);
         }
+        if (!saved) return await gone();
 
         // Typing may have gone on in the meantime, so the form itself stays as it is.
         const now = store.get();
         const next = { ...now.form, date: now.form.date === form.date ? "" : now.form.date, ...(now.form.slug === form.slug && { slug: saved.slug }) };
         const own = { ...formFrom(saved), content: form.content };
-        const more = !isSame(next, own);
-        const verb = verbFor(mode, row), had = seen || wasSeen(saved);
+        const verb = verbFor(mode, row), known = had || wasSeen(saved);
+        const after: Partial<State> = { row: saved, base: own, form: next, slot: saved.id, savedAt: Date.now(), busy: null, failed: null, problems: {}, sent: null, kept: !isSame(next, own), seen: known, follow: followsTitle(known, next) && now.follow };
         // Older texts that wait under "new" belong to another article and stay there.
-        if (!row) keep(slot, writeDrafts(now.offers));
-        const offers = row ? now.offers : [];
-        keep(saved.id, writeDrafts([...(more ? [{ form: next, at: Date.now() }] : []), ...offers]));
-        store.set({ row: saved, base: own, form: next, slot: saved.id, savedAt: Date.now(), busy: null, failed: null, problems: {}, offers, kept: more, seen: had, follow: followsTitle(had, next) && now.follow });
-        if (!row) window.history.replaceState(null, "", `/admin/write/${saved.id}`);
+        if (!loaded) {
+          keepOwn(slot, { ...now, form: now.base });
+          Object.assign(after, { offers: [], shown: [] });
+        }
+        store.set(after);
+        keepOwn(saved.id, store.get());
+        if (!loaded) window.history.replaceState(null, "", `/admin/write/${saved.id}`);
 
         if (kept) toast(`Saved, but the version before this one could not be kept. ${failureSays(kept)}`, "warn");
         else if (!quiet) {
@@ -160,9 +189,11 @@ export function useSaving(store: Store, { toast, ask }: Tools, onProblem: (field
         // None of this holds the writer up. The site's pages renew themselves within an hour in any case.
         void refreshSite({ slug: saved.slug, tags: tagsToRefresh(row?.tags, saved.tags ?? []) })
           .then(() => (row && row.slug !== saved.slug ? refreshSite({ slug: row.slug }) : undefined));
-        void post("/api/admin/embed", saved.id); // related articles; the server tries again on the next save
+        void post("/api/admin/embed", { id: saved.id }); // related articles; the server tries again on the next save
         void logActivity(sb, verb, "article", saved.id, saved.title);
-        if (mode === "publish") void tellReaders(saved.id, readers);
+        if (first && saved.published) void tellReaders(saved.id, readers);
+        // The job also announces a scheduled article when its time comes, unless its turn has passed.
+        if (had && (mode === "draft" || mode === "schedule")) void passTurn(saved.id);
         return true;
       } catch (e) {
         return fail("It could not be saved.", e as Failure);
@@ -187,6 +218,34 @@ export function useSaving(store: Store, { toast, ask }: Tools, onProblem: (field
       }
     };
 
-    return { save, remove };
+    /**
+     * Takes in what happened to the article elsewhere: a page that the history brings back is as
+     * old as its last visit, and one left open knows nothing of the hourly job or the phone.
+     */
+    const look = async () => {
+      const { row: before, busy } = store.get();
+      if (!before || busy) return;
+      const { data: now, error } = await read(before.id);
+      const s = store.get();
+      if (error || s.busy || s.row !== before) return;
+      if (!now) {
+        if (isDirty(s)) await gone();
+        else if ((await sb.auth.getSession()).data.session) location.reload(); // to the page that says so
+        return;
+      }
+      if (unmoved(before, now)) return;
+      const base = formFrom(now), seen = s.seen || wasSeen(now);
+      if (!isDirty(s) || isSame(s.form, base)) keepFocus(() => store.set({ row: now, base, form: base, seen, follow: followsTitle(seen, base), savedAt: null, failed: null, offers: s.offers.filter((d) => !isSame(d.form, base)) }));
+      // Where something is typed, only its state is taken over. The next save sees to the words.
+      else store.set({ row: { ...before, published: now.published, scheduled_at: now.scheduled_at }, seen, follow: s.follow && !seen, ...(now.published && s.follow && { form: { ...s.form, slug: s.base.slug } }) });
+      // The answer to the first publication got lost, but it went through.
+      if (s.sent?.first && now.published) {
+        store.set({ sent: null });
+        toast("It was published after all. Readers can open it now.");
+        void tellReaders(now.id);
+      }
+    };
+
+    return { save, remove, look };
   }, [store, toast, ask, onProblem, settle]);
 }

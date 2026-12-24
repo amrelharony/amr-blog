@@ -5,7 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export interface Remark { name: string; text: string; at: string | null }
-export interface ReviewLink { token: string; made: string; ends: string; remarks: Remark[] }
+export interface ReviewLink { token: string; made: string; ends: string; remarks: Remark[]; /** Its signed address on the site, which only the author is given (lib/admin/review-link.ts). */ path?: string | null }
 /** What GET /api/review answers. `opens` is false where the site lacks the key that lets a review page show a draft. */
 export interface ReviewLinks { links: ReviewLink[]; opens: boolean }
 
@@ -16,8 +16,10 @@ export type Review =
   | { state: "unknown" }
   | { state: "failed"; why: string };
 
-/** The longest remark the page takes. */
-export const LONGEST = 5000;
+/** How long a link works, as create_review_link() in the database has it. */
+export const WORKS_MS = 7 * 86_400_000;
+/** The longest remark the page takes, and the database keeps. */
+export const LONGEST = 4000;
 /** The name under a remark whose writer gave none. */
 export const NO_NAME = "Reviewer";
 

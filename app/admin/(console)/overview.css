@@ -1,5 +1,7 @@
 /* The overview. */
-.ov { display: grid; gap: 18px; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); align-items: start }
+.ov { display: grid; gap: 18px; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr) }
+.ov > .adm-stack { align-content: start }
+.ov .adm-stats { grid-template-columns: repeat(4, 1fr) }
 .ov-visits { display: grid; gap: 14px }
 .ov-lead { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 6px 26px }
 .ov-lead > div:first-child b { display: block; font-size: 46px; line-height: 1; font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums }
@@ -13,17 +15,42 @@
 .ov-todo p { text-wrap: pretty; overflow-wrap: anywhere }
 .ov-todo small { display: block; font-size: 13.5px; color: var(--sub) }
 .ov-todo a { grid-column: 2; font-size: 14px; justify-self: start; padding: 3px 0 }
-.ov-top { counter-reset: n }
 .ov-top a { display: flex; align-items: center; gap: 14px; padding: 9px 0 }
 .ov-top a:hover .adm-row-t { color: var(--accent) }
-.ov-top .fb-plate, .adm-plate { width: 66px; height: 46px; flex: none; border-radius: 7px; border: 1px solid var(--border) }
+.ov-top .fb-plate { width: 66px; height: 46px; flex: none; border-radius: 7px; border: 1px solid var(--border) }
+.ov-top .grow { flex: 1; min-width: 0 }
 .ov-top b { font-variant-numeric: tabular-nums; font-weight: 600 }
-.ov-when { flex: none; width: 74px; font-size: 13.5px; color: var(--sub) }
+/* Both columns end on one line, however much needs doing: the lists of articles and changes
+   show as many whole rows as there is room for. A row is about 65px high. */
+.ov-rows { margin-bottom: -8px }
+.ov-rows li:nth-child(n + 6), :where(.ov-rows.few) li:nth-child(n + 4) { display: none }
+@media (min-width: 1081px) {
+  .ov > .adm-stack, .ov-fill, .ov-fill .adm-list, .ov-first:has(.adm-empty) { display: flex; flex-direction: column }
+  .ov-fill, .ov-first:has(.adm-empty), .ov-first:not(:has(.adm-empty)) ~ :last-child { flex: 1 0 auto }
+  .ov-first .adm-empty { margin-block: auto }
+  .ov-fill .ov-rows { container-type: size; flex: 1 0 calc(var(--n) * 65px) }
+  .ov-fill .adm-list { height: 100% }
+  .ov-fill li { flex: 1 1 0; max-height: 86px; align-content: center }
+  .ov-fill .adm-clip.two { -webkit-line-clamp: 1 }
+  :where(.ov-fill) .ov-rows li:nth-child(n + 4) { display: none }
+  @container (min-height: 260px) { .ov-rows li:nth-child(-n + 4) { display: grid } }
+  @container (min-height: 325px) { .ov-rows li:nth-child(-n + 5) { display: grid } }
+  @container (min-height: 390px) { .ov-rows li:nth-child(-n + 6) { display: grid } }
+  @container (min-height: 455px) { .ov-rows li:nth-child(-n + 7) { display: grid } }
+  @container (min-height: 520px) { .ov-rows li:nth-child(-n + 8) { display: grid } }
+  @container (min-height: 585px) { .ov-rows li:nth-child(-n + 9) { display: grid } }
+  @container (min-height: 650px) { .ov-rows li:nth-child(-n + 10) { display: grid } }
+  @container (min-height: 715px) { .ov-rows li:nth-child(-n + 11) { display: grid } }
+  @container (min-height: 780px) { .ov-rows li:nth-child(-n + 12) { display: grid } }
+}
 @media (max-width: 1080px) {
   .ov { grid-template-columns: minmax(0, 1fr) }
   .ov > .adm-stack { display: contents }
   .ov .ov-first { order: -1 }
+  .ov .ov-changes { order: 1 }
 }
 @media (max-width: 900px) {
+  .ov .adm-stats { grid-template-columns: 1fr 1fr }
   .ov-lead > div:first-child b { font-size: 38px }
+  .ov-todo a { padding: 10px 0; margin-block: -7px }
 }

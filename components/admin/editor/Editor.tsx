@@ -9,8 +9,9 @@ import When from "@/components/admin/When";
 import { Button, Status } from "@/components/admin/kit";
 import { useConsole } from "@/components/admin/Console";
 import { ARTICLE_STATE, articleState } from "@/lib/admin/status";
-import { draftKey, formFrom, isSame, readDrafts, writeDrafts, type Draft, type Form, type Row } from "@/lib/admin/article-save";
-import type { CheckItem } from "@/lib/admin/checklist";
+import { count } from "@/lib/admin/time";
+import { FIELDS, draftKey, formFrom, isSame, merged, readDrafts, type Draft, type Form, type Row } from "@/lib/admin/article-save";
+import { pictureAt, type CheckItem } from "@/lib/admin/checklist";
 import Details, { type Tab } from "./Details";
 import Differences from "./Differences";
 import { PublishWindow, ScheduleWindow } from "./Going";
@@ -18,9 +19,9 @@ import Preview from "./Preview";
 import Reviews from "./Reviews";
 import Versions from "./Versions";
 import Writing, { Length, pressed } from "./Writing";
-import { createStore, isDirty, replaceForm, useStore, type Setup, type Start, type Store } from "./store";
+import { again, createStore, isDirty, replaceForm, typed, useStore, type Setup, type Start, type Store } from "./store";
 import { jump } from "./textarea";
-import { keep, useSaving, type Verdict } from "./useSaving";
+import { keep, keepOwn, useSaving, type Verdict } from "./useSaving";
 
 type View = "write" | "details" | "split" | "preview";
 type Window = "publish" | "schedule" | "versions" | "reviews" | null;
@@ -40,8 +41,8 @@ function useKeeping(store: Store) {
     const empty = (f: Form) => !f.title.trim() && !f.content.trim() && !f.excerpt.trim() && !f.tldr.trim();
     let raw: string | null = null;
     try { raw = localStorage.getItem(draftKey(slot)); } catch { /* the first write will say so */ }
-    const offers = readDrafts(raw).filter((d) => !isSame(d.form, base) && !empty(d.form));
-    if (offers.length) store.set({ offers });
+    const shown = readDrafts(raw), offers = shown.filter((d) => !isSame(d.form, base) && !empty(d.form));
+    if (offers.length) store.set({ offers, shown });
     else if (raw) keep(slot, null);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -49,8 +50,7 @@ function useKeeping(store: Store) {
     const write = () => {
       clearTimeout(timer);
       timer = undefined;
-      const s = store.get();
-      const done = keep(s.slot, writeDrafts([...(isDirty(s) ? [{ form: s.form, at: Date.now() }] : []), ...s.offers]));
+      const s = store.get(), done = keepOwn(s.slot, s);
       if (s.kept !== (done || "no")) store.set({ kept: done || "no" });
     };
     const off = store.subscribe(() => {
@@ -60,7 +60,8 @@ function useKeeping(store: Store) {
       waiting = s.offers;
       timer ??= setTimeout(write, 800);
     });
-    const now = () => { if (timer) write(); };
+    // Also when nothing was typed since the last time: another tab may have thrown the text away.
+    const now = () => { if (timer || isDirty(store.get())) write(); };
     window.addEventListener("pagehide", now);
     document.addEventListener("visibilitychange", now);
     return () => {
@@ -77,7 +78,7 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
   const tools = useConsole();
   const { toast, ask, guard, go } = tools;
   const area = useRef<HTMLTextAreaElement>(null);
-  const side = useRef<HTMLElement>(null);
+  const side = useRef<HTMLElement>(null), opener = useRef<HTMLDivElement>(null);
   const row = useStore(store, (s) => s.row);
   const busy = useStore(store, (s) => s.busy);
   const dirty = useStore(store, isDirty);
@@ -93,7 +94,7 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
   const [tab, setTab] = useState<Tab>("details");
   const [open, setOpen] = useState<Window>(null);
   const [looking, setLooking] = useState<Draft | null>(null);
-  const [clash, setClash] = useState<{ theirs: Row; answer: (v: Verdict) => void } | null>(null);
+  const [clash, setClash] = useState<{ theirs: Row; both: (keyof Form)[]; answer: (v: Verdict) => void } | null>(null);
   const [comparing, setComparing] = useState(false);
 
   useKeeping(store);
@@ -137,12 +138,19 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
     }));
   }, []);
   const onProblem = useCallback((field: "title" | "slug") => { setOpen(null); reach(field === "title" ? "ed-title" : "ed-slug", field === "title" ? "text" : "details"); }, [reach]);
-  const settle = useCallback((theirs: Row) => new Promise<Verdict>((answer) => setClash({ theirs, answer })), []);
-  const { save, remove } = useSaving(store, tools, onProblem, settle);
+  const settle = useCallback((theirs: Row, both: (keyof Form)[]) => new Promise<Verdict>((answer) => setClash({ theirs, both, answer })), []);
+  const { save, remove, look } = useSaving(store, tools, onProblem, settle);
+  useEffect(() => {
+    void look();
+    const back = () => { if (document.visibilityState === "visible") void look(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [look]);
 
   const onField = (id: CheckItem["id"]) => {
     if (id === "title" || id === "excerpt") reach(`ed-${id}`, "text");
     else if (id === "content" || id === "headings") reach("ed-text", "text");
+    else if (id === "pictures") onJump(pictureAt(store.get().form.content));
     else reach({ summary: "ed-summary", category: "ed-category", tags: "ed-tags", slug: "ed-slug" }[id], "details");
   };
   const onJump = (at: number) => {
@@ -164,21 +172,25 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   }, [save, drawer]);
-  useEffect(() => { if (drawer) side.current?.focus({ preventScroll: true }); }, [drawer]);
+  useEffect(() => {
+    const el = side.current, button = opener.current?.querySelector("button");
+    if (!drawer || !el) return;
+    el.focus({ preventScroll: true });
+    // Closed from inside, it gives the focus back to its button.
+    return () => { if (document.activeElement === document.body || el.contains(document.activeElement)) button?.focus({ preventScroll: true }); };
+  }, [drawer]);
 
   const state = row ? articleState(row) : "draft";
   const restore = (d: Draft) => {
-    const before = store.get().offers;
-    const back = replaceForm(store, d.form);
-    store.set({ offers: before.filter((x) => x !== d) });
+    const s = store.get();
+    const back = replaceForm(store, d.form, [...typed(s), ...s.offers.filter((x) => x !== d)]);
     setLooking(null);
-    toast("Your changes are back in the editor. Save to keep them.", "ok", { label: "Undo", run: () => { back(); store.set({ offers: before }); } });
+    toast("Your changes are back in the editor. Save to keep them.", "ok", { label: "Undo", run: back });
   };
   const throwAway = (d: Draft) => {
-    const before = store.get().offers;
-    store.set({ offers: before.filter((x) => x !== d) });
+    store.set({ offers: store.get().offers.filter((x) => x !== d) });
     setLooking(null);
-    toast("Thrown away.", "ok", { label: "Undo", run: () => store.set({ offers: before }) });
+    toast("Thrown away.", "ok", { label: "Undo", run: () => { const s = store.get(); store.set({ offers: [again(s, d), ...s.offers] }); } });
   };
   const takeOffline = async () => {
     if (await ask({
@@ -198,7 +210,7 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
   };
   const startAgain = async () => {
     if (!(await ask({ title: "Throw this text away?", body: "It was never saved, so it is gone for good.", yes: "Throw away", danger: true }))) return;
-    const back = replaceForm(store, store.get().base);
+    const back = replaceForm(store, store.get().base, store.get().offers);
     toast("Thrown away.", "ok", { label: "Undo", run: back });
   };
   const review = async () => {
@@ -208,7 +220,7 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
     setOpen("reviews");
   };
 
-  const working = (m: string) => busy === m;
+  const main = !!busy && busy !== "delete" && !(state === "draft" && busy === "save");
   const views: [View, string, string, "write" | "settings" | "split" | "eye"][] = [["write", "Write", "", "write"], ["details", "Details", "phone", "settings"], ["split", "Side by side", "wide", "split"], ["preview", "Preview", "", "eye"]];
 
   return (
@@ -222,31 +234,24 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
             <button key={key} type="button" className={only} aria-pressed={view === key} aria-label={label} onClick={() => show(key)}><Icon name={icon} size={16} /><span>{label}</span></button>
           ))}
         </div>
-        <div className="ed-side-buttons">
+        <div className="ed-side-buttons" ref={opener}>
           <Button look="quiet" icon="settings" className="ed-open" label={drawer ? "Close the details" : "Open the details"} aria-expanded={drawer} aria-controls="ed-side" onClick={() => setDrawer(!drawer)} />
           <Button look="quiet" icon="expand" className="ed-focus" label={focus ? "Show the menu and the details" : "Only the text"} aria-pressed={focus} onClick={() => { setFocus(!focus); setDrawer(false); }} />
         </div>
+        {/* The main button stays the same one through every state, so that it keeps the focus. */}
         <div className="ed-do">
-          {state === "draft" && (
-            <>
-              <Button busy={working("save")} disabled={!!busy} onClick={() => save("save")}>Save draft</Button>
-              <span className="ed-both">
-                <Button look="primary" busy={working("publish") || working("schedule")} disabled={!!busy} onClick={() => setOpen("publish")}>Publish</Button>
-                <Menu look="primary" icon="down" label="Other ways to publish"><button type="button" onClick={() => setOpen("schedule")}><Icon name="clock" />Schedule</button></Menu>
-              </span>
-            </>
-          )}
-          {(state === "scheduled" || state === "overdue") && (
-            <span className="ed-both">
-              <Button look="primary" busy={!!busy && busy !== "delete"} disabled={!!busy} onClick={() => save("save")}>Save changes</Button>
+          {state === "draft" && <Button busy={busy === "save"} disabled={!!busy} onClick={() => save("save")}>Save draft</Button>}
+          <span className="ed-both">
+            <Button look="primary" busy={main} disabled={!!busy} onClick={() => { if (state === "draft") setOpen("publish"); else void save("save"); }}>{state === "draft" ? "Publish" : state === "live" ? "Update" : "Save changes"}</Button>
+            {state === "draft" && <Menu look="primary" icon="down" label="Other ways to publish"><button type="button" onClick={() => setOpen("schedule")}><Icon name="clock" />Schedule</button></Menu>}
+            {(state === "scheduled" || state === "overdue") && (
               <Menu look="primary" icon="down" label="More about its time">
                 <button type="button" onClick={() => setOpen("publish")}><Icon name="live" />Publish now</button>
                 <button type="button" onClick={() => setOpen("schedule")}><Icon name="clock" />Change the time</button>
                 <button type="button" onClick={() => save("draft")}><Icon name="draft" />Back to draft</button>
               </Menu>
-            </span>
-          )}
-          {state === "live" && <Button look="primary" busy={!!busy && busy !== "delete"} disabled={!!busy} onClick={() => save("save")}>Update</Button>}
+            )}
+          </span>
         </div>
         <Menu label="More">
           {row ? (
@@ -269,7 +274,7 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
             {offers[0] && (
               <div className="adm-notice info ed-offer" role="status">
                 <Icon name="history" size={18} />
-                <div><p>You have changes from <When at={new Date(offers[0].at || 0).toISOString()} as="ago" /> that were not saved.</p></div>
+                <div><p>You have changes from <When at={new Date(offers[0].at || 0).toISOString()} as="ago" /> that were not saved.{offers.length > 1 && ` ${count(offers.length - 1, "older text")} ${offers.length > 2 ? "wait" : "waits"} behind them.`}</p></div>
                 <span className="adm-actions">
                   <Button small look="quiet" onClick={() => setLooking(offers[0])}>See what differs</Button>
                   <Button small look="quiet" onClick={() => throwAway(offers[0])}>Throw away</Button>
@@ -307,7 +312,7 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
       )}
 
       <PublishWindow open={open === "publish"} onClose={() => setOpen(null)} store={store} setup={setup} onMissing={(id) => { setOpen(null); onField(id); }} onPublish={(readers) => { setOpen(null); void save("publish", { readers }); }} />
-      <ScheduleWindow open={open === "schedule"} onClose={() => setOpen(null)} store={store} setup={setup} onSchedule={(at) => { setOpen(null); void save("schedule", { at }); }} />
+      <ScheduleWindow open={open === "schedule"} onClose={() => setOpen(null)} store={store} setup={setup} onMissing={(id) => { setOpen(null); onField(id); }} onSchedule={(at) => { setOpen(null); void save("schedule", { at }); }} />
       {row && <Reviews open={open === "reviews"} onClose={() => setOpen(null)} articleId={row.id} />}
       {row && <Earlier store={store} id={row.id} open={open === "versions"} onClose={() => setOpen(null)} toast={toast} />}
 
@@ -321,19 +326,29 @@ export default function Editor({ setup, start, path }: { setup: Setup; start: St
         <>
           <Modal open={!comparing} onClose={() => { if (!comparing) { clash.answer(null); setClash(null); } }} title="It was changed somewhere else" width={520} footer={
             <>
-              <Button look="quiet" autoFocus onClick={() => setComparing(true)}>See what differs</Button>
+              <Button look="quiet" data-autofocus onClick={() => setComparing(true)}>See what differs</Button>
               <Button onClick={() => { clash.answer("theirs"); setClash(null); }}>Open the other text</Button>
               <Button look="primary" onClick={() => { clash.answer("mine"); setClash(null); }}>Save mine</Button>
             </>
           }>
-            <p>Another tab or device saved this article <When at={clash.theirs.updated_at} as="ago" />, after you opened it here.</p>
-            <p style={{ marginTop: 10 }}>Nothing is lost either way: if you save yours, the other text stays under Versions. If you open the other one, yours is kept in this browser and offered back.</p>
+            <p>Another tab or device saved this article after you opened it here. {clashSays(clash.both)}</p>
+            <p style={{ marginTop: 10 }}>If you open the other text, yours is kept in this browser and offered back.</p>
           </Modal>
-          {comparing && <Differences open onClose={() => setComparing(false)} title="What differs" before={formFrom(clash.theirs)} after={store.get().form} names={["the other text", "yours"]} footer={<Button look="primary" onClick={() => setComparing(false)}>Back</Button>} />}
+          {comparing && <Differences open onClose={() => setComparing(false)} title="What differs" before={formFrom(clash.theirs)} after={merged(store.get().base, store.get().form, formFrom(clash.theirs))} names={["the other text", "yours"]} footer={<Button look="primary" data-autofocus onClick={() => setComparing(false)}>Back</Button>} />}
         </>
       )}
     </div>
   );
+}
+
+const IN_VERSIONS: (keyof Form)[] = ["title", "excerpt", "content", "tags"];
+const named = (keys: (keyof Form)[]) => new Intl.ListFormat("en-GB").format(keys.map((k) => FIELDS.find(([f]) => f === k)![1].toLowerCase()));
+
+/** What was changed on both sides, and what becomes of the other side when this one is saved. */
+function clashSays(both: (keyof Form)[]): string {
+  const stays = both.filter((k) => IN_VERSIONS.includes(k)), goes = both.filter((k) => !IN_VERSIONS.includes(k));
+  const fate = [stays.length && `the other ${named(stays)} will be under Versions`, goes.length && `the other ${named(goes)} can’t be brought back`].filter(Boolean).join(", but ");
+  return `You changed the ${named(both)} in both places. If you save yours, ${fate}.`;
 }
 
 /** Where the article stands, and where the work on it is. */

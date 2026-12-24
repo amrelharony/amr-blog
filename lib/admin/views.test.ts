@@ -18,8 +18,12 @@ describe("findGaps", () => {
     const points = daily([...rows(20, 15, 50), ...rows(10, 4, 50)], day(20), day(1));
     expect(findGaps(points)).toEqual([{ from: day(14), to: day(11), days: 4 }, { from: day(3), to: day(1), days: 3 }]);
   });
-  it("ignores a single empty day, the time before the first visit and quiet sites", () => {
-    expect(findGaps(daily([...rows(10, 6, 50), ...rows(4, 1, 50)], day(20), day(1)))).toEqual([]);
+  it("takes a single empty day for a stop where visits come every day", () => {
+    expect(findGaps(daily([...rows(10, 6, 50), ...rows(4, 1, 50)], day(20), day(1)))).toEqual([{ from: day(5), to: day(5), days: 1 }]);
+    expect(findGaps(daily(rows(10, 2, 50), day(20), day(1)))).toEqual([{ from: day(1), to: day(1), days: 1 }]);
+  });
+  it("ignores a single empty day between few visits, the time before the first visit and quiet sites", () => {
+    expect(findGaps(daily([...rows(10, 6, 12), ...rows(4, 1, 12)], day(20), day(1)))).toEqual([]);
     expect(findGaps(daily([...rows(10, 9, 1), ...rows(4, 1, 1)], day(20), day(1)))).toEqual([]);
     expect(findGaps([])).toEqual([]);
   });
@@ -41,6 +45,11 @@ describe("period", () => {
     expect(p.gaps).toEqual([{ from: day(24), to: day(15), days: 10 }]);
     expect(p.perDay).toBe(100);
     expect(visitsSay(p)).toEqual({ share: 0, note: "Compared per counted day, leaving out 10 days without counting." });
+  });
+  it("leaves a single lost day out of the average", () => {
+    const p = period([...rows(14, 8, 100), ...rows(7, 4, 100), ...rows(2, 1, 100)], 7, NOW);
+    expect([p.counted, p.perDay]).toEqual([6, 100]);
+    expect(visitsSay(p)).toEqual({ share: 0, note: "Compared per counted day, leaving out 1 day without counting." });
   });
   it("does not compare when most days were lost", () => {
     const p = period([...rows(60, 28, 100), ...rows(9, 1, 100)], 30, NOW);

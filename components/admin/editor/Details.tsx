@@ -1,7 +1,7 @@
 "use client";
 // Everything about an article that is not its text: when and where it goes, how it is
 // filed and found, what is in it and what is still missing.
-import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import Engraving from "@/components/Engraving";
 import Icon from "@/components/admin/Icon";
@@ -60,11 +60,19 @@ export default function Details({ store, setup, area, tab, onTab, onJump, onFiel
   const checks = useChecks(store);
   const open = checks.filter((c) => !c.ok).length;
   const tabs: [Tab, string, number][] = [["details", "Details", 0], ["outline", "Outline", 0], ["checks", "Checks", open]];
+  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    const at = tabs.findIndex(([key]) => key === tab), last = tabs.length - 1;
+    const to = e.key === "ArrowRight" ? (at === last ? 0 : at + 1) : e.key === "ArrowLeft" ? (at ? at - 1 : last) : e.key === "Home" ? 0 : e.key === "End" ? last : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    onTab(tabs[to][0]);
+    e.currentTarget.querySelectorAll("button")[to].focus();
+  };
   return (
     <>
-      <div className="adm-tabs ed-tabs" role="tablist" aria-label="About the article">
+      <div className="adm-tabs ed-tabs" role="tablist" aria-label="About the article" onKeyDown={keys}>
         {tabs.map(([key, label, n]) => (
-          <button key={key} type="button" role="tab" id={`ed-tab-${key}`} aria-selected={tab === key} aria-controls="ed-panel" onClick={() => onTab(key)}>
+          <button key={key} type="button" role="tab" id={`ed-tab-${key}`} aria-selected={tab === key} tabIndex={tab === key ? 0 : -1} aria-controls="ed-panel" onClick={() => onTab(key)}>
             {label}{n > 0 && <small aria-label={`${n} open`}>{n}</small>}
           </button>
         ))}
@@ -127,7 +135,7 @@ function Publishing({ store, setup, onSchedule }: { store: Store; setup: Setup; 
                   <button type="button" className="adm-link" onClick={() => { set(""); setChanging(""); }}>Keep {dateLabel(row!.created_at)}</button>
                 </>
               ) : <><When at={row!.created_at} /><button type="button" className="adm-link" onClick={() => setChanging(row!.updated_at)}>Change the date</button></>
-              : <KeepDate store={store} />}
+              : <KeepDate store={store} later={!!row?.scheduled_at} />}
         </dd></div>
       </dl>
       {!setup.cron && row?.scheduled_at && state === "scheduled" && <p className="ed-warn"><Icon name="warn" size={16} /><span>Nothing publishes it by itself, because CRON_SECRET is not set. <Link className="adm-link" href="/admin/health#schedule">What to do</Link></span></p>}
@@ -135,15 +143,15 @@ function Publishing({ store, setup, onSchedule }: { store: Store; setup: Setup; 
   );
 }
 
-/** For an article readers have had before: its old date, or a new one. */
-export function KeepDate({ store }: { store: Store }) {
+/** For an article readers have had before: its old date, or a new one. `later` when it goes live at a set time. */
+export function KeepDate({ store, later }: { store: Store; later: boolean }) {
   const row = useStore(store, (s) => s.row);
   const date = useStore(store, (s) => s.form.date);
   if (!row) return null;
   return (
     <span className="ed-choice" role="group" aria-label="Date readers see">
       <button type="button" aria-pressed={!date} onClick={() => edit(store, { date: "" })}>Keep {dateLabel(row.created_at)}</button>
-      <button type="button" aria-pressed={!!date} onClick={() => edit(store, { date: "fresh" })}>{row.scheduled_at ? "Use the day it goes live" : "Use today"}</button>
+      <button type="button" aria-pressed={!!date} onClick={() => edit(store, { date: "fresh" })}>{later ? "Use the day it goes live" : "Use today"}</button>
     </span>
   );
 }
@@ -274,7 +282,7 @@ function Address({ store }: { store: Store }) {
   const problem = useStore(store, (s) => s.problems.slug);
   const settled = useSettled(store, (s) => slugOf(s.form), 500);
   const [taken, setTaken] = useState("");
-  const id = row?.id ?? "";
+  const id = useStore(store, (s) => s.row?.id ?? s.me);
   useEffect(() => {
     if (!settled || settled === row?.slug) return;
     let on = true;
