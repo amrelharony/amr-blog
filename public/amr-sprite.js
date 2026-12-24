@@ -256,6 +256,8 @@
     }
     function snore() {
       for (const [x,y,size,wait] of [[142,40,.62,0],[156,22,.85,420],[170,-2,1.1,840]]) {
+        // A short beat has no room for the later letters. A negative duration throws.
+        if (duration-wait<480) continue;
         const g=group(x,y);
         const z=add(g,'g',{transform:'scale('+size+')'});
         ink(z,'M-7 -8 H7 L-7 8 H7','none','#143e40',7.5);

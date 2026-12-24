@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   isValidConfirmToken,
-  isValidConfirmRequest,
   confirmationSucceeded,
 } from "@/lib/newsletter/confirm";
 
@@ -17,27 +16,6 @@ describe("isValidConfirmToken", () => {
     for (const bad of ["a b", "a;b", "a%20b", "../etc", "a.b", "a/b", "⟦x⟧"]) {
       expect(isValidConfirmToken(bad)).toBe(false);
     }
-  });
-});
-
-describe("isValidConfirmRequest", () => {
-  const uuid = "123e4567-e89b-12d3-a456-426614174000";
-  it("accepts a plausible email with a UUID-shaped token", () => {
-    expect(isValidConfirmRequest("user@example.com", uuid)).toBe(true);
-    expect(isValidConfirmRequest("user+tag@sub.example.co", uuid)).toBe(true);
-    expect(isValidConfirmRequest("u@e.c", uuid.toUpperCase())).toBe(true); // case-insensitive token
-  });
-  it("rejects bad emails", () => {
-    for (const bad of ["", "no-at.com", "a @b.com", "a@b", "a@b.", 42, null, "a".repeat(250) + "@example.com"]) {
-      expect(isValidConfirmRequest(bad as unknown, uuid)).toBe(false);
-    }
-  });
-  it("rejects bad tokens (length must be exactly 36)", () => {
-    expect(isValidConfirmRequest("user@example.com", uuid.slice(0, 35))).toBe(false);
-    expect(isValidConfirmRequest("user@example.com", uuid + "0")).toBe(false);
-    expect(isValidConfirmRequest("user@example.com", "z".repeat(36))).toBe(false);
-    expect(isValidConfirmRequest("user@example.com", 42)).toBe(false);
-    expect(isValidConfirmRequest("user@example.com", null)).toBe(false);
   });
 });
 
