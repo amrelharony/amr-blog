@@ -1,5 +1,5 @@
 /* Full-body Amr for the portfolio and Fintech Bilinguals.
- * amr-live/live.js draws him: one figure on joints that never stops moving. Where that can't
+ * amr-live/live.js draws him from his movement sheets and never stops moving. Where that can't
  * run he is shown in portraits (amr-279), and without those in the older drawn sheets.
  * A host owns one figure. Launcher clicks belong to the site's chat controller. */
 (() => {
@@ -143,11 +143,11 @@
     land: [film+'carry','567',[150,210,340],7],
     walk: [film+'walk','01234567',[105,105,105,105,105,105,105,105],3]
   });
-  // What only the figure on joints and the portraits can do.
+  // What only his moving figure and the portraits can do.
   for (const name of 'doze wake headphones unplug follow leaf leafback lookup gasp glasses company turn chuckle trick drawn note noted quote lens explain present pointdown hush hurry easy applaud'.split(' ')) {
     clips[name]=['life/coach','012',[1000,1500,1600],1];
   }
-  // Drawn sheets that only the figure on joints can play. Without it something close to them.
+  // Drawn sheets that only his moving figure can play. Without it something close to them.
   const alike = {tapping:'calculate',unsure:'think',result:'approve','weigh-left':'compare','weigh-right':'compare',
     'pull-left':'present','pull-right':'present',host:'talk',puzzled:'think',wobble:'pickup-book',typing:'write',sent:'approve',
     'lean-in':'attentive',tiptoe:'point',kneel:'pointdown',push:'present',haul:'present',lean:'lapels',folded:'lapels',stretch:'coffee',floor:'read',dizzy:'spin',slip:'balance',sneeze:'shake',
@@ -174,10 +174,10 @@
   // What cannot wait for that.
   const urgent = new Set(['standup','walk','carried','tumble','land','dangle','dropped','landed','startle','hush']);
   // The drawn sheets he always needs. They come once the page has nothing else to do. The others come when he is asked for them,
-  // and he waits this many milliseconds for one before he does something alike on his joints.
-  const sheets = ['setoff','shift','wave'];
+  // and he waits this many milliseconds for one before he does something alike with what is here.
+  const sheets = ['listen','wave','approve','tell'];
   // And those for someone he talks to, in the order in which he will probably need them.
-  const speech = ['say-open','with-card','say-easy','say-point','say-up','say-care','say-ask','say-heart','say-firm','say-grow','say-two','approve','sorry'];
+  const speech = ['say-open','say-point','with-card','say-up','say-heart','say-ask','say-firm','say-calm'];
   const PATIENCE = 260;
   const whenIdle = work => window.requestIdleCallback ? requestIdleCallback(work,{timeout:6000}) : setTimeout(work,2500);
   // Drawn toward the page from the right side of the screen.
@@ -856,7 +856,7 @@
     async function loadFigure() {
       if (navigator.connection?.saveData || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=live-7',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=live-8',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || navigator.connection?.saveData) return;
@@ -904,7 +904,7 @@
     // The original gaze sheet can paint immediately, even if this import fails.
     async function loadPortrait() {
       if (portrait || navigator.connection?.saveData || !live()) return;
-      library.art ||= import(new URL('../amr-279/renderer.js?v=live-7',folder).href).catch(() => null);
+      library.art ||= import(new URL('../amr-279/renderer.js?v=live-8',folder).href).catch(() => null);
       const api = await library.art;
       if (!api?.supports || !api.paint || !api.timing || disposed || navigator.connection?.saveData) return;
       portrait = api;
@@ -986,8 +986,8 @@
       const cell = cells.get(key);
       sprite.dataset.frame = key;
       sprite.dataset.pose = figure.dataset.pose = name;
-      // In a chat he always stands the same way round, towards the conversation: up close one would see him swap sides.
-      const mirror = name==='walk' ? heading<0 && !puppet : side==='left' && (inline || sided.has(name));
+      // Of his sheets those that look at the page are drawn for the right side. His own body turns to it by itself.
+      const mirror = name==='walk' ? heading<0 && !puppet : side==='left' && (puppet ? sided.has(name) && (file!=='live' || !!state.take) : inline || sided.has(name));
       if (puppet && facing!==(mirror?-1:1)) puppet.flip();
       sprite.style.transform = 'translateX(-50%)'+(mirror?' scaleX(-1)':'');
       present(name,mirror,slot);
@@ -995,6 +995,7 @@
       if (file==='live') {
         step();
         puppet.leftward(name==='walk' && heading<0);
+        puppet.toward(side==='left');
         puppet.show(name,slot,{still:quiet(),take:state.take});
         if (hold?.active && hold.name===name) hold.painted=true;
         return true;
@@ -1042,7 +1043,7 @@
     let held;
     // What he shows is a picture of its own beside him, so that it turns at its own speed.
     function present(name,mirror,beat) {
-      const thing=name.startsWith('with-') ? name.slice(5) : '', palm=thing && puppet && !quiet() ? joints.palm(name,beat) : null;
+      const thing=name.startsWith('with-') ? name.slice(5) : '', palm=thing && puppet && !quiet() ? joints.palm(name,beat,side==='left') : null;
       // It goes along with his hand.
       const follow=float=>{
         const [x,y]=palm?.place ?? [24,100];
@@ -1109,7 +1110,7 @@
       if (name==='wink' && (quiet() || !(frame?.file==='amr-gaze' && frame.slot===4 ||
           frame?.file==='life/physical' && frame.slot===3))) return;
       // To the side where the page is.
-      if (name==='turned') name=side==='left'?'turned-right':'turned-left';
+      if (name==='turned') name='turned-to';
       if (onward?.after!==name) onward=null;
       if (!onward && puppet && (name==='tell' || name==='climb')) onward={after:name,names:[afterwards[name]]};
       if (name!=='climb') raise(wind?.doing()===name ? joints.HEIGHTS[name] : 0);
@@ -1124,7 +1125,7 @@
       const balance = name==='rest' && balancing();
       const explicit=namedPose.test(name);
       let [file,order,timing,still] = balance ? ['life/physical','3',[],3] :
-        name==='gaze' || explicit ? clips.rest : clips[name] ?? clips.rest; // Many are only known to the figure on joints.
+        name==='gaze' || explicit ? clips.rest : clips[name] ?? clips.rest; // Many are only known to his moving figure.
       const id = ++sequence;
       clearDetail();
       pose = name;
@@ -1147,7 +1148,7 @@
         whenIdle(()=>{ if (!disposed) joints.fetchAhead(speech); });
       }
       if (puppet && !quiet() && joints.played(name) && !joints.ready(name)) {
-        // His drawn sheet for this is still on its way. Without it he does something alike on his joints.
+        // His drawn sheet for this is still on its way. Without it he does something alike with what is here.
         await Promise.race([joints.prepare(name),new Promise(done=>setTimeout(done,PATIENCE))]);
         if (id!==sequence || !live()) return;
       }

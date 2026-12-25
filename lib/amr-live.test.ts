@@ -1,197 +1,200 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { acts, alias, beat, decks, gallery, mouths, supports, timing } from "../public/amr-live/live.js";
-import { again, cue, has, keeps, ready, takes, through } from "../public/amr-live/takes.js";
-import { around, feeling, LID, LOW, spoken } from "../public/amr-live/heads.js";
+import { BODIES, bodyFor, find, HEADS, headFor, holds, loops, mouthOf, SIDES } from "../public/amr-live/acts.js";
+import { acts, alias, beat, gallery, mouths, palm, supports, timing } from "../public/amr-live/live.js";
+import { again, cue, has, keeps, ready, takes, whole } from "../public/amr-live/takes.js";
 import { blown, CALM, createWind, HEIGHTS } from "../public/amr-live/wind.js";
 import { THINGS } from "./companion/things";
 
-const file = (path: string) => readFileSync(new URL(`../public/${path}`, import.meta.url));
-const live: { size: [number, number]; parts: Record<string, number[]>; joints: Record<string, number[]> } = JSON.parse(file("amr-live/live.json").toString());
-const { sprites: faces, speech }: { sprites: Record<string, unknown>; speech: Record<string, string> } = JSON.parse(file("amr-279/parts.json").toString());
+/** [how far it is into its movement, x, y, width, height, left, top] */
+type Cell = number[];
+type Heads = Record<string, { side: number[]; head: Cell[]; neck: Cell[] }>;
+type Figure = { unit: number; at: [number, number]; bodies: Record<string, { cells: Cell[]; neck: [number, number, number][]; front?: number[] }>; heads: Record<string, Heads>; walk: { cells: Cell[] } };
+
+const file = (path: string) => readFileSync(new URL(`../public/amr-live/${path}`, import.meta.url));
+const script = readFileSync(new URL("../public/amr-sprite.js", import.meta.url)).toString();
+const figure: Figure = JSON.parse(file("figure.json").toString());
+const sets: Heads = Object.assign({}, ...Object.values(figure.heads));
 
 const { say, with: holding, ...rest } = acts as unknown as Record<string, string[]> & { say: Record<string, string[]> };
 const all: [string, string[]][] = [...Object.entries(rest), ["with", holding], ...Object.entries(say).map(([name, lines]): [string, string[]] => [`say-${name}`, lines])];
 
-test("his pictures are transparent and all lie inside their sheet", () => {
-  for (const [name, size] of [["live", live.size], ["poster", null], ["face", null]] as const) {
-    const data = file(`amr-live/${name}.webp`);
-    expect(data.toString("ascii", 8, 15), name).toBe("WEBPVP8");
-    if (data.toString("ascii", 12, 16) === "VP8X") expect(data[20] & 16, `${name} needs transparency`).toBeTruthy();
-    if (size) expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1]).toEqual(size);
+/** The width and height of a picture, which has to have a transparent background. */
+function sizeOf(path: string): [number, number] {
+  const data = file(path);
+  expect(data.toString("ascii", 8, 16), path).toBe("WEBPVP8X");
+  expect(data[20] & 16, `${path} needs transparency`).toBeTruthy();
+  return [data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1];
+}
+const inside = ([wide, high]: [number, number], [x, y, w, h]: number[]) => x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= wide && y + h <= high;
+
+test("every picture of him lies inside its own transparent sheet, and no sheet is left over", () => {
+  const files = readdirSync(new URL("../public/amr-live/figure/", import.meta.url)).sort();
+  expect(files).toEqual([...Object.keys(figure.bodies).map((name) => `body-${name}.webp`), ...Object.keys(figure.heads).map((name) => `head-${name}.webp`), "walk.webp"].sort());
+  for (const [name, { cells, front }] of Object.entries(figure.bodies)) {
+    const size = sizeOf(`figure/body-${name}.webp`);
+    for (const [at, ...cell] of cells) expect(inside(size, cell), `${name} ${at}`).toBe(true);
+    if (front) expect(inside(size, front), name).toBe(true);
   }
-  expect(Object.keys(live.parts).length).toBeGreaterThanOrEqual(100);
-  for (const [name, [x, y, w, h]] of Object.entries(live.parts)) {
-    expect(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= live.size[0] && y + h <= live.size[1], name).toBe(true);
+  for (const [name, parts] of Object.entries(figure.heads)) {
+    const size = sizeOf(`figure/head-${name}.webp`);
+    for (const [set, { head, neck }] of Object.entries(parts)) for (const [at, ...cell] of [...head, ...neck]) expect(inside(size, cell), `${set} ${at}`).toBe(true);
+  }
+  const size = sizeOf("figure/walk.webp");
+  for (const [at, ...cell] of figure.walk.cells) expect(inside(size, cell), `walk ${at}`).toBe(true);
+});
+
+test("a movement has all of the drawn pictures, in their order, and he stays on the ground in them", () => {
+  for (const [name, { cells, neck }] of Object.entries(figure.bodies)) {
+    const places = cells.map(([at]) => at);
+    expect(places, name).toEqual([...places].sort((a, b) => a - b));
+    expect(places.filter(Number.isInteger), name).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(neck, name).toHaveLength(8);
+    // His soles are on the floor in every one, and his head never jumps.
+    for (const [at, , , , h, , top] of cells) expect(Math.abs(top + h - figure.at[1]), `${name} ${at}`).toBeLessThan(7);
+    neck.slice(1).forEach(([x, y], i) => expect(Math.hypot(x - neck[i][0], y - neck[i][1]), name).toBeLessThan(8));
+  }
+  expect(figure.walk.cells.map(([at]) => at).filter(Number.isInteger)).toEqual(Array.from({ length: 16 }, (_, i) => i));
+  for (const [set, { head, neck, side }] of Object.entries(sets)) {
+    expect(head.map(([at]) => at).filter(Number.isInteger), set).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect([neck.length, side.length], set).toEqual([8, 8]);
   }
 });
 
-test("every arm has a shoulder, an elbow, a wrist and a hand", () => {
-  const arms = Object.keys(live.parts).filter((name) => /^[lr]:/.test(name));
-  expect(arms.length).toBeGreaterThanOrEqual(80);
-  for (const name of arms) {
-    expect(live.joints[name], name).toHaveLength(9);
-    expect(live.joints[name].every(Number.isFinite), name).toBe(true);
-  }
-});
-
-test("every beat only asks for arms, looks and cards that there are", () => {
+test("every beat only asks for bodies and heads that there are", () => {
   expect(all.length).toBeGreaterThan(140);
-  const missing: string[] = [];
-  for (const [name, lines] of all) {
-    for (const line of lines) {
-      const { time, pose, eyes, brows, mouth, more } = beat(line);
-      // Zero is for as long as nothing else happens.
-      expect(time === 0 || time >= 180, `${name}: ${line}`).toBe(true);
-      for (const arm of pose === "." || pose === "sit" ? [] : pose.split(/[+/]/)) {
-        expect(!!(live.parts[`l:${arm}`] ?? live.parts[`r:${arm}`]), `${name}: arm ${arm}`).toBe(true);
+  for (const [name, lines] of all) for (const line of lines) {
+    const { time, body, head, more } = beat(line);
+    // Zero is for as long as nothing else happens.
+    expect(time === 0 || time >= 120, `${name}: ${line}`).toBe(true);
+    for (const right of [true, false]) {
+      if (body !== ".") {
+        const [clip, at] = bodyFor(body, right);
+        expect(figure.bodies[clip as string] && (at as number) <= 7, `${name}: ${body}`).toBe(true);
       }
-      for (const [kind, look] of [["eyes", eyes], ["brows", brows], ["mouth", mouth]]) {
-        if (look !== "." && !(`${kind}-${look}` in faces)) missing.push(`${name}: ${kind} ${look}`);
+      if (head !== ".") {
+        const [rail, at, set, face] = headFor(head, right) as [string, number, string?, number?];
+        expect(rail === "" || rail in sets && at <= 7, `${name}: ${head}`).toBe(true);
+        if (set) expect(sets[set].head.some(([one]) => one === face), `${name}: ${head}`).toBe(true);
       }
-      if (more.deck) expect(Object.keys(decks), name).toContain(more.deck);
     }
+    expect(Object.keys(more).filter((key) => !["roll", "hop", "nod", "sway", "wag", "fast", "blink"].includes(key)), name).toEqual([]);
   }
-  expect(missing).toEqual([]);
+  for (const [word, both] of Object.entries(SIDES)) for (const one of both) expect(one in HEADS, `${word}: ${one}`).toBe(true);
+});
+
+test("he turns to the side that the page is on", () => {
+  const turnOf = (word: string, right: boolean) => headFor(word, right)[0];
+  for (const word of ["to", "half", "down-to"]) expect([turnOf(word, true), turnOf(word, false)], word).toEqual(["turnr", "turnl"]);
+  expect([turnOf("away", true), turnOf("away", false)]).toEqual(["turnl", "turnr"]);
+  // His arm and his body are only drawn towards the right. For a page on the left he opens both hands.
+  for (const [word, [, , other]] of Object.entries(BODIES)) if (["chat", "palm", "offer", "give", "turn"].includes(word)) expect(["open-hands", "hands-folded"], word).toContain(other);
 });
 
 test("a reaction starts with a movement and a look of its own", () => {
   for (const [name, [first]] of all) {
-    if (["rest", "gaze", "blink", "wink"].includes(name)) continue;
-    const { eyes, brows, mouth } = beat(first);
-    expect([eyes, brows, mouth].filter((look) => look !== ".").length, name).toBeGreaterThanOrEqual(2);
+    if (["rest", "gaze", "blink", "wink", "nod"].includes(name)) continue;
+    const { body, head } = beat(first);
+    expect(body !== "." && head !== ".", name).toBe(true);
   }
 });
 
 test("no reaction falls back on his older drawings, except for being carried and falling", () => {
-  const script = file("amr-sprite.js").toString();
-  const table = script.slice(script.indexOf("const clips = {"), script.indexOf("// What only the figure on joints"));
+  const table = script.slice(script.indexOf("const clips = {"), script.indexOf("// What only his moving figure"));
   const names = [...table.matchAll(/^    '?([\w-]+)'?: \[/gm)].map(([, name]) => name)
     .concat(table.match(/for \(const \[i,name\] of \[([^\]]+)\]/)![1].match(/[\w-]+/g)!, [...table.matchAll(/clips\.([\w-]+) = /g)].map(([, name]) => name));
   expect(names.length).toBeGreaterThan(60);
   expect(names.filter((name) => !supports(name)).sort()).toEqual(["carried", "land", "tumble"]);
 });
 
-test("what only the drawn sheets show is something close to it where he can't be drawn on joints", () => {
-  const script = file("amr-sprite.js").toString();
+test("what only the drawn sheets show is something close to it in the browsers that can't show him move", () => {
   const table = script.match(/const alike = \{([^}]+)\}/)![1], known = script.slice(script.indexOf("const clips = {"), script.indexOf("const alike = {"));
   const pairs = [...table.matchAll(/'?([\w-]+)'?:'([\w-]+)'/g)].map(([, name, other]) => [name, other]);
   expect(pairs.length).toBeGreaterThan(10);
   for (const [name, other] of pairs) {
-    expect(name in takes, name).toBe(true);
-expect(new RegExp(`\\b${other}\\b`).test(known), other).toBe(true);
+    expect(name in takes || supports(name), name).toBe(true);
+    expect(new RegExp(`\\b${other}\\b`).test(known), other).toBe(true);
   }
-  // What he does on joints alone has no picture in that table, and must not be looked up there.
+  // What he does with his own body has no picture in that table, and must not be looked up there.
   expect(script).toMatch(/clips\[name\] \?\? clips\.rest/);
 });
 
 test("every other name leads to a reaction, and so does everything he can hold up", () => {
   for (const name of [...Object.keys(alias), ...gallery, ...THINGS.map((thing) => `with-${thing}`), "walk"]) expect(supports(name), name).toBe(true);
+  for (const [name, other] of Object.entries(alias)) expect(find(other), name).not.toBeNull();
   expect(supports("no-such-thing")).toBe(false);
   expect(supports("toString")).toBe(false);
 });
 
 test("what lasts comes round again, and nothing else does", () => {
-  expect(timing("headphones")!.loop).toBeGreaterThan(0);
-  expect(timing("say-open")!.loop).toBe(0);
-  expect(timing("wave")!.loop).toBe(-1);
-  for (const name of ["wave", "high-five", "bird", "watch"]) expect(timing(name)!.hold).toBeLessThan(timing(name)!.times.length);
+  for (const name of ["headphones", "say-open", "with-card", "listen"]) expect(timing(name)!.loop, name).toBe(0);
+  for (const name of ["wave", "approve", "think"]) expect(timing(name)!.loop, name).toBe(-1);
+  for (const [name, index] of [...Object.entries(holds), ...Object.entries(loops)]) expect(find(name)?.[index], name).toBeDefined();
 });
 
 test("a word gives his mouth something to do", () => {
-  const shapes = mouths("Fintech", speech);
-  expect(shapes.length).toBeGreaterThan(2);
-  for (const shape of shapes) expect(shape in faces, shape).toBe(true);
+  for (const word of ["Fintech", "banking", "customer", "مرحبا"]) {
+    const shapes: string[] = mouths(word);
+    expect(shapes.length, word).toBeGreaterThan(1);
+    for (const shape of shapes) {
+      expect(sets.talk.head.some(([at]) => at === mouthOf(shape, false)), shape).toBe(true);
+      expect(mouthOf(shape, true), shape).toBeLessThan(6);
+    }
+  }
+  expect(mouthOf("mouth-rest", false)).toBe(0);
+});
+
+test("nothing floats over his palm before he can hold it out", () => {
+  expect(palm("with-card", 0, true)).toBeNull();
+  expect(palm("wave", 0, true)).toBeNull();
 });
 
 describe("the drawn sheets", () => {
-  type Sheet = { size: [number, number]; cells: (number[] | null)[]; net: [number, number]; stage?: number[]; ways: Record<string, [number, string]>; heads?: (number[] | null)[]; front?: Record<string, number[]>; palms?: [number, number][] };
+  type Sheet = { cells: number[][]; stage?: number[] };
   const drawn = takes as Record<string, string[]>;
-  const sheets = new Map([...new Set(Object.values(drawn).flat().map((line) => cue(line).sheet))]
-    .map((name): [string, Sheet] => [name, JSON.parse(file(`amr-live/takes/${name}.json`).toString())]));
+  const sheets: Record<string, Sheet> = JSON.parse(file("takes/sheets.json").toString());
 
   test("each has its figures inside a transparent picture, and none is left over", () => {
-    const files = readdirSync(new URL("../public/amr-live/takes/", import.meta.url));
-    expect(files.sort()).toEqual([...sheets.keys()].flatMap((name) => [`${name}.json`, `${name}.webp`]).sort());
-    for (const [name, { size, cells, stage: [, , wide, high] = [0, 0, 192, 256] }] of sheets) {
-      const data = file(`amr-live/takes/${name}.webp`);
-      expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1], name).toEqual(size);
-      expect(data[20] & 16, `${name} needs transparency`).toBeTruthy();
-      expect(cells.filter(Boolean).length, name).toBeGreaterThanOrEqual(5);
-      for (const [x, y, w, h, left, top] of cells.filter((cell) => cell !== null)) {
-        expect(x >= 0 && y >= 0 && x + w <= size[0] && y + h <= size[1] && left >= 0 && top >= 0 && left + w <= wide * 2 && top + h <= high * 2, name).toBe(true);
-      }
+    const used = [...new Set(Object.values(drawn).flat().filter(whole).map((line) => cue(line).sheet))].sort();
+    expect(Object.keys(sheets).sort()).toEqual(used);
+    expect(readdirSync(new URL("../public/amr-live/takes/", import.meta.url)).sort()).toEqual([...used.map((name) => `${name}.webp`), "sheets.json"].sort());
+    for (const [name, { cells, stage: [, , wide, high] = [0, 0, 192, 256] }] of Object.entries(sheets)) {
+      const size = sizeOf(`takes/${name}.webp`);
+      expect(cells.length, name).toBeGreaterThanOrEqual(8);
+      for (const [x, y, w, h, left, top] of cells) expect(inside(size, [x, y, w, h]) && left >= 0 && top >= 0 && left + w <= wide * 2 && top + h <= high * 2, name).toBe(true);
     }
   });
 
-  test("each figure is in some movement", () => {
-    const shown = new Set(Object.values(drawn).flat().map((line) => line.split(" ")[0]));
-    // A figure that he does not need keeps its number, but not its picture.
-    for (const [name, { cells }] of sheets) for (const [i, cell] of cells.entries()) expect(shown.has(`${name}#${i + 1}`), `${name}#${i + 1}`).toBe(cell !== null);
-  });
-
-  test("every figure flows into the one that follows it", () => {
-    for (const [name, lines] of Object.entries(drawn)) {
-      const beats = lines.map(cue);
-      if (name in again) beats.push(beats[(again as Record<string, number>)[name]]);
-      for (const [i, { sheet, cell, time, move }] of beats.entries()) {
-        const { cells, ways, net } = sheets.get(sheet)!, before = beats[i - 1];
-        expect(cell in cells && time >= 50 && move <= time, `${name} ${i}`).toBe(true);
-        if (!before || before.sheet !== sheet || before.cell === cell) continue;
-        const way = ways[[before.cell, cell].sort((a, b) => a - b).join("-")];
-        expect(way, `${name}: ${sheet}#${before.cell + 1} to ${sheet}#${cell + 1}`).toBeDefined();
-        // Two numbers for each corner of the net, there and back.
-        expect(Buffer.from(way[1], "base64").length).toBe((net[0] + 1) * (net[1] + 1) * 4);
-      }
+  test("every beat shows a picture that there is, for long enough to see it", () => {
+    for (const [name, lines] of Object.entries(drawn)) for (const line of lines.filter(whole)) {
+      const { sheet, cell, time, move } = cue(line);
+      expect(sheets[sheet].cells[cell], `${name}: ${line}`).toBeDefined();
+      expect(time >= 50 && move <= time, `${name}: ${line}`).toBe(true);
     }
   });
 
-  test("where only his body is drawn, his own head has a place on every figure and a look for every beat", () => {
-    const bodies = [...sheets].filter(([, { heads }]) => heads);
-    expect(bodies).toHaveLength(18);
-    for (const [name, { cells, heads, front = {}, ways, net, stage }] of bodies) {
-      expect([net, stage], name).toEqual([[28, 32], [-16, 0, 224, 256]]);
-      for (const [i, cell] of cells.entries()) {
-        if (!cell) { expect(heads![i], `${name}#${i + 1}`).toBeNull(); continue; }
-        const [x, y, roll, across, down] = heads![i]!;
-        expect(Math.abs(x) < 24 && Math.abs(y) < 16 && Math.abs(roll) < 40 && Math.abs(across) <= 1 && Math.abs(down) <= 1, `${name}#${i + 1}`).toBe(true);
-        // From any gesture into any other one, he goes by way of how he stands.
-        expect(ways[`r-${i}`], `${name}#${i + 1}`).toBeDefined();
-      }
-      for (const i of Object.keys(front)) expect(cells[Number(i)], `${name} front ${i}`).toBeTruthy();
+  test("the beats of his own body in between are the same for both sides", () => {
+    const mixed = Object.entries(drawn).filter(([, lines]) => !lines.every(whole));
+    expect(mixed.length).toBeGreaterThan(5);
+    for (const [name, lines] of mixed) for (const line of lines.filter((one) => !whole(one))) {
+      const { time, body, head } = beat(line);
+      expect(time, `${name}: ${line}`).toBeGreaterThanOrEqual(120);
+      expect(bodyFor(body, true), `${name}: ${line}`).toEqual(bodyFor(body, false));
+      expect(headFor(head, true), `${name}: ${line}`).toEqual(headFor(head, false));
+      expect(bodyFor(body, true)[0] as string in figure.bodies && headFor(head, true)[0] !== undefined, `${name}: ${line}`).toBe(true);
     }
-    for (const [name, lines] of Object.entries(drawn)) for (const line of lines) {
-      const { sheet, eyes, brows, mouth } = cue(line);
-      if (!sheets.get(sheet)!.heads) { expect(eyes, `${name}: ${line}`).toBeUndefined(); continue; }
-      for (const look of [`eyes-${eyes}`, `brows-${brows}`, `mouth-${mouth}`]) expect(look in faces, `${name}: ${look}`).toBe(true);
-    }
-  });
-
-  test("what floats over his palm has a place in every beat", () => {
-    const { palms, cells } = sheets.get("say-hold")!;
-    expect(palms).toHaveLength(cells.length);
-    expect(has("with-card") && has("say-open")).toBe(true);
-    expect(has("with") && has("toString")).toBe(false);
-  });
-
-  test("two ways after each other are one way", () => {
-    const flat = (x: number, y: number) => Float32Array.from({ length: 18 }, (_, i) => i % 2 ? y : x), net = [2, 2], stage = [0, 0, 16, 16];
-    const from = { name: "a", net, stage, ways: new Map([["0-r", [flat(3, 1), flat(-3, -1)]]]) }, to = { name: "b", net, stage, ways: new Map([["r-1", [flat(2, -4), flat(-2, 4)]]]) };
-    const [there, back] = through(from, 0, to, 1)!;
-    expect([...there.slice(0, 2), ...back.slice(0, 2)]).toEqual([5, -3, -5, 3]);
-    expect(through(from, 1, to, 1)).toBeNull();
   });
 
   test("a long press and what lasts find their beat", () => {
     for (const [name, beat] of [...Object.entries(keeps), ...Object.entries(again)]) expect(drawn[name]?.[beat], name).toBeDefined();
   });
 
-  test("he does something alike on his joints for as long as they are not here", () => {
-    // How he holds something up is a movement only once it is known what.
-    for (const name of Object.keys(drawn).filter((name) => name !== "with")) {
-      expect(ready(name), name).toBe(false);
+  test("he does something alike with his own body for as long as they are not here", () => {
+    for (const name of Object.keys(drawn)) {
+      expect(has(name) && !ready(name), name).toBe(true);
       expect(timing(name)?.times.length, name).toBeGreaterThan(0);
     }
+    expect(has("toString")).toBe(false);
   });
 });
 
@@ -262,75 +265,5 @@ describe("the wind of a page", () => {
     for (const name of ["fall", "glide", "fly", "duck", "soar", "rocket", "run", "run-back"]) expect(blown(name) && name in takes, name).toBe(true);
     for (const name of [...Object.keys(HEIGHTS), "touchdown", "close-umbrella", "wave-off", "step-off", "cool-down", "skid", "breathless"]) expect(name in takes, name).toBe(true);
     expect(blown("wave")).toBe(false);
-  });
-});
-
-describe("the heads he turns to", () => {
-  type Heads = { size: [number, number]; first: number; order: number[]; front: number[]; heads: Record<string, { place: [number, number]; at: [number, number, number, number]; knots: number[]; uv: number[] }> };
-  const { size, order, front, heads }: Heads = JSON.parse(file("amr-live/heads.json").toString());
-
-  test("all have the same knots, and every knot lies on its own picture", () => {
-    const data = file("amr-live/heads.webp");
-    expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1]).toEqual(size);
-    expect(Object.keys(heads)).toHaveLength(13);
-    expect(Math.max(...order)).toBeLessThan(front.length / 2);
-    for (const [name, { at: [x, y, w, h], knots, uv }] of Object.entries(heads)) {
-      expect([knots.length, uv.length], name).toEqual([front.length, front.length]);
-      expect(x >= 0 && y >= 0 && x + w <= size[0] && y + h <= size[1], name).toBe(true);
-      const outside = uv.filter((v, i) => i % 2 ? v < y - 12 || v > y + h + 12 : v < x - 12 || v > x + w + 12);
-      expect(outside.length, name).toBeLessThan(uv.length * 0.02);
-      // The upper lid lies over the lower one.
-      for (const [up, low] of LID) expect(knots[up * 2 + 1], `${name} ${up}`).toBeLessThan(knots[low * 2 + 1] + 1.5);
-    }
-  });
-
-  test("where he looks decides how much there is of each, and it is always one whole head", () => {
-    expect(around(0, 0)).toEqual([["", 1]]);
-    for (const [name, { place: [x, y] }] of Object.entries(heads)) expect(around(x, y), name).toEqual([[name, 1]]);
-    for (let x = -1.2; x <= 1.2; x += 0.1) for (let y = -1.2; y <= 1.2; y += 0.1) {
-      const among = around(x, y);
-      expect(among.length).toBeLessThanOrEqual(4);
-      expect(among.reduce((sum, [, share]) => sum + share, 0)).toBeCloseTo(1, 5);
-    }
-  });
-});
-
-describe("what he says and feels with his head turned", () => {
-  type Faces = { size: [number, number]; sets: Record<string, { base: string; box: [number, number, number, number]; weight: number[]; faces: Record<string, [number, number, number]> }> };
-  const { size, sets }: Faces = JSON.parse(file("amr-live/faces.json").toString());
-  const { front, heads }: { front: number[]; heads: Record<string, unknown> } = JSON.parse(file("amr-live/heads.json").toString());
-
-  test("there are 64 faces, each inside its picture and none over another", () => {
-    const data = file("amr-live/faces.webp");
-    expect([data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1]).toEqual(size);
-    const places: number[][] = [];
-    for (const { base, box: [, , w, h], weight, faces } of Object.values(sets)) {
-      expect(base in heads, base).toBe(true);
-      expect(weight).toHaveLength(front.length / 2);
-      for (const [x, y] of Object.values(faces)) {
-        expect(x + w <= size[0] && y + h <= size[1]).toBe(true);
-        expect(places.some(([l, t, wide, high]) => x < l + wide && l < x + w && y < t + high && t < y + h)).toBe(false);
-        places.push([x, y, w, h]);
-      }
-    }
-    expect(places).toHaveLength(64);
-  });
-
-  test("looking down, he has a face for all of them too", () => {
-    for (const set of ["d", "e", "f"]) expect(Object.keys(sets[set].faces).sort(), set).toEqual(["ah", "closed", "ee", "eh", "m", "oh", "shut", "surprised"]);
-    for (const name of Object.keys(sets.l.faces)) expect((LOW as Record<string, string>)[name] ?? name in sets.f.faces, name).toBeTruthy();
-    expect(Object.values(LOW).every((name) => name in sets.f.faces)).toBe(true);
-  });
-
-  test("every mouth that speaks and every mood that he shows from the front has a face on both sides", () => {
-    const known = (name: string) => name === "" || (name in sets.l.faces && name in sets.r.faces);
-    for (const mouth of Object.keys(speech)) expect(known(spoken(mouth.replace("mouth-", ""))), mouth).toBe(true);
-    const seen = new Set<string>();
-    for (const [name, lines] of all) for (const line of lines) {
-      const { eyes, brows, mouth } = beat(line), mood = feeling(eyes, brows, mouth);
-      expect(known(mood), `${name}: ${mood}`).toBe(true);
-      seen.add(mood);
-    }
-    expect([...seen].sort()).toEqual(["", "ah", "closed", "doubtful", "laugh", "oh", "plain", "proud", "shut", "stern", "surprised", "worried"]);
   });
 });
