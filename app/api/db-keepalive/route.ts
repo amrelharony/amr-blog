@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
     // 3b. ...including the lists and feeds, their own /p/ pages and their tag pages, which nothing else
     //     revalidates for a scheduled publish. The article page matters: a visit
     //     before go-live (the editor's View button) caches a 404 for the page's
-    //     hour-long ISR window, and the LinkedIn post and subscriber email link
+    //     daily ISR window, and the LinkedIn post and subscriber email link
     //     straight to it. publish_scheduled_posts keeps scheduled_at, so
     //     "published, scheduled_at within the window" covers what just went live.
     //     Repeat sweeps re-mark the same few pages stale, which costs nothing until

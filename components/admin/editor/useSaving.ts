@@ -197,9 +197,12 @@ export function useSaving(store: Store, { toast, ask }: Tools, onProblem: (field
           else toast(saved.scheduled_at ? "Changes saved. It stays scheduled." : "Draft saved.");
         }
 
-        // None of this holds the writer up. The site's pages renew themselves within an hour in any case.
-        void refreshSite({ slug: saved.slug, tags: tagsToRefresh(row?.tags, saved.tags ?? []) })
-          .then(() => (row && row.slug !== saved.slug ? refreshSite({ slug: row.slug }) : undefined));
+        // Invalidate both URLs in the same request before the writer navigates away.
+        void refreshSite({
+          slug: saved.slug,
+          slugs: row && row.slug !== saved.slug ? [row.slug] : [],
+          tags: tagsToRefresh(row?.tags, saved.tags ?? []),
+        });
         void post("/api/admin/embed", { id: saved.id }); // related articles; the server tries again on the next save
         void logActivity(sb, verb, "article", saved.id, saved.title);
         if (first && saved.published) void tellReaders(saved.id, readers);

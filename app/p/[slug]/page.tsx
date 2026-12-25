@@ -29,22 +29,18 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import ReadNext from "@/components/ReadNext";
 import Engraving from "@/components/Engraving";
 import Vignettes from "@/components/Vignettes";
-import { recommendation } from "@/lib/recommendations";
+import { ArticleCounts, ArticleViews } from "@/components/ArticleCounts";
+import { recommendation, viewMilestone } from "@/lib/recommendations";
 import ShareActions from "@/components/ShareActions";
 import ArticleTrending from "@/components/ArticleTrending";
 import "@/app/reader.css";
 
-// An hour, not 5 min. In the week to 2026-11-08, /p/ pages were 94% of the
-// site's ISR writes (276k units), much of it crawler bursts: one crawler made 78k
-// article requests in an hour, which at 300 s re-rendered each article up to 12
-// times. An hour caps that at once per article per hour. Content changes still
-// show at once, because every change to an article revalidates its page on
-// demand: single saves, renames and deletes (/api/revalidate from the editor),
-// /api/articles ingest, lib/ai/tags.ts, scheduled go-lives (/api/db-keepalive
-// step 3b) and bulk publish/unpublish/delete (slugs). What can lag by up to an
-// hour is the live data baked into the render: this article's view and reaction
-// counts, Read next/related and series navigation. Weekly rankings load separately.
-export const revalidate = 3600;
+// Publishing, editing, renaming, unpublishing and scheduled releases
+// invalidate the affected slugs on demand. A day is a fallback for missed
+// events, new recordings and changes to series or related links. Keep the
+// recording fetch in sync: a shorter fetch lifetime lowers the whole route.
+// Exact engagement counts refresh separately, even on a warm page.
+export const revalidate = 86400;
 // New releases render less-visited and newly published URLs the first time
 // they are requested, with the same metadata and invalidation as warm pages.
 export const dynamicParams = true;
@@ -166,6 +162,7 @@ export default async function ArticlePage({ params }: Params) {
       {/* Skip-link landing point (app/layout.tsx renders the link itself). */}
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
+      <ArticleCounts key={a.id} articleId={a.id}>
       <Reader key={a.slug} articleId={a.id} slug={a.slug} title={a.title} url={url} items={items} minutes={Math.max(1, Math.ceil(words / 200))}
         figures={figures(html, a.slug)} points={points} next={upcoming && { slug: upcoming.slug, title: upcoming.title }} recording={recording}>
       <div id="lbArticle">
@@ -187,7 +184,7 @@ export default async function ArticlePage({ params }: Params) {
               <span>By <a href={author.url} rel="author">{author.name}</a></span>
               <time dateTime={isoDate(a.created_at)}>{fmtDate(a.created_at)}</time>
               <span>{readingTime(a.content)}</span>
-              <span aria-label={`${a.views || 0} views`}>👁 {a.views || 0} views</span>
+              <ArticleViews milestone={viewMilestone(a.views)} />
             </div>
             <StartButtons />
           </header>
@@ -207,7 +204,7 @@ export default async function ArticlePage({ params }: Params) {
           {showSeries && (
             <div className="lb-series-nav">
               {seriesPrev ? (
-                <Link className="lb-series-nav-btn" href={`/p/${seriesPrev.slug}`}>
+                <Link className="lb-series-nav-btn" prefetch={false} href={`/p/${seriesPrev.slug}`}>
                   <i className="fa-solid fa-chevron-left" /> Prev
                 </Link>
               ) : (
@@ -219,7 +216,7 @@ export default async function ArticlePage({ params }: Params) {
                 {a.series_name} — Part {seriesIdx + 1} of {siblings.length}
               </span>
               {seriesNext ? (
-                <Link className="lb-series-nav-btn" href={`/p/${seriesNext.slug}`}>
+                <Link className="lb-series-nav-btn" prefetch={false} href={`/p/${seriesNext.slug}`}>
                   Next <i className="fa-solid fa-chevron-right" />
                 </Link>
               ) : (
@@ -374,6 +371,7 @@ export default async function ArticlePage({ params }: Params) {
         </article>
       </div>
       </Reader>
+      </ArticleCounts>
       <ArticleAnimations slug={a.slug} />
       <ArticleExtras slug={a.slug} />
       <ReadingTracker articleId={a.id} slug={a.slug} title={a.title} coverImage={a.cover_image || ""} tags={a.tags || []} />

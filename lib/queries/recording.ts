@@ -8,9 +8,9 @@ export async function getRecording(slug: string, html: string): Promise<ArticleR
   try {
     const wanted = script(html).text;
     // Asked for by what it should say, so that a changed text is not answered with the
-    // old reading from Next's cache. The hour is for a text that is still to be recorded.
+    // old reading from Next's cache. Match the article fallback so this fetch cannot shorten it.
     const response = await fetch(`${recordingFile(slug, "json")}?v=${wanted}`, {
-      next: { revalidate: 3600 },
+      next: { revalidate: 86400 },
       signal: AbortSignal.timeout(2500),
     });
     if (!response.ok) return null;

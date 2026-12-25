@@ -3,8 +3,8 @@ import { motifFor } from "@/lib/engraving";
 import { shareImage } from "@/lib/og";
 
 // Share card per article: its title beside the same engraving the page shows.
-// Uses the same hour-long revalidate as the page. A share card that trails a
-// title edit by up to an hour is harmless.
+// Keep this independent of the page lifetime: share cards use their own
+// paths, so a title change should still reach them on the hourly schedule.
 export const runtime = "nodejs";
 export const revalidate = 3600;
 export const alt = "Article preview — Amr Elharony";
