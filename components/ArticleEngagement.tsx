@@ -4,6 +4,7 @@ import { getBrowserClient } from "@/lib/supabase/browser";
 import { ensureAnonSession } from "@/lib/supabase/anon";
 import { tell } from "@/lib/companion/signals";
 import Engraving from "./Engraving";
+import { useArticleCounts } from "./ArticleCounts";
 
 // Reactions + threaded comments + bookmark, ported from Js/blog-social.js.
 const ARTICLE_RX = [
@@ -101,7 +102,11 @@ export default function ArticleEngagement({
   initialReactions: Record<string, number>;
 }) {
   const sb = getBrowserClient();
-  const [reactions, setReactions] = useState<Record<string, number>>(initialReactions || {});
+  // Once the reader reacts, local changes and RPC responses take precedence
+  // over the public count read, even if it finishes after the click.
+  const live = useArticleCounts();
+  const [local, setReactions] = useState<Record<string, number> | null>(null);
+  const reactions = local ?? live?.reactions ?? initialReactions;
   const [myRx, setMyRx] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -112,17 +117,14 @@ export default function ArticleEngagement({
   const [posting, setPosting] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
 
-  // hydrate local state. Also re-seed the reaction counts from the new article's
-  // server data: this client component is reused across /p/[slug] navigations, so
-  // without this reset the previous article's counts persist until the reader clicks
-  // a reaction (which reconciles from the RPC response).
+  // Hydrate local state and clear any previous article's reaction overrides.
   useEffect(() => {
-    setReactions(initialReactions || {});
+    setReactions(null);
     setMyRx(lsGet<Record<string, string[]>>("_lb_reactions", {})[articleId] || []);
     setLikedIds(lsGet<string[]>("_lb_comment_likes", []));
     setName(remembered("_lb_commenter"));
     setNotifyEmail(remembered("_lb_commenter_email"));
-  }, [articleId, slug, initialReactions]);
+  }, [articleId, slug]);
 
   // view increment, once per session
   useEffect(() => {
@@ -175,7 +177,10 @@ export default function ArticleEngagement({
     all[articleId] = was ? mine.filter((k) => k !== rk) : [...mine, rk];
     lsSet("_lb_reactions", all);
     setMyRx(all[articleId]);
-    setReactions((prev) => ({ ...prev, [rk]: Math.max(0, (prev[rk] || 0) + (was ? -1 : 1)) }));
+    setReactions((prev) => {
+      const current = prev ?? reactions;
+      return { ...current, [rk]: Math.max(0, (current[rk] || 0) + (was ? -1 : 1)) };
+    });
     setPickerOpen(false);
     if (!was) tell({ type: "reacted", key: rk });
     // The client answers with an error and does not throw. An unsent reaction has to be taken
@@ -195,7 +200,7 @@ export default function ArticleEngagement({
     if (data) setReactions(data as Record<string, number>);
     else if (error) {
       setMyRx((mine) => was ? [...mine, rk] : mine.filter((k) => k !== rk));
-      setReactions((prev) => ({ ...prev, [rk]: Math.max(0, (prev[rk] || 0) + (was ? 1 : -1)) }));
+      setReactions((prev) => prev && ({ ...prev, [rk]: Math.max(0, (prev[rk] || 0) + (was ? 1 : -1)) }));
     }
   };
 
