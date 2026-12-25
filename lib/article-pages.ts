@@ -1,9 +1,9 @@
 // On-demand revalidation for a known set of article pages (/p/<slug>).
 //
-// Article pages keep a render for an hour (app/p/[slug]/page.tsx), so a bulk
+// Article pages use a daily fallback (app/p/[slug]/page.tsx), so a bulk
 // publish, unpublish or delete in the admin list has to mark the affected pages
 // stale itself. Otherwise an unpublished or deleted article stays readable, or a
-// just-published one stays a cached 404, for up to that hour. The list sends the
+// just-published one stays a cached 404 until the next refresh. The list sends the
 // slugs of the selected rows (one page of at most 50; the selection is cleared on
 // every page or filter change).
 import { revalidatePath } from "next/cache";

@@ -1,11 +1,12 @@
 import { Children, isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import ArticlePage, { generateMetadata } from "@/app/p/[slug]/page";
+import ArticlePage, { generateMetadata, revalidate } from "@/app/p/[slug]/page";
 import { generateMetadata as tagMetadata } from "@/app/tag/[tag]/page";
 import { GET as jsonFeed } from "@/app/feed.json/route";
 import { GET as rssFeed } from "@/app/feed.xml/route";
 import { GET as sitemap } from "@/app/sitemap.xml/route";
+import { getRecording } from "./queries/recording";
 import { author, SITE } from "./community";
 import { reviewDate, reviewLanguages } from "./review-capacity";
 
@@ -49,6 +50,20 @@ vi.mock("@/lib/supabase/public", () => ({
 }));
 
 describe("Public article discovery", () => {
+  it("keeps a nested recording lookup from shortening the daily article fallback", async () => {
+    const lookup = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
+    vi.stubGlobal("fetch", lookup);
+    try {
+      expect(revalidate).toBe(86400);
+      await expect(getRecording(article.slug, "<p>Read this</p>")).resolves.toBeNull();
+      expect(lookup).toHaveBeenCalledWith(
+        expect.stringContaining("?v="), expect.objectContaining({ next: { revalidate } }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps publication and authorship on the canonical page without implying an edit", async () => {
     const params = Promise.resolve({ slug: article.slug });
     const metadata = await generateMetadata({ params });
@@ -70,6 +85,9 @@ describe("Public article discovery", () => {
     const metadata = await tagMetadata({ params: Promise.resolve({ tag }) });
     expect(metadata.robots).toMatchObject({ index: false, follow: true });
     const html = renderToStaticMarkup(await ArticlePage({ params: Promise.resolve({ slug: article.slug }) }));
+    // The cached page has a stable lower bound for the three-view fixture.
+    expect(html).toContain('aria-label="2+ views"');
+    expect(html).not.toContain('aria-label="3 views"');
     expect(html).toContain('href="/category/business">Business</a>');
     expect(html).toContain(`"name":"Business","item":"${SITE}/category/business"`);
     expect(html).not.toContain("/tag/" + encodeURIComponent(tag));
