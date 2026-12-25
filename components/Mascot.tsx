@@ -56,6 +56,7 @@ export interface AmrController {
 declare global {
   interface Window {
     AmrSprite?: {
+      motionStatus?: AmrController["motionStatus"];
       replyPose?(question: string): Reaction | null;
       mount(host: HTMLElement, options: { assets: string; site: "blog"; inline?: boolean; directed?: boolean; helps?: boolean; side?: Side }): AmrController;
     };
@@ -144,8 +145,9 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=live-8" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
+      <Script src="/amr-sprite.js?v=live-9" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
       <button
+        lang="en" dir="ltr"
         className="amr-launcher"
         ref={launcher}
         type="button"

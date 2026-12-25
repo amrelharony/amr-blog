@@ -1,3 +1,5 @@
+import Document from "@/components/Document";
+import Script from "next/script";
 import { SITE as siteUrl, author } from "@/lib/community";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
@@ -41,13 +43,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body>
-        {/* First focusable element on every page; each page provides the
-            #main-content landing point (visually hidden until focused). */}
-        <a href="#main-content" className="lb-skip-link">
-          Skip to content
-        </a>
+    <Document>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + PREFS_SCRIPT }} />
         <ThemeManager />
         <link rel="stylesheet" href="/amr-network.css" />
@@ -61,7 +57,7 @@ export default function RootLayout({
         <PwaRegister />
         <HolidayEngine />
         <Mascot />
-      </body>
-    </html>
+        <Script src="/ae-outcomes.js" strategy="afterInteractive" />
+    </Document>
   );
 }

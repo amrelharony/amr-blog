@@ -26,20 +26,33 @@ function onLean({ beta, gamma }: DeviceOrientationEvent) {
   for (const tell of listeners) tell(x, y);
 }
 
-/**
- * Calls `listener` as the device leans, with -1 to 1 rightwards and towards the reader.
- * iPhones only report it once the visitor has allowed motion, which the site asks for
- * elsewhere, when they tap the figure of Amr. Until then, nothing happens. Returns the function that stops it.
- */
+// Scene lighting and the figure share one decision, including storage changes,
+// restricted motion settings and a session where storage is unavailable.
+let listening = false;
+function syncTilt() {
+  const consent = window.AmrSprite?.motionStatus?.();
+  const allowed = Boolean(listeners.size && consent?.enabled && consent.available);
+  if (listening === allowed) return;
+  listening = allowed;
+  if (allowed) {
+    window.addEventListener("deviceorientation", onLean, { passive: true });
+    return;
+  }
+  window.removeEventListener("deviceorientation", onLean);
+  rest = null;
+  sent = { x: 0, y: 0 };
+  for (const tell of listeners) tell(0, 0);
+}
+
 export function onTilt(listener: Listener): () => void {
   if (typeof DeviceOrientationEvent === "undefined" || !matchMedia("(pointer: coarse)").matches) return () => {};
-  if (!listeners.size) window.addEventListener("deviceorientation", onLean, { passive: true });
+  if (!listeners.size) window.addEventListener("amr:tilt", syncTilt);
   listeners.add(listener);
+  syncTilt();
   return () => {
     listeners.delete(listener);
     if (listeners.size) return;
-    window.removeEventListener("deviceorientation", onLean);
-    rest = null;
-    sent = { x: 0, y: 0 };
+    window.removeEventListener("amr:tilt", syncTilt);
+    syncTilt();
   };
 }

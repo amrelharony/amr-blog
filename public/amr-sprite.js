@@ -2078,6 +2078,20 @@
       markOffered();
       decide('off');
     }
+    // Show the small poster first. Start the full rig on intent, in chat or
+    // for an opted-in sensor session. Otherwise wait for a quiet moment.
+    let figureDelay, figureIdle;
+    function cancelFigureDelay() {
+      clearTimeout(figureDelay);
+      if (figureIdle !== undefined) window.cancelIdleCallback?.(figureIdle);
+      figureIdle=undefined;
+    }
+    function wakeFigure() {
+      cancelFigureDelay();
+      if (!puppet && !quiet()) loadFigure();
+    }
+    for (const event of ['pointerenter','pointerdown','focus']) host.addEventListener(event,wakeFigure,opts);
+    window.addEventListener('amr:tilt',()=>{if (decision==='on') wakeFigure();},opts);
     let greeted=false, greetTimer, weatherTimer;
     function reset() {
       ++sequence;
@@ -2106,8 +2120,13 @@
       puppet?.run(false);
       rig?.AmrSkeleton.clear(sprite);
       syncMotion();
+      cancelFigureDelay();
       if (!live()) return;
-      loadFigure();
+      if (inline || puppet || library.living || decision==='on') loadFigure();
+      else if (!quiet()) figureDelay=setTimeout(()=>{
+        if (window.requestIdleCallback) figureIdle=window.requestIdleCallback(wakeFigure,{timeout:2000});
+        else wakeFigure();
+      },8000);
       if (pendingReaction) {
         const next=pendingReaction;
         pendingReaction=undefined;
@@ -2272,5 +2291,5 @@
     else {visible=true;reset();}
     return controller;
   }
-  window.AmrSprite=Object.freeze({mount,replyPose});
+  window.AmrSprite=Object.freeze({mount,replyPose,motionStatus});
 })();

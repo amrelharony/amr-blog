@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { author, community, podcast, preview, publisher, website } from "@/lib/community";
 import { getEpisodes } from "@/lib/podcast";
 import Conversation from "@/components/Conversation";
+import EpisodeList from "./EpisodeList";
+import { episodeGuide } from "@/lib/episode-guide";
 import styles from "./podcast.module.css";
 
 export const revalidate = 86400;
@@ -16,7 +18,10 @@ export const metadata: Metadata = {
 };
 
 export default async function PodcastPage() {
-  const episodes = await getEpisodes();
+  const feed = await getEpisodes();
+  const episodes = feed.length ? feed : episodeGuide.map(({ guest, date, url }) => ({
+    title: "Fintech Bilinguals with " + guest, date, url,
+  }));
   const structured = {
     "@context": "https://schema.org",
     "@graph": [author, publisher, website, {
@@ -41,6 +46,7 @@ export default async function PodcastPage() {
         <nav aria-label="Follow the podcast">
           <a href={community.spotify}>Listen on Spotify ↗</a>
           <a href={community.streams}>Watch on YouTube ↗</a>
+          <a href="#episodes">Search episodes ↓</a>
           <a href={community.podcastFeed}>Podcast RSS</a>
         </nav>
         <Conversation className={styles.wave} host />
@@ -51,16 +57,16 @@ export default async function PodcastPage() {
           <article>
             <h3>Is your data ready for AI?</h3>
             <p>Bishoy Sawiris explains how inconsistent records affect predictions and how a data team can show the business value of fixing them.</p>
-            <a href="https://www.youtube.com/watch?v=JE3kBQcxmuQ">Watch with Bishoy Sawiris ↗</a>
+            <a data-ae-action="listened" data-ae-content="episode-14" href="https://www.youtube.com/watch?v=JE3kBQcxmuQ">Watch with Bishoy Sawiris ↗</a>
           </article>
           <article>
             <h3>What does a risk officer bring to HR?</h3>
             <p>Mariam Borai brings a market risk perspective to a question every bank faces. How should compensation reflect the risks people take?</p>
-            <a href="https://www.youtube.com/watch?v=OiFMbtWgm9Q">Watch with Mariam Borai ↗</a>
+            <a data-ae-action="listened" data-ae-content="episode-9" href="https://www.youtube.com/watch?v=OiFMbtWgm9Q">Watch with Mariam Borai ↗</a>
           </article>
         </div>
         <p>What happens when more payment records need a second look? Work through a fictional bank’s <Link href="/review-capacity">60-case review exercise</Link> or <Link lang="ar" dir="rtl" hrefLang="ar" href="/ar/review-capacity">اقرأ التمرين بالعربية</Link>.</p>
-        <details className={styles.discussion}>
+        <details id="data-quality" className={styles.discussion}>
           <summary>Try a data quality exercise after listening</summary>
           <p>Imagine a bank has two records for the same customer. One lists Cairo as their home city and the other lists Alexandria. A card payment arrives from Alexandria.</p>
           <p>Read about <Link prefetch={false} href="/p/how-credit-card-companies-use-big-data-to-detect-fraud">how card issuers spot unusual activity</Link>. Which detail would you verify before treating the location as unusual?</p>
@@ -69,15 +75,8 @@ export default async function PodcastPage() {
       </section>
       {episodes.length > 0 && (
         <section id="episodes">
-          <h2>Listen by guest</h2>
-          <ul className={styles.list}>
-            {episodes.map(e => <li key={e.url}>
-              <a href={e.url}>
-                <time dateTime={e.date}>{new Date(e.date).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })}</time>
-                <span>{e.title.replace(/^Fintech Bilinguals with /i, "")} ↗</span>
-              </a>
-            </li>)}
-          </ul>
+          <h2>Find a conversation</h2>
+          <EpisodeList episodes={episodes} />
         </section>
       )}
       <section>

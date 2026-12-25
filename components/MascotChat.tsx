@@ -334,7 +334,7 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
 
   const choices = reading ? articleChoices(page) : siteChoices(pick);
   return (
-    <dialog ref={panel} className={"amr-chat" + (welcome ? " amr-start" : "")} id="amr-chat" tabIndex={-1}
+    <dialog lang="en" dir="ltr" ref={panel} className={"amr-chat" + (welcome ? " amr-start" : "")} id="amr-chat" tabIndex={-1}
       aria-labelledby="amr-title" aria-modal="true"
       onCancel={(e) => {
         e.preventDefault();
@@ -395,7 +395,7 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
         <div ref={scroller} className="amr-scroll">
           {welcome && offerTilt && (
             <section className="amr-offer" aria-labelledby="amr-tilt-question">
-              <div><strong id="amr-tilt-question">Let Amr react to tilts and turns?</strong>
+              <div><strong id="amr-tilt-question">Let Amr and the artwork react to tilts and turns?</strong>
                 <small>Motion stays on this device.</small></div>
               <button className="amr-allow" onClick={toggleTilt}><Icon name="phone" />Allow tilt</button>
               <button onClick={() => {

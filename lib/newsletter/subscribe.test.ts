@@ -35,7 +35,7 @@ function database(rows: Row[], blocked: string[] = [], onInsert?: () => void) {
   return { from } as unknown as SupabaseClient;
 }
 
-const signup: Signup = { email: "me@bank.example", jobTitle: "Analyst", phone: null, frequency: "instant" };
+const signup: Signup = { email: "me@bank.example", frequency: "instant" };
 
 describe("parseSignup", () => {
   it("cleans the form", () => {
@@ -51,9 +51,7 @@ describe("parseSignup", () => {
     for (const email of [undefined, 4, "", "me", "me@bank", "a b@bank.example", "a@b.example,c@d.example", `${"a".repeat(250)}@b.example`]) {
       expect(parseSignup({ email, jobTitle: "x" })).toEqual({ problem: "Please enter a valid email address." });
     }
-    expect(parseSignup({ email: "me@bank.example", jobTitle: "  " })).toEqual({
-      problem: "Please enter your job title.",
-    });
+    expect(parseSignup({ email: signup.email })).toEqual({ email: signup.email, frequency: "digest" });
     for (const body of [null, "text", 3, []]) expect(parseSignup(body)).toHaveProperty("problem");
   });
 });
@@ -64,6 +62,8 @@ describe("saveSignup", () => {
     const result = await saveSignup(database(rows), signup);
     expect(result).toEqual({ state: "pending", token: rows[0].confirmation_token });
     expect(rows[0]).toMatchObject({ email: "me@bank.example", confirmed: false, frequency: "instant" });
+    expect(rows[0]).not.toHaveProperty("job_title");
+    expect(rows[0]).not.toHaveProperty("phone");
   });
 
   it("gives someone who never confirmed a new token, and keeps their phone number", async () => {

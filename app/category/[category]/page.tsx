@@ -7,6 +7,7 @@ import { CATEGORIES, categoryBySlug } from "@/lib/categories";
 import { CATEGORY_PAGE_SIZE } from "@/lib/constants";
 import Engraving from "@/components/Engraving";
 import { CategoryFigure } from "@/components/Exhibit";
+import BankingPaths from "@/components/BankingPaths";
 import ArticleCardV2 from "@/components/ArticleCardV2";
 import FeedAnimations from "@/components/FeedAnimations";
 import FeedLoadMore from "@/components/FeedLoadMore";
@@ -122,6 +123,7 @@ export default async function CategoryPage({ params }: Params) {
         )}
         <div className="lb-feed-line" aria-hidden="true" />
       </header>
+      {cat.slug === "fintech" && <BankingPaths />}
 
       <nav className="lb-cat-filters" aria-label="Categories">
         <Link className="lb-cat-chip" href="/#articles">Latest</Link>
@@ -135,7 +137,7 @@ export default async function CategoryPage({ params }: Params) {
         ))}
       </nav>
 
-      <main id="lbGrid" role="feed" aria-label="Article list">
+      <main id="lbGrid" aria-label="Article list">
         {articles.length === 0 ? (
           <div className="lb-empty" role="status">
             <Engraving className="fb-medallion" seed="carton" motif="carton" focus={0.5} />

@@ -10,6 +10,7 @@ it("covers every cached page and feed, apart from those with a helper of their o
   revalidateListings();
   const covered = new Set(revalidatePath.mock.calls.map(([path]) => path));
   const cached = (readdirSync("app", { recursive: true }) as string[])
+    .map((file) => file.replaceAll("\\", "/"))
     .filter((file) => /(^|\/)(page\.tsx|route\.ts)$/.test(file) && !file.startsWith("api/"))
     .filter((file) => /^export const revalidate\b/m.test(readFileSync(`app/${file}`, "utf8")))
     .map((file) => `/${file.replace(/\/?(page\.tsx|route\.ts)$/, "")}`);

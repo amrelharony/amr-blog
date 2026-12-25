@@ -7,8 +7,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export interface Signup {
   email: string;
-  jobTitle: string;
-  phone: string | null;
   frequency: "digest" | "instant";
 }
 
@@ -22,12 +20,8 @@ export function parseSignup(body: unknown): Signup | { problem: string } {
   if (email.length > 254 || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(email)) {
     return { problem: "Please enter a valid email address." };
   }
-  const jobTitle = text(form.jobTitle, 120);
-  if (!jobTitle) return { problem: "Please enter your job title." };
   return {
     email,
-    jobTitle,
-    phone: text(form.phone, 40) || null,
     frequency: form.frequency === "instant" ? "instant" : "digest",
   };
 }
@@ -43,7 +37,7 @@ export type SignupResult =
  * sends a working email.
  */
 export async function saveSignup(sb: SupabaseClient, signup: Signup): Promise<SignupResult> {
-  const { email, jobTitle, phone, frequency } = signup;
+  const { email, frequency } = signup;
 
   const blocked = await sb
     .from("blocked_email_domains")
@@ -65,12 +59,10 @@ export async function saveSignup(sb: SupabaseClient, signup: Signup): Promise<Si
 
     const token = crypto.randomUUID();
     const row = {
-      job_title: jobTitle,
       frequency,
       confirmed: false,
       unsubscribed_at: null,
       confirmation_token: token,
-      ...(phone ? { phone } : {}),
     };
     const saved = found.data
       ? await sb.from("newsletter_subscribers").update(row).eq("id", found.data.id)

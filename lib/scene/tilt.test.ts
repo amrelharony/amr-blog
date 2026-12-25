@@ -1,0 +1,40 @@
+import { getEventListeners } from "node:events";
+import { afterEach, expect, it, vi } from "vitest";
+import { onTilt } from "./tilt";
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+it("keeps artwork off until consent, shares one listener, honours revocation and permits re-enabling", () => {
+  let enabled = false;
+  let available = true;
+  const win = Object.assign(new EventTarget(), { AmrSprite: { motionStatus: () => ({enabled, available}) } });
+  vi.stubGlobal("window", win);
+  vi.stubGlobal("DeviceOrientationEvent", Event);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const count = () => getEventListeners(win, "deviceorientation").length;
+  const sync = () => win.dispatchEvent(new Event("amr:tilt"));
+  const stop = onTilt(vi.fn());
+  expect(count()).toBe(0);
+  sync();
+  expect(count()).toBe(0);
+  enabled = true;
+  sync();
+  const stopOther = onTilt(vi.fn());
+  expect(count()).toBe(1);
+  available = false;
+  sync();
+  expect(count()).toBe(0);
+  available = true;
+  sync();
+  expect(count()).toBe(1);
+  enabled = false;
+  sync();
+  expect(count()).toBe(0);
+  enabled = true;
+  sync();
+  stop();
+  expect(count()).toBe(1);
+  stopOther();
+  expect(count()).toBe(0);
+  expect(getEventListeners(win, "amr:tilt")).toHaveLength(0);
+});

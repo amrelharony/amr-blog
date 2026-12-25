@@ -1,3 +1,4 @@
+import Decision from "./Decision";
 import Link from "next/link";
 import { reviewArticle, reviewCopy, reviewDate, reviewScenario, type ReviewLanguage } from "@/lib/review-capacity";
 import CaseBlocks from "@/components/CaseBlocks";
@@ -72,6 +73,7 @@ function EnglishCase() {
       <aside className={styles.exercise}>
         <h2>Try tomorrow’s decision</h2>
         <p>The team suggests a pilot of 40 cases. How many can need investigation before the four hours run out?</p>
+        <Decision />
         <details>
           <summary>Check your answer</summary>
           <p><strong>15 exceptions.</strong> The first checks use 40 × 3 = 120 minutes. The remaining 120 minutes cover 15 investigations. A sixteenth puts the team eight minutes over.</p>
@@ -102,6 +104,7 @@ function ArabicCase() {
       <aside className={styles.exercise}>
         <h2>كم حالة تقبل غدًا؟</h2>
         <p>يقترح الفريق مراجعة 40 حالة غدًا. ما أكبر عدد من الحالات التي يمكن التحقيق فيها من دون تجاوز الساعات الأربع؟</p>
+        <Decision ar />
         <details>
           <summary>قارن إجابتك بالحل</summary>
           <p><strong>15 حالة استثنائية.</strong> يستغرق الفحص الأولي للحالات الأربعين 120 دقيقة. وتكفي الساعتان المتبقيتان لإجراء 15 تحقيقًا. لو احتاجت حالة أخرى إلى تحقيق لتجاوز الفريق الوقت المتاح بثماني دقائق.</p>
@@ -110,6 +113,7 @@ function ArabicCase() {
       </aside>
       <p>جرّب حاسبة وقت المراجعة بالإنجليزية. ابدأ <a href={guide + "#review-time"} hrefLang="en">بنسبة الاثنين <bdi dir="ltr">25%</bdi></a> ثم انتقل إلى <a href={guide + "#review-50"} hrefLang="en">نسبة الثلاثاء <bdi dir="ltr">50%</bdi></a>. غيّر مدة التحقيق وفكّر في المعلومة التي لو توفرت من البداية لوفّرت على فريقك أكبر قدر من الوقت.</p>
       <h2>للاستماع والقراءة</h2>
+      <p>تعرّف على <a href="https://amrelharony.com/ar">عمرو الحاروني</a>، وتصفّح <a href="https://amrelharony.com/ar#speaking">لقاءاته عن البنوك والذكاء الاصطناعي</a> أو <a href="https://amrelharony.com/ar#invite">تواصل معه لدعوته إلى فعالية</a>.</p>
       <p>استمع إلى حوار بيشوي ساويرس عن جودة البيانات في <Link href="/podcast#conversations" hrefLang="en">بودكاست <bdi lang="en">Fintech Bilinguals</bdi> (صفحة الحلقات بالإنجليزية)</Link>. وأنت تستمع، فكّر في خطأ واحد في البيانات قد يُلزم الموظف بالرجوع إلى السجلّات الأصلية.</p>
       <p>اقرأ <a href={chapter} hrefLang="en">الفصل الثامن من كتاب <bdi lang="en">Leading Human–AI Teams</bdi> (بالإنجليزية)</a> عن الحفاظ على قدرة الفريق على اتخاذ القرار. وإذا كنت تستعد لمقابلة عمل في مجال التكنولوجيا المالية، فاشرح قرار الحالات الأربعين في دقيقة، ثم جرّب <a href={mentoring} hrefLang="en">تمرين المقابلة مع عمرو (بالإنجليزية)</a>.</p>
     </>

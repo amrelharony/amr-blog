@@ -9,6 +9,7 @@ import type { ArticleCard } from "@/lib/types";
 import HeroScene from "@/components/HeroScene";
 import Engraving from "@/components/Engraving";
 import Conversation from "@/components/Conversation";
+import BankingPaths from "@/components/BankingPaths";
 import ArticleCardV2 from "@/components/ArticleCardV2";
 import FeedLoadMore from "@/components/FeedLoadMore";
 import FeedTitle from "@/components/FeedTitle";
@@ -112,6 +113,8 @@ export default async function FeedPage() {
         </section>
       </header>
 
+      <BankingPaths />
+      <h2 className={styles.archiveTitle}>Business and technology archive</h2>
       <section id="articles" className={styles.browse} aria-label="Find articles">
         <nav className={styles.categories} aria-label="Browse by category">
           <Link href="#lbGrid" aria-current="page">Latest</Link>
@@ -129,7 +132,7 @@ export default async function FeedPage() {
 
       <ContinueReading />
       <div className={styles.columns}>
-        <main id="lbGrid" role="feed" aria-label="Article list">
+        <main id="lbGrid" aria-label="Article list">
           {articles.length === 0 ? (
             <div className="lb-empty" role="status">
               <Engraving className="fb-medallion" seed="carton" motif="carton" focus={0.5} />

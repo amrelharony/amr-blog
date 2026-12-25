@@ -46,6 +46,11 @@ html.lb-sepia {
   --fb-action-ink: #fff;
   --fb-copper: #984719;
 }
+html[dir=rtl] [data-amr-network] { direction: rtl; text-align: right }
+html[dir=rtl] [data-amr-network] .ae-brand { margin-left: auto; margin-right: 0 }
+html[dir=rtl] [data-amr-network] .ae-quick nav { left: 0; right: auto }
+html[dir=rtl] [data-amr-network] .ae-flyout nav svg:last-child { transform: scaleX(-1); margin-right: auto; margin-left: 0 }
+html[dir=rtl] .fb-arabic { justify-content: space-between; flex-wrap: wrap; gap: 4px 10px }
 .fb-nav, .fb-links, .fb-menu-toggle, .fb-prefs {
   display: flex;
   align-items: center;
@@ -179,6 +184,12 @@ html.lb-sepia {
   color: var(--sub);
   font: 400 15px/1.56 Inter, system-ui, sans-serif;
 }
+.lb-wrap .lb-card-v2 .lb-series-badge { color: var(--accent2); opacity: 1 }
+.lb-wrap .lb-newsletter :is(.lb-newsletter-sub,.lb-newsletter-freq label) { color: var(--sub); font-size: 14px; line-height: 1.5 }
+.lb-wrap .lb-newsletter-form > label { color: var(--text); font-size: 15px; text-align: start }
+.lb-wrap .lb-newsletter input[type=email] { font-size: 16px }
+.lb-wrap .lb-newsletter input[type=email]::placeholder { color: var(--sub); opacity: 1 }
+.lb-wrap .lb-newsletter-form button { color: var(--fb-action-ink); background: var(--accent) }
 .lb-wrap .lb-card-v2-excerpt:empty { display: none }
 .lb-wrap .lb-card-v2-footer { margin-top: 8px; flex-wrap: wrap }
 .lb-wrap :is(.lb-card-tag, .lb-series-badge, .lb-card-v2-stats, .lb-trending-views) {

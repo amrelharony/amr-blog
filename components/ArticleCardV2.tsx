@@ -17,7 +17,6 @@ export default function ArticleCardV2({ a, idx, travels = true }: { a: ArticleCa
       prefetch={false}
       style={{ transitionDelay: `${((idx % 2) * 0.07).toFixed(2)}s` }}
       href={`/p/${a.slug}`}
-      aria-label={a.title}
     >
       <Engraving seed={a.slug} travels={travels} />
       <div className="lb-card-v2-body">

@@ -46,7 +46,8 @@
     if (button.dataset.next === next) return;
     button.dataset.next=next;
     button.setAttribute('aria-label','Switch to '+next+' mode');
-    button.title='Switch to '+next+' mode';
+    button.title=button.closest('[lang="ar"]') ? (dark()?'تفعيل المظهر الفاتح':'تفعيل المظهر الداكن') : 'Switch to '+next+' mode';
+    button.setAttribute('aria-label',button.title);
     button.innerHTML=dark()?sun:moon;
   }
   function mount(host) {
@@ -72,6 +73,34 @@
       '<button class="ae-close" type="button" aria-label="Close site menu" autofocus>'+icon('M6 6l12 12M18 6 6 18')+
       '</button></div><nav aria-label="Amr Elharony sites">'+links(true)+'</nav></dialog>';
     const theme=host.querySelector('.ae-theme'),open=host.querySelector('.ae-menu'),dialog=host.querySelector('dialog');
+    if (host.lang==='ar') {
+      const labels=[
+        ['الملف الشخصي','عمرو الحاروني واللقاءات والإرشاد'],
+        ['سلسلة الكتب','القيادة والعمل مع الذكاء الاصطناعي'],
+        ['أدوات أجايل','أدوات الفرق والقصص المصوّرة'],
+        ['فنتك بايلينجوالز','المقالات والبودكاست والمجتمع']
+      ];
+      host.querySelectorAll('.ae-brand').forEach(link=>{
+        link.href='https://amrelharony.com/ar';
+        link.setAttribute('aria-label','عمرو الحاروني');
+        link.querySelector('span').textContent='عمرو الحاروني';
+      });
+      host.querySelectorAll('nav').forEach(nav=>{
+        nav.setAttribute('aria-label','مواقع عمرو الحاروني');
+        nav.querySelectorAll('a').forEach((link,i)=>{
+          if (!i) link.href='https://amrelharony.com/ar';
+          link.hreflang=i?'en':'ar';
+          if (link.querySelector('b')) {
+            link.querySelector('b').textContent=labels[i][0];
+            link.querySelector('small').textContent=labels[i][1];
+          } else link.textContent=labels[i][0];
+        });
+      });
+      open.setAttribute('aria-label','المواقع');
+      open.querySelector('span').textContent='المواقع';
+      dialog.setAttribute('aria-label','مواقع عمرو الحاروني');
+      dialog.querySelector('.ae-close').setAttribute('aria-label','إغلاق قائمة المواقع');
+    }
     paint(theme);
     theme.addEventListener('click',()=>{
       const desired=dark()?'light':'dark';

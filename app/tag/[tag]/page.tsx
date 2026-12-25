@@ -97,7 +97,7 @@ export default async function TagPage({ params }: Params) {
       {/* Skip-link landing point (app/layout.tsx renders the link itself). */}
       <div id="main-content" tabIndex={-1} className="lb-skip-target" />
 
-      <main id="lbGrid" role="feed" aria-label="Article list">
+      <main id="lbGrid" aria-label="Article list">
         {articles.length === 0 ? (
           <div className="lb-empty" role="status">
             <Engraving className="fb-medallion" seed="carton" motif="carton" focus={0.5} />

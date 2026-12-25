@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await saveSignup(createServiceClient(), signup);
-    if (result.state === "blocked") return answer(400, { error: "Please use a corporate email address." });
+    if (result.state === "blocked") return answer(400, { error: "This email domain cannot subscribe. Please try another address." });
     if (result.state === "subscribed") return answer(200, { subscribed: true });
 
     if (!(await sendConfirmation(signup.email, result.token, signup.frequency))) return answer(502, { error: FAILED });
