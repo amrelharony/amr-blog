@@ -1,8 +1,8 @@
 // Pure validation/normalization logic for POST /api/articles (the token-authed
 // ingest endpoint the openclaw agent publishes through). Kept here, free of
 // Supabase/Next, so the auth check, SSRF guard, field caps, and slug-collision
-// arithmetic are unit-testable (vitest covers lib/** only) — same split as
-// lib/chat/rate-limit.ts. The route (app/api/articles/route.ts) owns I/O:
+// arithmetic are unit-testable (vitest covers lib/** only). The route
+// (app/api/articles/route.ts) owns I/O:
 // body read, service client, insert + 23505 retry, revalidation, after().
 import { slugify } from "@/lib/format";
 import { CATEGORY_LABELS, categoryByLabel } from "@/lib/categories";

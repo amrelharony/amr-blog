@@ -88,9 +88,8 @@ bodies that 0018, 0016 and 0017 replaced.
    holder of the public anon key could burn a victim's daily quota), caps the key
    length, and indexes `article_view_daily(day)`, which every read filters on but
    no index covered.
-   - Deploy the app first or alongside: `app/api/chat/route.ts` now calls that RPC
-     with the service-role client. Either order is safe — an older deploy just logs
-     the error and fails open, exactly as it does when the RPC is absent.
+   - Deploy order is free: nothing on this site calls that RPC since `/api/chat` was
+     removed in December 2026.
    - Verify: `select has_function_privilege('anon', 'public.check_chat_ip_rate_limit(text,integer)', 'execute');`
      returns `false`, and `\d public.article_view_daily` lists `idx_article_view_daily_day`.
 9. ⛔ `db/migrations/0019_chat_session_rate_limit_atomic.sql` — **do not apply.**
@@ -103,9 +102,9 @@ bodies that 0018, 0016 and 0017 replaced.
    - `record_chat_usage` writes the token count to the user's newest `chat_usage` row,
      which only `check_chat_rate_limit()` creates. With 0019 applied, the route stops
      calling that function, so tokens would land on an old row or nowhere.
-   - Without 0019, `app/api/chat/route.ts` tries the new RPC, logs
-     `chat.rate_limit_rpc_error` and falls back to `check_chat_rate_limit()`. That
-     fallback is the correct limit.
+   - This site has no AI chat since December 2026 and calls none of these functions.
+     The chat on amrelharony.com still uses `check_chat_rate_limit()`, `record_chat_usage()`
+     and the `chat_usage` table, so leave them in place.
    - If it was applied by mistake:
      `drop function if exists public.check_chat_session_rate_limit();`
 
@@ -192,4 +191,4 @@ Both filter on missing values, so re-running resumes automatically.
 - After migration 0013: subscribe with "Every new article", confirm, publish a test article → exactly one email + one `article_notification_log` row; re-running the sweep sends nothing.
 - After migration 0014: comment with the email field filled, reply from another browser → exactly one reply notification; unsubscribe link works.
 - Feeds: `/feed.xml` items contain `<content:encoded>`; `/feed.json` validates at validator.jsonfeed.org; `/feed/tag/fintech` returns items.
-- PWA: DevTools → Application shows the manifest + registered SW; offline mode serves saved articles and `/offline` for everything else; `/admin` and `/api/chat` bypass the SW.
+- PWA: DevTools → Application shows the manifest + registered SW; offline mode serves saved articles and `/offline` for everything else; `/admin` and `/api` bypass the SW.

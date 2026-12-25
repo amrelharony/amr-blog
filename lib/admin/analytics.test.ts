@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CATEGORY_LABELS } from "@/lib/categories";
 import {
-  articlesCsv, asked, byCategory, byTag, changeOf, comingBack, daysCsv, duration, eachLabel, fairPeriod, goingUp, loved,
+  articlesCsv, byCategory, byTag, changeOf, comingBack, daysCsv, duration, eachLabel, fairPeriod, goingUp, loved,
   movedArticles, overall, readDays, topTags, weekdays, weekdaysSay, type Fact,
 } from "./analytics";
 import { visitsSay } from "./overview";
@@ -156,19 +156,6 @@ describe("how they read", () => {
   });
   it("writes durations", () => {
     expect([42, 103.2, 120, 3720, -1].map(duration)).toEqual(["42 s", "1 min 43 s", "2 min", "1 h 2 min", "0 s"]);
-  });
-});
-
-describe("asked", () => {
-  const q = (back: number, user: string, tokens: number | null = 100) => ({ created_at: `${day(back)}T08:00:00+00:00`, user_id: user, tokens_used: tokens });
-  it("counts questions and people in the period, today apart", () => {
-    const a = asked([q(40, "a"), q(5, "a"), q(5, "b", null), q(1, "b"), q(0, "c")], 7, NOW);
-    expect([a.total, a.people, a.tokens, a.today]).toEqual([3, 2, 200, 1]);
-    expect(a.points.map((p) => p.views)).toEqual([0, 0, 2, 0, 0, 0, 1]);
-    expect(a.ever).toEqual({ total: 5, people: 3, since: day(40) });
-  });
-  it("is empty without questions", () => {
-    expect(asked([], 7, NOW)).toMatchObject({ total: 0, people: 0, ever: { total: 0, since: null } });
   });
 });
 

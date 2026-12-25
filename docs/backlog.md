@@ -11,8 +11,6 @@ behind, and `/admin/newsletter` lists past newsletters and the emails about
 single articles. Still open:
 - **Reply notifications** — show `comment_reply_notification_log` as well, and a
   button that starts the sweep by hand (today: "Run workflow" on GitHub).
-- **Chat usage & limits** — read `chat_ip_usage`: request volume, top IPs,
-  currently-blocked IPs; a lever to adjust the per-IP ceiling.
 - **LinkedIn publish history** — what posted / failed / is queued, from the
   `linkedin_posted` flags on `longform_articles` and `microblog` (today this is
   SQL-only).

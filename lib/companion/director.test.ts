@@ -118,9 +118,10 @@ describe("what Amr says", () => {
     expect(director.decide(finished("a", 0.05), 30_000, true)?.act).toMatchObject({ walk: true });
   });
 
-  test("suggests asking him when a search finds nothing", () => {
-    const reply = createDirector().decide({ type: "searched", query: "zzz", hits: 0 }, 0);
-    expect(reply).toMatchObject({ pose: "puzzled", act: { ask: "What can you tell me about zzz?" } });
+  test("has something else to offer when a search finds nothing", () => {
+    const searched = (query: string, term?: { id: string; name: string }) => createDirector().decide({ type: "searched", query, hits: 0, term }, 0);
+    expect(searched("zzz")).toMatchObject({ pose: "puzzled", say: "Nothing here for “zzz”. Shall I pick an article for you?", act: { pick: true } });
+    expect(searched("kyc", { id: "kyc", name: "KYC" })).toMatchObject({ say: "No article for that, but I can explain “KYC”.", act: { topic: { on: "term", id: "kyc" } } });
   });
 });
 
@@ -147,10 +148,13 @@ test("he keeps a reader company, and asks once whether a hard paragraph needs ex
   expect(director.decide({ type: "section" }, 100)).toMatchObject({ pose: "turn", direct: false });
   expect(director.decide({ type: "rereading" }, 200)).toBeNull();
   expect(director.decide({ type: "term", name: "KYC" }, 300)).toMatchObject({ pose: "lens", direct: true });
-  const stuck = { type: "stuck", slug: "a", text: "A long sentence about ledgers." } as const;
-  expect(director.decide(stuck, 90_000)).toMatchObject({ pose: "ponder", act: { ask: "Can you explain this part: “A long sentence about ledgers.”" } });
+  const text = "A long sentence about ledgers.";
+  const stuck: Signal = { type: "stuck", slug: "a", text, terms: ["Ledger"] };
+  expect(director.decide(stuck, 90_000)).toMatchObject({ pose: "ponder", say: "Is this part hard going? I can explain “Ledger”.", act: { topic: { on: "part", text } } });
   expect(director.decide(stuck, 200_000)?.say).toBeUndefined();
   expect(director.decide({ type: "reading", on: false }, 200_100)).toMatchObject({ pose: "standup" });
+  // Without a term in it he promises no explanation.
+  expect(createDirector().decide({ ...stuck, terms: [] }, 0)?.act).toMatchObject({ walk: true });
 });
 
 test("beside a reader he stays seated: he turns a page, and laughs about one now and then", () => {

@@ -1,5 +1,5 @@
-// What the analytics page works out from the visits, the articles' facts and the
-// questions put to Ask Amr. Nothing is read here; lib/queries/admin-analytics.ts does that.
+// What the analytics page works out from the visits and the articles' facts.
+// Nothing is read here; lib/queries/admin-analytics.ts does that.
 import { CATEGORY_LABELS } from "@/lib/categories";
 import { csvCell } from "@/lib/csv";
 import { visitsSay } from "./overview";
@@ -208,33 +208,6 @@ export function duration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds)), m = Math.floor(s / 60);
   if (!m) return `${s} s`;
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
-}
-
-/* ── Ask Amr ── */
-
-export interface Question { created_at: string; user_id: string; tokens_used: number | null }
-
-export interface Asked {
-  points: Point[];
-  total: number;
-  people: number;
-  tokens: number;
-  today: number;
-  /** Since the first question. */
-  ever: { total: number; people: number; since: string | null };
-}
-
-export function asked(rows: Question[], days: number, now = Date.now()): Asked {
-  const { from, to } = spanOf(days, now), today = utcDay(now);
-  const day = (q: Question) => q.created_at.slice(0, 10);
-  const inside = rows.filter((q) => day(q) >= from && day(q) <= to);
-  const people = (list: Question[]) => new Set(list.map((q) => q.user_id)).size;
-  return {
-    points: daily(inside.map((q) => ({ day: day(q), views: 1 })), from, to),
-    total: inside.length, people: people(inside), tokens: inside.reduce((n, q) => n + (q.tokens_used ?? 0), 0),
-    today: rows.filter((q) => day(q) === today).length,
-    ever: { total: rows.length, people: people(rows), since: rows.reduce<string | null>((min, q) => (!min || day(q) < min ? day(q) : min), null) },
-  };
 }
 
 /* ── Reactions ── */

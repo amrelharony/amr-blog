@@ -13,8 +13,8 @@ export interface Term {
 const term = (name: string, words: string, business: string, technology: string): Term =>
   ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name, words: words.split("|"), business, technology });
 
-export const TERMS: Term[] = [
-  // Payments and banking
+export const TERM_GROUPS: { name: string; terms: Term[] }[] = [
+  { name: "Payments and banking", terms: [
   term("KYC", "KYC|know your customer", "Checking who a customer is before doing business with them. The law asks for it, and it is often the slowest step of signing up.", "Document scans, face matching and lookups in official registers, usually called through an outside provider and stored as evidence."),
   term("AML", "AML|anti-money laundering|money laundering", "The duty to notice and report money that comes from crime. Failing at it costs banks heavy fines and sometimes their licence.", "Rules and models that watch every transaction, score the unusual ones and send them to a person to review."),
   term("Open banking", "open banking", "Customers can let another company see their account or pay from it, so banks have to compete on service instead of on holding the data.", "Banks publish secure APIs. The customer grants a limited, revocable token, and the password never leaves the bank."),
@@ -35,8 +35,8 @@ export const TERMS: Term[] = [
   term("Insurtech", "insurtech", "Young companies that sell or price insurance in a new way, by the trip or by behaviour.", "Data from phones, cars and sensors goes into pricing models, and simple claims are paid without a person."),
   term("GDPR", "GDPR", "Europe's privacy law. It covers any company with European customers, and fines go up to 4% of worldwide revenue.", "Data has to be findable, exportable and erasable for each person, which old systems were never built for."),
   term("PSD2", "PSD2", "The European rule that made banks open their accounts to licensed companies, with the customer's consent.", "Account APIs, and two independent proofs of identity for most online payments."),
-
-  // Digital assets
+  ] },
+  { name: "Digital money", terms: [
   term("Blockchain", "blockchain|blockchains", "A record that several parties share and none of them can quietly change. It is useful where they do not trust one another.", "Blocks of transactions, each carrying a fingerprint of the one before it, copied across many computers that agree on the order."),
   term("Smart contract", "smart contract|smart contracts", "An agreement that carries itself out, with no one in the middle to chase or to pay.", "A program stored on a blockchain. When its conditions are met it runs, and it cannot easily be stopped or corrected."),
   term("Stablecoin", "stablecoin|stablecoins", "A digital coin meant to stay at one dollar. It is only as good as the reserves behind it.", "Tokens on a blockchain, created when dollars come in and destroyed when they are paid out."),
@@ -49,8 +49,8 @@ export const TERMS: Term[] = [
   term("Proof of stake", "proof of stake|proof-of-stake", "Security that is paid for with a deposit. Cheat and you lose it.", "Validators lock up coins and are picked at random to add blocks. It uses a small fraction of the energy of mining."),
   term("Private key", "private key|private keys", "Whoever has it owns the money. Lose it, and no bank can reset it for you.", "A very large secret number that signs transactions. Others can check the signature without learning the number."),
   term("Liquidity", "liquidity", "How fast something turns into cash without the price dropping. Companies fail from lacking it more often than from lacking profit.", "In a market, the volume of orders waiting near the price. In DeFi, tokens pooled in a contract for others to trade against."),
-
-  // AI and data
+  ] },
+  { name: "AI and data", terms: [
   term("Generative AI", "generative AI|gen AI|GenAI", "Software that drafts text, images or code. It saves the first hour of a task and still needs someone to check the result.", "Large models trained to continue a pattern, one small piece at a time."),
   term("LLM", "LLM|LLMs|large language model|large language models", "The engine behind chat assistants. You rent it by the word, so long answers cost more.", "A neural network that predicts the next piece of text, with billions of settings learned from reading."),
   term("AI agent", "AI agent|AI agents|agentic AI", "AI that does the steps of a task, and does not only describe them. Decide what it may do without asking.", "A language model in a loop. It picks a tool, reads the result and picks again until the goal is met."),
@@ -59,8 +59,8 @@ export const TERMS: Term[] = [
   term("AI hallucination", "AI hallucination|AI hallucinations|hallucinations", "When an AI states something false with full confidence. The risk lies in how right it sounds.", "The model picks likely words. Nothing in it checks whether they are true."),
   term("Prompt engineering", "prompt engineering", "Asking an AI clearly enough to get work you can use.", "Structuring the instructions, examples and context that go into the model along with a request."),
   term("Algorithmic trading", "algorithmic trading|high-frequency trading", "Trading by rules, faster and steadier than a person can.", "Programs read market data and send orders, some of them within microseconds."),
-
-  // Building and running software
+  ] },
+  { name: "Building software", terms: [
   term("API", "API|APIs|application programming interface", "A door into a system that partners can use. It turns what you built into something others can build on and pay for.", "A documented set of requests a program accepts and the answers it gives, usually over the web."),
   term("Technical debt", "technical debt|tech debt", "Shortcuts taken in software. You pay interest on them, because every later change gets slower.", "Duplicated, untested or outdated code that has to be worked around until someone cleans it up."),
   term("Legacy system", "legacy system|legacy systems", "Old software the business still cannot run without. It works, but every change is slow and expensive.", "It tends to have few interfaces, little documentation and few people left who know the language it is written in."),
@@ -71,7 +71,8 @@ export const TERMS: Term[] = [
   term("Edge computing", "edge computing", "Doing the work close to where it is needed, when waiting for a distant data centre takes too long.", "Processing on the device or at a nearby site, sending only results to the cloud."),
   term("Quantum computing", "quantum computing|quantum computer|quantum computers", "A new kind of computer that is years from daily use. The question for a bank today is which secrets have to last that long.", "Qubits hold many states at once. For a few problems, including breaking today's encryption, that is a great shortcut."),
   term("IoT", "IoT|internet of things", "Everyday objects that report on themselves, so you sell a service in place of a thing.", "Sensors with small computers send readings over a network to a platform that stores and acts on them."),
-
+  ] },
+  { name: "Everyday technology", terms: [
   term("Algorithm", "algorithm|algorithms", "A recipe a computer follows. When it decides who gets a loan or a job, someone in the business still has to answer for it.", "Fixed steps from input to output. Some are written by people, others are learned from data."),
   term("Artificial intelligence", "artificial intelligence", "Software that does tasks we used to think needed a person. Ask which task, and how you will know it was done well.", "Mostly machine learning today: models trained on examples in place of rules written by hand."),
   term("Semiconductor", "semiconductor|semiconductors", "The chips inside almost everything. A few companies make the best ones, so a shortage stops whole industries.", "Silicon etched with billions of switches. Smaller switches do more work with less power."),
@@ -82,8 +83,8 @@ export const TERMS: Term[] = [
   term("Open source", "open source|open-source", "Software anyone may use and change. It is free to take, and you still pay for running and securing it.", "The code is public under a licence. The licence says what you owe back, so read it."),
   term("User experience", "user experience", "How it feels to get something done with your product. People leave a bad one without telling you why.", "Research, layout, wording and speed. A slow page is a bad experience however good it looks."),
   term("E-commerce", "e-commerce|ecommerce", "Selling online. The shop never closes, and delivery and returns eat the margin.", "A catalogue, a basket, a payment and a warehouse, each often a separate system that has to agree on the stock."),
-
-  // Money and markets
+  ] },
+  { name: "Money and markets", terms: [
   term("Supply chain", "supply chain|supply chains", "Everyone who has to deliver before you can. It breaks at the link nobody was watching.", "Orders, stock and shipments tracked across companies, whose systems seldom speak the same format."),
   term("Market share", "market share", "Your slice of everything sold. A growing slice of a shrinking market is still a problem.", "Your sales divided by the market's. The second number is an estimate, so ask where it came from."),
   term("Valuation", "valuation|valuations", "What investors say a company is worth. It is an opinion about the future until somebody pays it.", "Usually future cash, discounted to today, or a multiple of revenue taken from similar companies."),
@@ -106,16 +107,16 @@ export const TERMS: Term[] = [
   term("Economies of scale", "economies of scale|economy of scale", "Making more makes each one cheaper. It favours whoever is already big.", "Software shows it best. The first copy costs millions and the next almost nothing."),
   term("Carbon footprint", "carbon footprint", "All the greenhouse gas behind a product. Large customers now ask their suppliers for the number.", "Energy, transport and materials converted into tonnes of CO2, much of it from estimates."),
   term("Outsourcing", "outsourcing", "Paying another company to do part of the work. You hand over the task and keep the responsibility.", "The contract needs measurable service levels, and access to systems that you can take away again."),
-
-  // Security
+  ] },
+  { name: "Security", terms: [
   term("Cybersecurity", "cybersecurity|cyber security", "Keeping the business running when somebody attacks it. It belongs on the board's agenda, not only in IT.", "Layers: updates, access control, monitoring, backups that were tested, and a plan for the bad day."),
   term("Data privacy", "data privacy", "Using people's data only in ways they would expect. Trust takes years to build and one leak to lose.", "Collect less, encrypt it, log who looks at it, and delete it on schedule."),
   term("Encryption", "encryption", "Making data useless to whoever steals it. In many countries it also decides whether you have to announce a breach.", "Mathematics scrambles the data, and only the right key turns it back."),
   term("Zero trust", "zero trust|zero-trust", "Nobody is trusted for being inside the office network. It limits how far a break-in can spread.", "Every request is checked for who, what and from which device, and gets only the access it needs."),
   term("Phishing", "phishing", "Tricking a person instead of breaking a system. It is still one of the commonest ways in.", "Fake messages and sign-in pages that collect passwords. Passkeys stop them, because they only work on the real site."),
   term("Two-factor authentication", "two-factor authentication|multi-factor authentication|two-factor|2FA|MFA", "A second proof when signing in. It is a small nuisance that stops most stolen passwords.", "Something you know together with something you have, such as a code, an app or a key."),
-
-  // Working together
+  ] },
+  { name: "Working together", terms: [
   term("Scrum", "Scrum", "A way for a team to deliver in short rounds, so that mistakes show up after two weeks and not after a year.", "Fixed-length sprints, a ranked backlog, a short daily meeting, and a review and retrospective at the end."),
   term("Kanban", "Kanban", "It makes work visible and limits how much is started, so that more gets finished.", "A board with a column for each stage and a cap on the cards in it. The measure is how long a card takes to cross."),
   term("MVP", "MVP|minimum viable product", "The smallest version that shows whether anyone wants it, before the money is spent.", "One path through the product built properly, with the rest left out or done by hand."),
@@ -131,7 +132,9 @@ export const TERMS: Term[] = [
   term("Stakeholder", "stakeholder|stakeholders", "Anyone the work touches who can help it or stop it. Missing one early is what delays projects late.", "Every connected system has an owner. They are stakeholders too, even when only an interface links you."),
   term("Risk management", "risk management", "Deciding in advance which losses you can live with, and what you will do about the others.", "A register of what could go wrong, scored by likelihood and damage, with limits and alerts built into the systems."),
   term("Psychological safety", "psychological safety", "People can admit a mistake or disagree without paying for it. Bad news then arrives while it is still small.", "In engineering teams it shows as blameless reviews after a failure, and early questions in code reviews."),
+  ] },
 ];
+export const TERMS = TERM_GROUPS.flatMap(({ terms }) => terms);
 
 const SPELLINGS = new Map<string, Term>();
 for (const entry of TERMS) for (const word of entry.words) SPELLINGS.set(word.toLowerCase(), entry);
@@ -143,6 +146,13 @@ const ANY = new RegExp(`(?<![\\p{L}\\p{N}_#@/.-])(?:${[...SPELLINGS.keys()].sort
 /** Short forms count only as they are written here: a "rag" is not RAG. */
 const EXACT = new Set(TERMS.flatMap(({ words }) => words.filter((word) => /^\S*[A-Z]\S*[A-Z]\S*$/.test(word))).map((word) => word.toLowerCase()));
 const WRITTEN = new Set(TERMS.flatMap(({ words }) => words));
+
+/** The terms of a text, in the order they come. `typed` is for words from a search box, where "kyc" is KYC. */
+export function termsIn(text: string, typed = false): Term[] {
+  const found = [...text.matchAll(ANY)].flatMap(([word]) =>
+    typed || WRITTEN.has(word) || !EXACT.has(word.toLowerCase()) ? [SPELLINGS.get(word.toLowerCase())!] : []);
+  return [...new Set(found)];
+}
 
 /** A few in an article help. More would turn it into a page of links. */
 const MOST = 7;

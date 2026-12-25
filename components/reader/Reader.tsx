@@ -486,7 +486,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
         )}
         <Tools place="bar" />
       </section>
-      <Trail ref={walker} inText={inText} section={section} items={items} parts={figures.length} listening={status === "playing"} onWalk={() => walk(false)} />
+      <Trail ref={walker} inText={inText} section={section} items={items} parts={figures.length} points={points.length > 0} listening={status === "playing"} onWalk={() => walk(false)} />
 
       {walking && <Walk title={title} points={points} slug={slug} items={items} figures={figures} minutes={minutes} narration={narration} next={next} top={walking === "top"} onClose={leave} />}
       <Terms />

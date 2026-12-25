@@ -272,8 +272,8 @@ export function judge(r: Readings): Check[] {
     add({ id: "embeddings", area: "help", title: "Related articles", verdict: !s.embed || n > 5 ? "warn" : "ok", says: n ? `${count(n, "live article")} can’t be matched by meaning yet.` : s.embed ? "Every live article can be matched by meaning." : "New articles won’t be matched by meaning.", why: s.embed ? "Saving an article prepares it." : `${n ? "" : "The articles you have are all prepared. "}New ones are matched by their tags only.`, ...(s.embed && some && { fix: [`Open ${n === 1 ? "this article" : "these articles"} and press Update once: ${some}.${n > r.unmatched!.length ? " The next ones then show up here." : ""}`] }), ...(!s.embed && { fix: ["Add EMBED_FN_URL and EMBED_FN_SECRET in Vercel. Step 2 of docs/upgrade-rollout.md in the repository says where they come from.", DEPLOY], link: VERCEL }) });
   }
   add(s.ai
-    ? { id: "ai", area: "help", title: "Ask Amr and writing help", verdict: "ok", word: "Set up", says: "A key for the AI service is set. Whether it works shows only when it is used." }
-    : { id: "ai", area: "help", title: "Ask Amr and writing help", verdict: "warn", says: "The key for the AI service is not set.", why: "Visitors can’t ask questions, and the editor can’t suggest tags or a summary.", fix: ["Add OPENCLAW_API_KEY in Vercel.", DEPLOY], link: VERCEL });
+    ? { id: "ai", area: "help", title: "Writing help", verdict: "ok", word: "Set up", says: "A key for the AI service is set. Whether it works shows only when it is used." }
+    : { id: "ai", area: "help", title: "Writing help", verdict: "warn", says: "The key for the AI service is not set.", why: "Without it the editor can’t suggest tags or a summary.", fix: ["Add OPENCLAW_API_KEY in Vercel.", DEPLOY], link: VERCEL });
   return checks;
 }
 

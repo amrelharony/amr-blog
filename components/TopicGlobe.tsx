@@ -48,7 +48,7 @@ export default function TopicGlobe({ map }: { map: TopicMap }) {
             </Link>
           ))}
         </div>
-        <ToolGuide event={event} fit="scene" side="left" ask={topic ? `What should I know about ${topic.tag}?` : "Which topic should I start with?"} />
+        <ToolGuide event={event} fit="scene" side="left" ask={topic ? { on: "subject", name: topic.tag } : true} />
       </div>
       <p className={styles.key}>
         <span data-ink="tech">Technology and fintech</span>

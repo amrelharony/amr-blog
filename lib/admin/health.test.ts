@@ -144,7 +144,7 @@ describe("all together", () => {
       .toEqual({ verdict: "bad", title: "1 of 10 things is not working", says: "Sending email. Worth a look: Scheduled thoughts, Newsletter. Could not be checked just now: Recording articles." });
     expect(summary(all({ settings: { ...ON, ai: false } })).title).toBe("1 thing is worth a look");
     expect(summary(all({ settings: { ...ON, ai: false }, jobs: { ...fine.jobs, recordings: undefined } })))
-      .toEqual({ verdict: "warn", title: "1 thing is worth a look", says: "Ask Amr and writing help. Could not be checked just now: Recording articles." });
+      .toEqual({ verdict: "warn", title: "1 thing is worth a look", says: "Writing help. Could not be checked just now: Recording articles." });
   });
   it("puts everything the database keeps back down to the database", () => {
     const checks = all(NO_DATABASE);

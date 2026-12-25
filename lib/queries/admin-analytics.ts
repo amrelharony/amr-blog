@@ -2,7 +2,7 @@
 // they add up to is worked out in lib/admin/analytics.ts. Deliberately no new database
 // functions: those have to be rolled out by hand (docs/upgrade-rollout.md).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Fact, Question, Reading } from "@/lib/admin/analytics";
+import type { Fact, Reading } from "@/lib/admin/analytics";
 
 const PAGE = 1000; // the most PostgREST gives in one answer
 
@@ -65,12 +65,4 @@ export async function readingTotals(sb: SupabaseClient): Promise<Reading> {
   const r = ((data as Record<string, unknown>[] | null)?.[0] ?? {}) as Record<string, unknown>;
   const n = (key: string) => Number(r[key] ?? 0) || 0;
   return { reads: n("reads"), readers: n("readers"), progress: n("avg_progress"), seconds: n("avg_time_spent"), finished: n("completed_count") };
-}
-
-/** Every question put to Ask Amr. Only the service key may read the table. */
-export function askedQuestions(service: SupabaseClient): Promise<Question[]> {
-  return allPages<Question>((from, to, first) => service.from("chat_usage")
-    .select("created_at,user_id,tokens_used", exact(first))
-    .order("created_at").order("id")
-    .range(from, to));
 }

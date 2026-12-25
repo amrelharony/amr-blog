@@ -36,14 +36,15 @@ export type Signal =
   | { type: "paced"; faster: boolean }
   | { type: "section" }
   | { type: "rereading" }
-  /** Much longer on one paragraph than it takes to read. */
-  | { type: "stuck"; slug: string; text: string }
+  /** Much longer on one paragraph than it takes to read. `terms` are the names of those he can explain in it. */
+  | { type: "stuck"; slug: string; text: string; terms: string[] }
   /** Resting on an article in a list. `about` is its title, and whatever else is on it. */
   | { type: "looking"; about: string }
   /** Going through a list of articles for a while without opening one. */
   | { type: "browsing" }
   | { type: "searching" }
-  | { type: "searched"; query: string; hits: number }
+  /** `term` is one that he can explain, for a search that found nothing. */
+  | { type: "searched"; query: string; hits: number; term?: { id: string; name: string } }
   /** Half of an article went by. `pace` is the share of its reading time that was spent on it. */
   | { type: "halfway"; slug: string; pace: number; parts: number }
   | { type: "finished"; slug: string; pace: number; parts: number; completed: number; streak: number; next?: { slug: string; title: string } }

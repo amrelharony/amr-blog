@@ -54,11 +54,6 @@ export default function Terms() {
           <div><dt>In technology</dt><dd>{term.technology}</dd></div>
         </dl>
         <Link className="rd-text-button" href={`/search?q=${encodeURIComponent(term.name)}`} prefetch={false}>Articles about it</Link>
-        <button type="button" className="rd-text-button" onClick={() => {
-          setOpen(null);
-          document.querySelector<HTMLElement>("dialog.rd-walk [aria-label='Back to the article']")?.click();
-          window._openMascotChat?.(`What does ${term.name} mean for my work?`);
-        }}>Ask Amr</button>
       </div>
     </Floating>
   );

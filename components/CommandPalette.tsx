@@ -9,6 +9,7 @@ import { queryTerms } from "@/lib/search";
 import { MIN_SEARCH_QUERY, useSearch } from "@/lib/use-search";
 import { CATEGORIES } from "@/lib/categories";
 import type { ToolEvent } from "@/lib/companion/tools";
+import { SEARCH } from "./CompanionBubble";
 import ToolGuide, { type Guide } from "./ToolGuide";
 
 // ⌘K / Ctrl+K command palette: quick navigation, theme switching, and
@@ -81,9 +82,15 @@ export default function CommandPalette() {
         if (!document.querySelector("#amr-chat[open]")) toggle();
       }
     };
+    // Amr's window has a button for it.
+    const onSearch = () => { if (!open) toggle(); };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [toggle]);
+    window.addEventListener(SEARCH, onSearch);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener(SEARCH, onSearch);
+    };
+  }, [open, toggle]);
 
   // Focus the input and lock body scroll while open.
   useEffect(() => {
@@ -111,7 +118,7 @@ export default function CommandPalette() {
         id: "chat",
         icon: "fa-comments",
         label: "Ask Amr",
-        hint: "Chat about articles and fintech",
+        hint: "Terms, articles and questions about Amr",
         action: { kind: "chat" },
       },
       ...(["auto", "light", "dark"] as ThemeMode[]).map<Item>((m) => ({

@@ -14,7 +14,16 @@ export function useTellSearch(q: string, res: SearchResponse | null) {
   }, [query]);
   useEffect(() => {
     if (!res || query.length < 3) return;
-    const timer = window.setTimeout(() => tell({ type: "searched", query, hits: res.articles.length + res.thoughts.length + res.tags.length }), 1600);
-    return () => window.clearTimeout(timer);
+    let gone = false;
+    const timer = window.setTimeout(async () => {
+      const hits = res.articles.length + res.thoughts.length + res.tags.length;
+      // Where no article helps, the glossary may.
+      const [term] = hits ? [] : await import("@/lib/reader/terms").then(({ termsIn }) => termsIn(query, true), () => []);
+      if (!gone) tell({ type: "searched", query, hits, term: term && { id: term.id, name: term.name } });
+    }, 1600);
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+    };
   }, [query, res]);
 }

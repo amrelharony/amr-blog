@@ -1,7 +1,6 @@
 // In-memory per-IP fixed-window rate limiting for cheap public GET routes
-// (/api/search, /api/feed). Deliberately NOT the DB-backed RPC the chat route
-// uses: chat spends OpenClaw money per request and needs a durable cross-
-// instance cap, while search/feed are CDN-fronted reads — a DB write per
+// (/api/search, /api/feed). Deliberately NOT a counter in the database:
+// search/feed are CDN-fronted reads — a DB write per
 // request would add latency to every cache miss and hand attackers a DB-load
 // amplifier. Per-instance counters on Vercel are an accepted limitation: a
 // cache-busting flood is still blunted within each warm instance at zero cost.

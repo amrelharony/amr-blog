@@ -2,13 +2,14 @@ import type { Reaction, Thrown } from "@/components/Mascot";
 import type { Signal } from "./signals";
 import { thingFor } from "./things";
 import { answerTool } from "./tools";
+import { named, type Topic } from "./topics";
 
 // Decides how Amr answers what a visitor does: a movement, and now and then a few words.
 // It holds no timers and touches no page, so every rule here can be tested.
 
 export type Act =
   | { label: string; href: string }
-  | { label: string; ask: string }
+  | { label: string; topic: Topic }
   | { label: string; walk: true }
   /** He draws an article from his cards. */
   | { label: string; pick: true };
@@ -172,8 +173,9 @@ export function createDirector(memory: Memory = fresh()) {
       case "section": return ambient(sections++ % 3 === 2 ? "chuckle" : "turn");
       case "rereading": return ambient("think");
       case "stuck":
-        return ambient("ponder", offer(`stuck:${signal.slug}`, now, "Is this part hard going? I can explain it in other words.",
-          { label: "Explain it", ask: `Can you explain this part: “${clip(signal.text, 380)}”` }));
+        return ambient("ponder", signal.terms.length
+          ? offer(`stuck:${signal.slug}`, now, `Is this part hard going? I can explain ${named(signal.terms)}.`, { label: "Explain it", topic: { on: "part", text: signal.text } })
+          : offer(`stuck:${signal.slug}`, now, "Is this part hard going? I can walk you through it, one page at a time.", { label: "Walk me through it", walk: true }));
       case "looking": return ambient(holding(signal.about) ?? "peek");
       case "browsing": {
         const words = offer("pick", now, "Can’t choose? I can pick one for you.", { label: "Pick one for me", pick: true });
@@ -182,8 +184,9 @@ export function createDirector(memory: Memory = fresh()) {
       case "searching": return ambient("search");
       case "searched":
         if (signal.hits) return ambient("approve");
-        return direct("puzzled", offer(`none:${signal.query.toLowerCase()}`, now, `Nothing here for “${clip(signal.query, 40)}”. Ask me instead?`,
-          { label: "Ask Amr", ask: `What can you tell me about ${clip(signal.query, 120)}?` }));
+        return direct("puzzled", signal.term
+          ? offer(`none:${signal.query.toLowerCase()}`, now, `No article for that, but I can explain ${named([signal.term.name])}.`, { label: "Explain it", topic: { on: "term", id: signal.term.id } })
+          : offer(`none:${signal.query.toLowerCase()}`, now, `Nothing here for “${clip(signal.query, 40)}”. Shall I pick an article for you?`, { label: "Pick one for me", pick: true }));
       case "halfway":
         return signal.pace < SKIMMED / 2 ? direct("tell", walk(signal.slug, signal.parts, now)) : ambient("nod");
       case "finished": {
