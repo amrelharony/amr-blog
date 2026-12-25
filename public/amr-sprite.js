@@ -1059,7 +1059,7 @@
       }
       if (!thing) return;
       const stage=document.createElement('span'),float=document.createElement('span'),picture=document.createElement('span');
-      stage.style.cssText='position:absolute;left:50%;bottom:0;transform:translateX(-50%);height:100%;aspect-ratio:3/4;pointer-events:none';
+      stage.style.cssText='position:absolute;left:50%;bottom:0;translate:-50% 0;height:100%;aspect-ratio:3/4;pointer-events:none';
       // Over the palm of the open hand, which is at (24, 100) of the 192 × 256 stage.
       float.style.cssText='position:absolute;width:36%;aspect-ratio:1;top:12.5%;left:'+(mirror?68.5:-4.5)+'%';
       picture.style.cssText='position:absolute;inset:0;background:0 0/400% 300% no-repeat;filter:drop-shadow(0 2px 2px #061e1e55)';
@@ -1067,6 +1067,9 @@
       stage.append(float);
       follow(float);
       const mine=held={thing,mirror,stage,float};
+      // It appears once his hand is there. He is only about to hold it out.
+      let due=0;
+      queueMicrotask(()=>{ due=performance.now()+(palm ? puppet.reach() : 0); });
       load(film+'things/'+thing).then(image=>{
         if (!image || held!==mine || disposed) return;
         picture.style.backgroundImage='url("'+image.src+'")';
@@ -1074,8 +1077,8 @@
         if (quiet() || !picture.animate) return;
         picture.animate(Array.from({length:13},(_,i)=>({backgroundPosition:i%4*100/3+'% '+(Math.floor(i/4)%3)*50+'%',easing:'steps(1)'})),{duration:1900,iterations:Infinity});
         float.animate([{translate:'0 0'},{translate:'0 -7%'},{translate:'0 0'}],{duration:2600,iterations:Infinity,easing:'ease-in-out'});
-        stage.animate([{opacity:0,scale:'.4'},{opacity:1,scale:'1.06',offset:.7},{opacity:1,scale:'1'}],{duration:380,easing:'ease-out'});
-        stage.style.transformOrigin=(mirror?87:13)+'% 40%';
+        stage.animate([{opacity:0,scale:'.4'},{opacity:1,scale:'1.06',offset:.7},{opacity:1,scale:'1'}],{duration:380,delay:Math.max(0,due-performance.now()),fill:'backwards',easing:'ease-out'});
+        stage.style.transformOrigin=palm ? palm.place[0]/1.92+'% '+(palm.place[1]+14)/2.56+'%' : (mirror?87:13)+'% 40%';
       });
     }
     function idle() {

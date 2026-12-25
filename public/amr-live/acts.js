@@ -67,7 +67,7 @@ export const acts = {
   thanks: ['900 heart smile roll:4', '700 . bow', '700 . grin roll:2', '300 rest smile'],
   bashful: ['900 fold down-left roll:-5', '900 . grin roll:-4', '500 rest smile'],
   glance: ['900 lean eye-down', '700 rest eye-to', '400 . smile'],
-  nod: ['620 . . nod:2', '380 . .'],
+  nod: ['620 rest . nod:2', '380 . .'],
   shy: ['1100 fold bowed roll:-4', '700 . grin roll:3', '300 rest smile'],
   'pickup-book': ['800 join down', '1300 open grin roll:-3', '500 rest smile'],
   shake: ['420 soft wow fast:1', '900 heart worry', '700 rest smile'],

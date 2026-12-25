@@ -109,7 +109,7 @@ export function palm(name, index, right = true) {
   if (!name.startsWith('with-') || !ready(name)) return null;
   const line = acts.with[Math.min(index, acts.with.length - 1)], word = beat(line).body;
   const [, at] = bodyFor(word === '.' ? 'palm' : word, right);
-  return { place: right ? at > 6 ? [149, 104] : [147, 116] : at > 6 ? [48, 126] : [44, 140], time: 420 };
+  return { place: right ? at > 6 ? [154, 103] : [152, 115] : at > 6 ? [46, 126] : [42, 140], time: 420 };
 }
 
 const actors = new Set();
@@ -195,7 +195,7 @@ export function create(canvas, feel = () => null) {
     if (mixed && drawnWhole(act[Math.min(index, act.length - 1)])) { playTake(next, act[Math.min(index, act.length - 1)]); flipped = false; return true; }
     // After a drawing he goes on from the body that is most like it, and not from the start.
     const onward = mixed && shown === 'take';
-    if (shown !== 'live' || flipped) { keep(onward ? .09 : .13); enter(); }
+    if (shown !== 'live' || flipped) { keep(onward ? .07 : .08); enter(); }
     flipped = false;
     const fresh = name !== next || !started, at = Math.min(index, act.length - 1);
     name = next; started = true;
@@ -235,7 +235,7 @@ export function create(canvas, feel = () => null) {
   function playTake(next, picture) {
     const line = cue(picture), sheet = drawn(line.sheet), same = shown === 'take' && take.sheet === sheet;
     if (same && take.cell === line.cell && !flipped) { name = next; return; }
-    keep(same ? clamp(line.move / 1000 * .4, .03, .1) : .08);
+    keep(same ? clamp(line.move / 1000 * .4, .03, .08) : .06);
     // His weight comes down with him.
     if (!same && !still) crouch.v += 16;
     shown = 'take'; portrait = null; name = next; started = true; nods = 0;
@@ -297,7 +297,7 @@ export function create(canvas, feel = () => null) {
   }
   /** His body goes back to where two movements look alike, goes over to the other one there, and on. */
   function stepBody(dt) {
-    if (body.t < 1) body.t = Math.min(1, body.t + dt / .09);
+    if (body.t < 1) body.t = Math.min(1, body.t + dt / .06);
     let [clip, to] = body.goal, push = 62 * body.pace, top = 15 * body.pace;
     if (wag === 'wave' && body.clip === 'wave' && clip === 'wave') { wagged += dt; to = 3.6 + 3.2 * Math.cos(wagged * 8.6); body.x += (to - body.x) * Math.min(1, dt * 16); body.v = 0; return; }
     const over = next => { body.from = { clip: body.clip, x: body.x }; body.clip = next; body.t = 0; body.v = 0; };
@@ -509,6 +509,12 @@ export function create(canvas, feel = () => null) {
     toward(on) { right = on; },
     /** The page is about to show him the other way round. What is on the screen turns with it, and gives way to what comes. */
     flip() { flipped = true; },
+    /** How many milliseconds it takes until his hand is where it is going: first back from what it does now. */
+    reach() {
+      const [clip, to] = body.goal;
+      if (still || shown !== 'live') return 0;
+      return (body.clip === clip ? Math.abs(to - body.x) : Math.max(0, body.x - alikeTo(body.clip, clip)) + to) / 14 * 1000 * .8 + 60;
+    },
     /** Whether he walks to the left. */
     leftward(on) { leftward = on; },
     /** How far his legs swing out while he is carried, from -1 to 1. */
