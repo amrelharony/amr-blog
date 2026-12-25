@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Only show what would be posted to LinkedIn
+        description: Check credentials and database access only. Skip publishing and delivery.
         type: boolean
         default: false
 
@@ -33,6 +33,7 @@ jobs:
           node-version: '20'
 
       - name: Publish due posts to LinkedIn
+        if: ${{ !inputs.dry_run }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
@@ -51,6 +52,7 @@ jobs:
         if: always()
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CHECK_ONLY: ${{ inputs.dry_run }}
         run: |
           # Every way this can do nothing must fail the run: it used to log and exit 0,
           # which hid an unset secret for months.
@@ -63,10 +65,15 @@ jobs:
           body="$RUNNER_TEMP/sweep.json"
           status=$(curl -sS -m 60 -o "$body" -w '%{http_code}' \
             -H "Authorization: Bearer $CRON_SECRET" \
+            -H "X-Check-Only: $CHECK_ONLY" \
             "https://fintechbilinguals.amrelharony.com/api/db-keepalive") || status="no response"
           if [ "$status" != "200" ]; then
             echo "::error title=Scheduled publishing failed::/api/db-keepalive returned $status (401 means CRON_SECRET does not match the value in Vercel)."
-            if [ -f "$body" ]; then head -c 500 "$body"; fi
             exit 1
+          fi
+          if [ "$CHECK_ONLY" = true ]; then
+            jq -e '.checkOnly == true and .ok == true' "$body" >/dev/null
+            echo "Authenticated database check passed. No publishing or delivery attempted."
+            exit 0
           fi
           echo "Scheduled-publish sweep succeeded."

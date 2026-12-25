@@ -37,6 +37,9 @@ export async function GET(req: NextRequest) {
       headers: sbHeaders,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
+    if (req.headers.get("x-check-only") === "true") {
+      return NextResponse.json({ ok: ping.ok, checkOnly: true }, { status: ping.ok ? 200 : 502 });
+    }
     // 2. Auto-publish any scheduled posts now due
     //    A failure is reported at the end (502), after the remaining steps have run,
     //    so the GitHub Actions run that called this goes red instead of green.
