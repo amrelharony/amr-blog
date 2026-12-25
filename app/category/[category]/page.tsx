@@ -13,7 +13,8 @@ import FeedLoadMore from "@/components/FeedLoadMore";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import { categoryCrumbs, breadcrumbJsonLd } from "@/lib/breadcrumbs";
 
-export const revalidate = 300;
+// Like the home feed, each category is also refreshed by revalidateListings.
+export const revalidate = 3600;
 
 type Params = { params: Promise<{ category: string }> };
 
