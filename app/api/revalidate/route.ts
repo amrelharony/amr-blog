@@ -4,8 +4,8 @@
 //
 // Body: { slug?: string, slugs?: string[], tags?: string[], allTags?: boolean }
 //   slugs   - more article pages to refresh, for bulk publish, unpublish and
-//             delete. Article pages keep a render for an hour, so without this a
-//             bulk-unpublished or deleted article stayed readable that long.
+//             delete. Invalidate the selected articles immediately, including
+//             cached 404s and the old URL of a renamed article.
 //   tags    - the article's tags (old and new on an edit), so its long-lived tag
 //             pages pick the change up now rather than when the cache expires.
 //   allTags - mark every tag page stale; for bulk operations only (costs about
