@@ -6,6 +6,7 @@ import CompanionBubble from "./CompanionBubble";
 import MascotChat from "./MascotChat";
 import type { Gesture } from "@/lib/companion/gestures";
 import type { Thing } from "@/lib/companion/things";
+import type { Topic } from "@/lib/companion/topics";
 import { HIDDEN, READY, useInside } from "@/lib/companion/place";
 import { useCompanion } from "./useCompanion";
 
@@ -59,8 +60,8 @@ declare global {
       mount(host: HTMLElement, options: { assets: string; site: "blog"; inline?: boolean; directed?: boolean; helps?: boolean; side?: Side }): AmrController;
     };
     _toggleMascotChat?: () => void;
-    /** Opens the chat, with a question to look over and send if one is given. */
-    _openMascotChat?: (draft?: string) => void;
+    /** Opens the window of Amr, with the answer to a question if one is given. */
+    _openMascotChat?: (topic?: Topic) => void;
   }
 }
 
@@ -74,7 +75,7 @@ function Assistant({ pathname }: { pathname: string }) {
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [topic, setTopic] = useState<Topic | null>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const actor = useRef<AmrController | null>(null);
   const inside = useInside();
@@ -82,10 +83,13 @@ function Assistant({ pathname }: { pathname: string }) {
 
   useEffect(() => {
     try { setHidden(localStorage.getItem(HIDDEN) === "1"); } catch {}
-    const toggle = () => setOpen((current) => !current);
+    const toggle = () => {
+      setTopic(null);
+      setOpen((current) => !current);
+    };
     window._toggleMascotChat = toggle;
-    window._openMascotChat = (text) => {
-      setDraft(typeof text === "string" ? text : "");
+    window._openMascotChat = (asked) => {
+      setTopic(asked ?? null);
       setOpen(true);
     };
     window.addEventListener("mascot:toggle-chat", toggle);
@@ -154,12 +158,12 @@ function Assistant({ pathname }: { pathname: string }) {
         <span className="amr-label">Ask Amr</span>
       </button>
       {line && !open && !hidden && (!inside || line.asked) && <CompanionBubble key={line.id} line={line} onGone={hush} />}
-      <MascotChat
-        open={open}
-        draft={draft}
+      {open && <MascotChat
+        key={pathname}
+        topic={topic}
         close={() => {
           setOpen(false);
-          setDraft("");
+          setTopic(null);
         }}
         pathname={pathname}
         actor={actor}
@@ -168,7 +172,7 @@ function Assistant({ pathname }: { pathname: string }) {
         toggleHidden={toggleHidden}
         silent={silent}
         toggleSilent={toggleSilent}
-      />
+      />}
     </>
   );
 }

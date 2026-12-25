@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { onTellFirst } from "@/lib/companion/signals";
-import { clip } from "@/lib/reader/passages";
+import { named, type Topic } from "@/lib/companion/topics";
 import { termById } from "@/lib/reader/terms";
 import type { TocItem } from "@/lib/toc";
 import { articleText } from "./dom";
@@ -41,19 +41,21 @@ const PATIENCE = 260;
 const WIDTH = 48, MARGIN = 10;
 const LINES = "amr-lines-off";
 
-interface Says { text: string; ask?: string; label?: string; walk?: boolean }
+interface Says { text: string; topic?: Topic; label?: string; walk?: boolean }
 
 /**
  * Amr on a phone. There is no room for him beside the text, so he is small and walks along
  * the lower edge of the screen: how far he has come is how much has been read. While someone
  * reads on, only his head shows. Pressing him explains the part on the screen.
  */
-export default function Trail({ ref, inText, section, items, parts, listening, onWalk }: {
+export default function Trail({ ref, inText, section, items, parts, points, listening, onWalk }: {
   ref: Ref<Walker>;
   inText: boolean;
   section: number;
   items: TocItem[];
   parts: number;
+  /** The article has key points. */
+  points: boolean;
   listening: boolean;
   onWalk: () => void;
 }) {
@@ -241,14 +243,15 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
       } else if (signal.type === "stuck") {
         let silent = false;
         try { silent = localStorage.getItem(LINES) === "1"; } catch {}
-        if (silent) return false;
+        if (silent || !signal.terms.length && !parts) return false;
         rise(12_000);
         play("think");
-        setSays({ text: "Is this part hard going? I can explain it in other words.", label: "Explain it", ask: explain(signal.text) });
+        setSays(signal.terms.length ? { text: `Is this part hard going? I can explain ${named(signal.terms)}.`, label: "Explain it", topic: { on: "part", text: signal.text } }
+          : { text: "Is this part hard going? I can walk you through it, one page at a time.", walk: true });
       }
       return false;
     });
-  }, [here, inText, play, rise]);
+  }, [here, inText, parts, play, rise]);
 
   useEffect(() => {
     if (!says) return;
@@ -279,11 +282,13 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
     const term = seen.find((other) => other && !told.current.has(other.id));
     if (term) {
       told.current.add(term.id);
-      setSays({ text: `${term.name}: ${term.business}`, label: "Ask me more", ask: `What does ${term.name} mean for my work?` });
+      setSays({ text: `${term.name}: ${term.business}`, label: "Ask me more", topic: { on: "term", id: term.id } });
       return;
     }
-    const now = articleText()?.querySelector("[data-now]:not(h2, h3)") ?? null;
-    setSays({ text: "Shall I explain this part, or walk you through the article?", label: "Explain it", ask: explain(now?.textContent ?? ""), walk: parts > 0 });
+    setSays({
+      text: points && parts ? "Shall I tell you the key points, or walk you through the article?" : points ? "Shall I tell you the key points?" : parts ? "Shall I walk you through the article?" : "You are doing well.",
+      ...(points && { label: "Key points", topic: { on: "article", what: "points" } }), walk: parts > 0,
+    });
   }
 
   if (!here) return null;
@@ -298,9 +303,9 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
           <>
             <p>{says.text}</p>
             <div>
-              {says.ask && <button type="button" className="rd-primary" onClick={() => {
+              {says.topic && <button type="button" className="rd-primary" onClick={() => {
                 setSays(null);
-                window._openMascotChat?.(says.ask);
+                window._openMascotChat?.(says.topic);
               }}>{says.label}</button>}
               {says.walk && <button type="button" onClick={() => {
                 setSays(null);
@@ -314,5 +319,3 @@ export default function Trail({ ref, inText, section, items, parts, listening, o
     </div>
   );
 }
-
-const explain = (text: string) => `Can you explain this part: “${clip(text, 380)}”`;

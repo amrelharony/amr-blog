@@ -235,9 +235,9 @@ export default function Walk({ title, points, slug, items, figures, minutes, nar
         <div className="rd-walk-figure">
           <Figure key={figures[page?.part ?? 0]} seed={slug} motif={figures[page?.part ?? 0] ?? "peel"} beatRef={beat} />
           <Presenter ref={amr} title={title} kind={page ? "page" : done ? "end" : "cover"} at={at} count={pages.length} minutes={minutes} back={back}
-            talking={playing} saying={narration.saying} line={narration.index} text={text} onAsk={(question) => {
+            talking={playing} saying={narration.saying} line={narration.index} text={text} points={points.length > 0} reads={supported} onAsk={(topic) => {
               onClose();
-              window._openMascotChat?.(question);
+              window._openMascotChat?.(topic);
             }} />
         </div>
         {page ? (

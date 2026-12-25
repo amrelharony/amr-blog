@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { tell } from "@/lib/companion/signals";
-import { clip, passageUrl } from "@/lib/reader/passages";
+import { passageUrl } from "@/lib/reader/passages";
+import { termsIn } from "@/lib/reader/terms";
 import { articleText, copyText, marksOf, offsetOf, takesTerm } from "./dom";
 import { Floating, boxOf, type Box } from "./Floating";
 import { Icon } from "./icons";
@@ -52,10 +53,15 @@ function Colors({ value, onPick }: { value?: string; onPick: (color: string) => 
   ));
 }
 
-function TextActions({ onAsk, onShare, onCopy }: { onAsk: () => void; onShare: () => void; onCopy: () => void }) {
+function TextActions({ onAsk, onShare, onCopy }: {
+  /** Missing where there is no term that he could explain. */
+  onAsk?: () => void;
+  onShare: () => void;
+  onCopy: () => void;
+}) {
   return (
     <>
-      <button type="button" onClick={onAsk}><Icon name="ask" size={18} />Ask Amr</button>
+      {onAsk && <button type="button" onClick={onAsk}><Icon name="ask" size={18} />Ask Amr</button>}
       <button type="button" onClick={onShare}><Icon name="image" size={18} />Share</button>
       <button type="button" onClick={onCopy}><Icon name="copy" size={18} />Copy</button>
     </>
@@ -154,8 +160,9 @@ export default function Passages({ highlights, title, url, slug }: { highlights:
     setQuote(text);
     tell({ type: "quoting" });
   }
+  /** Has him explain the terms in some words of the article. */
   function ask(text: string) {
-    window._openMascotChat?.(`Can you explain this part: “${clip(text, 380)}”`);
+    window._openMascotChat?.({ on: "part", text });
   }
   const highlight = (color: string) => {
     if (picked) add(picked.passage, color);
@@ -175,7 +182,7 @@ export default function Passages({ highlights, title, url, slug }: { highlights:
               setOpen({ id, box: picked.box });
               done();
             }}><Icon name="note" size={18} />Note</button>
-            <TextActions onAsk={() => { ask(picked.passage.text); done(); }} onShare={() => { quoteOf(picked.passage.text); done(); }}
+            <TextActions onAsk={termsIn(picked.passage.text).length ? () => { ask(picked.passage.text); done(); } : undefined} onShare={() => { quoteOf(picked.passage.text); done(); }}
               onCopy={() => { void copy(picked.passage.text); done(); }} />
           </div>
         </Floating>
@@ -189,7 +196,7 @@ export default function Passages({ highlights, title, url, slug }: { highlights:
               }} data-focus={item.note ? undefined : ""} />
             <div className="rd-actions">
               <span className="rd-colors"><Colors value={item.color} onPick={(color) => change(item.id, { color })} /></span>
-              <TextActions onAsk={() => { ask(item.text); shut(); }} onShare={() => { quoteOf(item.text); shut(); }}
+              <TextActions onAsk={termsIn(item.text).length ? () => { ask(item.text); shut(); } : undefined} onShare={() => { quoteOf(item.text); shut(); }}
                 onCopy={() => { void copy(item.text); shut(); }} />
               <button type="button" onClick={() => { setOpen(null); remove(item.id); }}><Icon name="bin" size={18} />Remove</button>
               <button type="button" className="rd-done" onClick={shut}>Done</button>

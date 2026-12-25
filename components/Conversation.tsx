@@ -40,7 +40,7 @@ export default function Conversation({ className = "", host = false }: {
         <path d={bars(0)} stroke="#80d7c6" />
         <path d={bars(1)} stroke="#e7b576" />
       </svg>
-      {host && <ToolGuide fit="scene" side="left" rest="host" ask="Which podcast episode should I start with?" />}
+      {host && <ToolGuide fit="scene" side="left" rest="host" ask={{ on: "answer", id: "podcast" }} />}
     </div>
   );
 }

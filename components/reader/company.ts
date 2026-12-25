@@ -1,5 +1,6 @@
 // How someone goes through an article, second by second, told to Amr.
 import { tell } from "@/lib/companion/signals";
+import { termsIn } from "@/lib/reader/terms";
 
 /** Seconds at a reading pace before he sits down beside the text. */
 const SETTLED = 10;
@@ -54,7 +55,7 @@ export function keepCompany(slug: string) {
         const words = text.split(/\s+/).length;
         if (++there > Math.max(PATIENCE, words / 200 * 60 * LONG)) {
           asked = true;
-          tell({ type: "stuck", slug, text });
+          tell({ type: "stuck", slug, text, terms: termsIn(text).map(({ name }) => name) });
         }
       }
     },

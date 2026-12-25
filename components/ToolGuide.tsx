@@ -5,6 +5,7 @@ import { createDirector } from "@/lib/companion/director";
 import { goInside, HIDDEN, READY } from "@/lib/companion/place";
 import { onTellFirst } from "@/lib/companion/signals";
 import { answerTool, NEXT, type ToolEvent } from "@/lib/companion/tools";
+import type { Topic } from "@/lib/companion/topics";
 
 export interface Guide { look: (element: Element | null) => void }
 
@@ -31,8 +32,8 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
   side?: Side;
   /** What he does all the time. */
   rest?: Reaction;
-  /** The question that pressing him puts into the chat. */
-  ask?: string;
+  /** What he is asked when he is pressed. `true` only opens his window. */
+  ask?: Topic | true;
   className?: string;
 }) {
   const box = useRef<HTMLSpanElement>(null);
@@ -121,7 +122,7 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
   if (!here) return null;
   return (
     <span ref={box} className={`amr-guide ${className}`} data-fit={fit} data-side={side} aria-hidden="true">
-      <span className="amr-guide-window" data-ask={ask ? "" : undefined} onClick={ask ? () => window._openMascotChat?.(ask) : undefined}>
+      <span className="amr-guide-window" data-ask={ask ? "" : undefined} onClick={ask ? () => window._openMascotChat?.(ask === true ? undefined : ask) : undefined}>
         <span ref={host} className="amr-guide-host" />
       </span>
       {say && <span key={say} className="amr-guide-says">{say}</span>}

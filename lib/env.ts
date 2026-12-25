@@ -15,7 +15,7 @@ export const REQUIRED_CORE = [
 /** Vars whose absence silently degrades one feature (each code path fails open). */
 export const FEATURE_VARS: Record<string, readonly string[]> = {
   ingest: ["ARTICLES_API_KEY", "SUPABASE_SERVICE_ROLE_KEY"],
-  chat: ["OPENCLAW_API_KEY"],
+  writing: ["OPENCLAW_API_KEY"],
   email: ["RESEND_API_KEY"],
   crons: ["CRON_SECRET"],
   embeddings: ["EMBED_FN_URL", "EMBED_FN_SECRET"],

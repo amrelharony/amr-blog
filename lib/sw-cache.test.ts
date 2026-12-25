@@ -319,7 +319,7 @@ describe("sw.js request filtering", () => {
     const passthrough = [
       req("/p/one", { method: "POST", mode: "navigate" }),
       req("https://cdn.example.com/font.woff2"),
-      req("/api/chat"),
+      req("/api/search"),
       nav("/admin/articles"),
       nav("/review"),
       nav("/review/secret-draft"),

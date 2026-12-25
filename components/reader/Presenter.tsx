@@ -4,13 +4,13 @@ import type { AmrController, Reaction } from "@/components/Mascot";
 import { gestureFor, meaning, type Gesture } from "@/lib/companion/gestures";
 import { onTellFirst } from "@/lib/companion/signals";
 import { thingFor, type Thing } from "@/lib/companion/things";
-import { clip } from "@/lib/reader/passages";
-import { termById } from "@/lib/reader/terms";
+import { named, type Topic } from "@/lib/companion/topics";
+import { termById, termsIn } from "@/lib/reader/terms";
 import { Icon } from "./icons";
 
 export interface Speaker { speak: (word: string) => void }
 
-interface Aside { text: string; ask?: string; label?: string }
+interface Aside { text: string; topic?: Topic; label?: string }
 
 /** What he answers with, for things done with the text of the page. */
 const ANSWERS: Record<string, Reaction> = { term: "lens", highlighted: "highlight", noting: "note", noted: "noted", quoting: "quote", copied: "nod" };
@@ -28,7 +28,7 @@ const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean).length;
  * his mouth on the words and his hands on what they mean. Otherwise he reads along: he turns
  * the page with the reader, and shows what the new one is about. Pressing him explains it.
  */
-export default function Presenter({ ref, title, kind, at, count, minutes, back, talking, saying, line, text, onAsk }: {
+export default function Presenter({ ref, title, kind, at, count, minutes, back, talking, saying, line, text, points, reads, onAsk }: {
   ref: Ref<Speaker>;
   title: string;
   kind: "cover" | "page" | "end";
@@ -42,7 +42,10 @@ export default function Presenter({ ref, title, kind, at, count, minutes, back, 
   line: number;
   /** The text on the screen. */
   text: RefObject<HTMLElement | null>;
-  onAsk: (question: string) => void;
+  /** Whether the article has key points, and whether it can be read aloud. */
+  points: boolean;
+  reads: boolean;
+  onAsk: (topic: Topic) => void;
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const amr = useRef<AmrController | null>(null);
@@ -126,12 +129,12 @@ export default function Presenter({ ref, title, kind, at, count, minutes, back, 
     const watch = window.setInterval(() => {
       if (document.hidden || performance.now() - alive > 25_000) return;
       if (++waited < patience || offered.current || silent()) return;
+      window.clearInterval(watch);
+      const words = text.current?.textContent ?? "", terms = termsIn(words);
+      if (!terms.length) return;
       offered.current = true;
       amr.current?.react("think");
-      setAside({
-        text: "Is this page hard going? I can explain it in other words.",
-        label: "Explain it", ask: `Can you explain this part: “${clip(text.current?.textContent ?? "", 380)}”`,
-      });
+      setAside({ text: `Is this page hard going? I can explain ${named(terms.map(({ name }) => name))}.`, label: "Explain it", topic: { on: "part", text: words } });
     }, 1000);
     for (const name of ["pointermove", "keydown", "touchstart"]) window.addEventListener(name, sign, { passive: true });
     return () => {
@@ -197,19 +200,18 @@ export default function Presenter({ ref, title, kind, at, count, minutes, back, 
       setAside({ text: `${count} ${count === 1 ? "page" : "pages"}, about ${minutes} min. I can read it to you, or we read it together.` });
       return;
     }
-    const words = text.current?.textContent ?? "";
     if (kind === "end") {
-      setAside({ text: "Anything you want to go deeper into?", label: "Ask Amr", ask: "What should I take away from this article?" });
+      setAside(points ? { text: "Shall we go over the key points once more?", label: "Key points", topic: { on: "article", what: "points" } } : { text: "Thank you for reading along." });
       return;
     }
     if (!talking) amr.current?.react("explain");
-    // The words of this page one after the other, and then the page itself.
+    // The words of this page, one after the other.
     const terms = [...(text.current?.querySelectorAll<HTMLElement>(".rd-term") ?? [])].map((element) => termById.get(element.dataset.term ?? ""));
-    const term = terms.find((other) => other && !told.current.has(other.id));
+    const term = terms.find((other) => other && !told.current.has(other.id)) ?? terms[0];
     if (term) {
       told.current.add(term.id);
-      setAside({ text: `${term.name}: ${term.business}`, label: "Ask me more", ask: `What does ${term.name} mean for my work?` });
-    } else setAside({ text: "Shall I explain this page in other words?", label: "Explain it", ask: `Can you explain this part: “${clip(words, 380)}”` });
+      setAside({ text: `${term.name}: ${term.business}`, label: "Ask me more", topic: { on: "term", id: term.id } });
+    } else setAside({ text: reads && !talking ? "No terms to explain on this page. Press play and I’ll read it to you." : "No terms to explain on this page." });
   }
 
   return (
@@ -221,7 +223,7 @@ export default function Presenter({ ref, title, kind, at, count, minutes, back, 
         {aside && (
           <>
             <p>{aside.text}</p>
-            {aside.ask && <button type="button" className="rd-primary" onClick={() => onAsk(aside.ask!)}>{aside.label}</button>}
+            {aside.topic && <button type="button" className="rd-primary" onClick={() => onAsk(aside.topic!)}>{aside.label}</button>}
             <button type="button" className="rd-aside-close" aria-label="Close" onClick={() => setAside(null)}><Icon name="close" size={16} /></button>
           </>
         )}

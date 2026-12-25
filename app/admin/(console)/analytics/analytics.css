@@ -81,7 +81,6 @@
 .an-two { display: grid; grid-template-columns: 1fr 1fr }
 .an-shares { margin-top: 18px }
 .an-note { margin-top: 16px; font-size: 13.5px; color: var(--sub); text-wrap: pretty }
-.an-asked { margin-bottom: 14px }
 
 @media (max-width: 1080px) {
   .an-split, .an-split.wide { grid-template-columns: minmax(0, 1fr) }

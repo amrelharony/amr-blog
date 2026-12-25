@@ -7,6 +7,8 @@ import type { Line } from "./useCompanion";
 export const WALK = "amr:walk";
 /** Has him draw an article (components/useCompanion.ts). */
 export const PICK = "amr:pick";
+/** Opens the search of the site (components/CommandPalette.tsx). */
+export const SEARCH = "amr:search";
 
 /** What Amr says beside himself. It goes by itself, but not while it is being read. */
 export default function CompanionBubble({ line, onGone }: { line: Line; onGone: (closed?: boolean) => void }) {
@@ -31,7 +33,7 @@ export default function CompanionBubble({ line, onGone }: { line: Line; onGone: 
         ? <Link key={choice.label} className="amr-act" href={choice.href} prefetch={false} onClick={() => onGone()}>{choice.label}</Link>
         : <button key={choice.label} type="button" className="amr-act" onClick={() => {
           onGone();
-          if ("ask" in choice) window._openMascotChat?.(choice.ask);
+          if ("topic" in choice) window._openMascotChat?.(choice.topic);
           else if ("pick" in choice) window.dispatchEvent(new Event(PICK));
           else window.dispatchEvent(new Event(WALK));
         }}>{choice.label}</button>))}

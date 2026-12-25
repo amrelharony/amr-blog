@@ -84,7 +84,7 @@ export default function ArchiveCity({ months }: { months: MonthGroup[] }) {
         <Link ref={tip} className={styles.tip} data-on={month ? "" : undefined} href={month ? hrefOf(month) : "/archive"} tabIndex={-1} prefetch={false}>
           {month && <span><b>{articles(month.count)}</b><small>{MONTHS[month.month]} {month.year}</small></span>}
         </Link>
-        <ToolGuide event={event} fit="scene" side="right" ask={month ? `What did you write about in ${nameOf(month)}?` : "What have you written about over the years?"} />
+        <ToolGuide event={event} fit="scene" side="right" ask />
       </div>
       <p className={styles.key}>
         <span data-ink="tech">Technology and fintech</span>

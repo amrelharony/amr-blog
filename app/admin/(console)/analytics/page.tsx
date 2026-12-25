@@ -10,13 +10,13 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import { serviceOrNull } from "@/lib/admin/health-read";
 import {
-  FEW_READINGS, MEASURED_SINCE, asked, byCategory, byTag, changeOf, comingBack, dayLabel, duration, fairPeriod, goingUp, loved,
-  movedArticles, overall, readDays, spanOf, visitsBetween, weekdays, weekdaysSay, type Asked, type Days, type Fact, type FairPeriod, type Question, type Weekday,
+  FEW_READINGS, MEASURED_SINCE, byCategory, byTag, changeOf, comingBack, dayLabel, duration, fairPeriod, goingUp, loved,
+  movedArticles, overall, readDays, spanOf, visitsBetween, weekdays, weekdaysSay, type Days, type Fact, type FairPeriod, type Weekday,
 } from "@/lib/admin/analytics";
 import { visitsSay } from "@/lib/admin/overview";
 import { count, dateLabel, dayName } from "@/lib/admin/time";
 import { viewRows, type ViewRow } from "@/lib/admin/views";
-import { articleFacts, articleNames, askedQuestions, readingTotals, type Named } from "@/lib/queries/admin-analytics";
+import { articleFacts, articleNames, readingTotals, type Named } from "@/lib/queries/admin-analytics";
 import ChartCard from "./ChartCard";
 import Columns from "./Columns";
 import { Categories, Tags } from "./Groups";
@@ -39,7 +39,7 @@ async function VisitsCard({ visits, days, hasKey }: { visits: Readings["visits"]
   const read = await visits;
   if (!read) {
     return hasKey ? <Unread title="Visits">The visits did not load.</Unread>
-      : <Card title="Visits"><Empty icon="chart" title="Visits per day can’t be read" action={<Link className={btn()} href="/admin/health">Open site health</Link>}>The site needs its service key to read them, and to count the questions to Ask Amr. Site health says how to add it.</Empty></Card>;
+      : <Card title="Visits"><Empty icon="chart" title="Visits per day can’t be read" action={<Link className={btn()} href="/admin/health">Open site health</Link>}>The site needs its service key to read them. Site health says how to add it.</Empty></Card>;
   }
   const { p } = read;
   if (!read.rows.length) return <Card title="Visits"><Empty icon="chart" title="No visits to show yet">They appear here the day after the first reader opens an article.</Empty></Card>;
@@ -141,31 +141,6 @@ async function TagsCard({ visits, facts, days }: Readings & { days: Days }) {
   return <Tags groups={byTag(all, seen).filter((g) => g.visits)} average={overall(all, seen).each} days={days} />;
 }
 
-function Questions({ a, days }: { a: Asked; days: Days }) {
-  const lead = (
-    <dl className="an-facts an-two an-asked">
-      <div><dt>Questions in {days} days</dt><dd>{a.total.toLocaleString("en")}</dd></div>
-      <div><dt>People who asked</dt><dd>{a.people.toLocaleString("en")}</dd></div>
-    </dl>
-  );
-  const sub = `The chat on the site. ${count(a.ever.total, "question")} from ${count(a.ever.people, "person", "people")} since ${dateLabel(a.ever.since)}.`;
-  if (!a.total) return <Card title="Ask Amr" sub={sub}>{lead}<p className="an-note">Nobody asked anything in these {days} days.</p></Card>;
-  return (
-    <ChartCard title="Ask Amr" sub={sub} lead={lead}
-      chart={<Columns name={`Questions per day, last ${days} days`} height={180}
-        bars={a.points.map((p) => ({ key: p.day, label: days === 7 ? dayLabel(p.day).split(" ")[0] : dayLabel(p.day).replace(/^\w+ /, ""), value: p.views, full: dayLabel(p.day), says: count(p.views, "question") }))} />}
-      table={{ caption: `Questions per day, last ${days} days, newest first`, head: ["Day", "Questions"], rows: a.points.map((p) => [dayLabel(p.day), p.views]).reverse() }} />
-  );
-}
-
-async function AskCard({ questions, days, hasKey }: { questions: Promise<Question[] | null>; days: Days; hasKey: boolean }) {
-  if (!hasKey) return null; // the first card says why
-  const rows = await questions;
-  if (!rows) return <Unread title="Ask Amr">The questions did not load.</Unread>;
-  if (!rows.length) return <Card title="Ask Amr"><Empty icon="comments" title="No questions yet">When readers ask something in the chat on the site, how many do and how often appears here.</Empty></Card>;
-  return <Questions a={asked(rows, days)} days={days} />;
-}
-
 async function LovedCard({ facts, sb }: { facts: Readings["facts"]; sb: Client }) {
   const l = loved(await facts ?? []);
   if (!l.total) return null;
@@ -206,11 +181,9 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
   // Everything starts at once; each card waits only for what it shows.
   const visits: Readings["visits"] = service ? orNull(viewRows(service).then((rows) => ({ rows, p: fairPeriod(rows, days) }))) : Promise.resolve(null);
   const facts = orNull(articleFacts(sb));
-  const questions = service ? orNull(askedQuestions(service)) : Promise.resolve(null);
   const week = visits.then((v) => (v?.p.total ? weekdays(v.p.now, v.p.gaps) : null));
   const { from, to } = spanOf(days);
   const reactions = () => <LovedCard facts={facts} sb={sb} />;
-  const ask = () => <AskCard questions={questions} days={days} hasKey={hasKey} />;
   return (
     <>
       <PageHead title="Analytics" sub={hasKey ? `${dayName(from)} to ${dayName(to)}, whole days in UTC. Today is counted apart.` : "What readers open, and how far they get."}>
@@ -223,13 +196,13 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
           <div className="adm-stack">
             <Wait h={310}><ByWeek week={week} told={(w) => <WeekCard week={w} days={days} />} /></Wait>
             <Wait h={380}><HowTheyRead sb={sb} hasKey={hasKey} /></Wait>
-            <Suspense fallback={null}><ByWeek week={week} told={reactions} untold={ask} /></Suspense>
+            <Suspense fallback={null}><ByWeek week={week} untold={reactions} /></Suspense>
           </div>
         </div>
         <div className="an-split even">
           <div className="adm-stack">
             <Wait h={400}><CategoriesCard visits={visits} facts={facts} days={days} /></Wait>
-            <Suspense fallback={null}><ByWeek week={week} told={ask} untold={reactions} /></Suspense>
+            <Suspense fallback={null}><ByWeek week={week} told={reactions} /></Suspense>
           </div>
           <Wait h={840}><TagsCard visits={visits} facts={facts} days={days} /></Wait>
         </div>
