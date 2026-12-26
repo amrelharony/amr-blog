@@ -177,7 +177,10 @@ export function judge(r: Readings): Check[] {
   if (posting.verdict === "bad") {
     linkedin({
       verdict: "bad", says: posting.says + absent(passed, "the last week"),
-      fix: [...PUBLISH_FIX, "If LinkedIn rejected the token, renew LINKEDIN_ACCESS_TOKEN in GitHub and run the publishing workflow on master with provision enabled.", verify],
+      fix: [...PUBLISH_FIX,
+        "If LinkedIn rejected the token, sign in to the GitHub CLI and run node scripts/linkedin-auth.mjs from the updated project folder.",
+        "When prompted, sign in as the original LinkedIn member within 15 minutes. No token needs copying into GitHub.",
+        "Run the publishing workflow on master with its default settings to check the connection.", verify],
       link: VERCEL,
     });
   } else if (passed) {

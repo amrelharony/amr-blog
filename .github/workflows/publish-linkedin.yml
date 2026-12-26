@@ -7,6 +7,10 @@ on:
         description: Verify and deploy the LinkedIn credentials to the production worker
         type: boolean
         default: false
+      connection_hash:
+        description: One-time request digest from the local LinkedIn sign-in helper. Otherwise leave blank.
+        type: string
+        required: false
 
 permissions: {}
 concurrency:
@@ -19,10 +23,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      # No checkout or third-party actions. Only the production worker receives
-      # the two required LinkedIn values. Never follow redirects or log bodies.
+      # No checkout or third-party actions. Never follow redirects or log bodies.
+      - name: Prepare short-lived LinkedIn sign-in for the current member
+        if: inputs.connection_hash != ''
+        env:
+          REQUEST_DIGEST: ${{ inputs.connection_hash }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
+          LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          LINKEDIN_PERSON_URN: ${{ secrets.LINKEDIN_PERSON_URN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const { CRON_SECRET, LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET, LINKEDIN_PERSON_URN, REQUEST_DIGEST } = process.env;
+          if (!/^[0-9a-f]{64}$/.test(REQUEST_DIGEST) ||
+              ![CRON_SECRET, LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET, LINKEDIN_PERSON_URN].every(s => s?.trim()))
+            process.exit(1);
+          try {
+            const res = await fetch('https://fintechbilinguals.amrelharony.com/api/publishing/provision', {
+              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+              headers: { Authorization: 'Bearer ' + CRON_SECRET, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'stage', digest: REQUEST_DIGEST, clientId: LINKEDIN_CLIENT_ID.trim(),
+                secret: LINKEDIN_CLIENT_SECRET.trim(), author: LINKEDIN_PERSON_URN.trim() }),
+            });
+            console.log('Production connection request HTTP ' + res.status);
+            if (res.status !== 200 || (await res.json()).ok !== true) process.exit(1);
+          } catch { console.error('Could not prepare sign-in'); process.exit(1); }
+          NODE
+
       - name: Verify and provision the production account
-        if: inputs.provision
+        if: inputs.provision && inputs.connection_hash == ''
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
@@ -58,6 +87,7 @@ jobs:
           NODE
 
       - name: Verify site and LinkedIn without publishing
+        if: inputs.connection_hash == ''
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |

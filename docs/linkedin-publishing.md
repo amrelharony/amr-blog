@@ -46,13 +46,16 @@ worker run can have an empty queue. Verify any specific delivery separately.
    | --- | --- |
    | Vercel production | Existing Supabase URL and anonymous key, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY` and `CRON_SECRET` |
    | Vercel production only | `PUBLISHING_WRAP_KEY`, a stable random 32-byte key encoded as 64 hexadecimal characters |
-   | GitHub Actions repository secrets | `CRON_SECRET` matching Vercel, `LINKEDIN_ACCESS_TOKEN` and `LINKEDIN_PERSON_URN` for the same person |
+   | GitHub Actions repository secrets | `CRON_SECRET` matching Vercel and `LINKEDIN_PERSON_URN` for the original posting member |
+   | GitHub Actions secrets for LinkedIn sign-in | `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET` for the registered app |
+   | Optional GitHub import | A valid `LINKEDIN_ACCESS_TOKEN` for that member, only when importing an existing token |
 
 3. Deploy the new routes and service-role sweep to production. Finish the final
    function and grants in 0022. Verify that the [workflow](../.github/workflows/publish-linkedin.yml)
    on `master` is manual only and any older publishing runs have ended.
-4. Provision LinkedIn as described below. Run the workflow again with
-   `provision=false`. Both diagnostics must pass.
+4. [Authorize LinkedIn](#authorize-or-renew-linkedin) or import an existing valid
+   token. Then run the workflow on `master` with `provision=false` and
+   `connection_hash` empty. Both diagnostics must pass.
 5. Verify the database-to-worker path with this **check-only** dispatch. Run the
    first statement on its own so the transaction commits before checking the report.
 
@@ -82,32 +85,45 @@ worker run can have an empty queue. Verify any specific delivery separately.
    To pause future dispatches during an incident, disable the named job in
    Supabase Cron. Let in-flight requests finish before reconciling deliveries.
 
-## Provision or renew LinkedIn
+## Authorize or renew LinkedIn
 
-The [manual workflow](../.github/workflows/publish-linkedin.yml) runs only from
-`master`. Its default diagnostics use `CRON_SECRET` to authenticate to Vercel.
-They call `GET /api/db-keepalive` with `X-Check-Only: true` and
-`POST /api/publishing/provision` with `action: check`. The keepalive route is
-read-only. Hourly dispatch uses a separate, single-use ticket.
+Use the [local sign-in helper](../scripts/linkedin-auth.mjs) before the token
+expires or after access is revoked. Renewal requires an explicit sign-in.
+You can leave any stale GitHub access token alone.
 
-1. Obtain a token for the intended member with posting access. The local
-   [OAuth helper](../scripts/linkedin-auth.mjs) uses `LINKEDIN_CLIENT_ID`,
-   `LINKEDIN_CLIENT_SECRET` and a registered redirect URL (default
-   `http://localhost:8765/callback`). It requests `openid profile email w_member_social`.
-   Use a private terminal because the helper prints credentials.
-2. Save only the member's access token and matching person URN in the two
-   LinkedIn repository secrets. Use the GitHub secrets UI. Verify the account
-   before first use. Provisioning refuses a different person once configured.
-3. In **Actions**, open **Check or provision hourly publishing**, choose **Run workflow** on
-   `master` and set `provision=true`. This sends the pair to the production
-   `POST /api/publishing/provision` endpoint. The server verifies the identity
-   and queue reads, encrypts the pair under `PUBLISHING_WRAP_KEY` and reads it
-   back from service-only `public.publishing_config`.
-4. Run again with the default `provision=false` to check the stored account.
-   Production has **no automatic token refresh**. Repeat this process before
-   expiry or after revocation. Changing GitHub secrets alone leaves the worker
-   using the previously stored pair. Keep the wrapping key stable so existing
-   settings remain readable.
+1. Confirm the LinkedIn app has `http://localhost:8765/callback` registered
+   exactly. Use the updated project checkout and a GitHub CLI (`gh`) session
+   authorized to dispatch workflows in this repository.
+2. From the project root run `node scripts/linkedin-auth.mjs`. Keep the
+   terminal open. The helper dispatches the [workflow](../.github/workflows/publish-linkedin.yml)
+   on `master` and opens LinkedIn’s official sign-in page.
+3. Sign in as the original posting member and approve `openid profile w_member_social`.
+   This flow requests no email access. Finish within 12 minutes. The local callback
+   forwards the authorization code to production for exchange. The worker accepts
+   the account only if it matches the original person URN.
+4. Wait for confirmation, then run the manual workflow on `master` with
+   `provision=false` and an empty `connection_hash`. These defaults check the
+   site and stored account without posting or sending mail. Verify the next
+   production result in **Admin → Health**.
+
+The helper generates a temporary random bearer and sends only its SHA-256
+digest as `connection_hash` to GitHub. The workflow transfers the app ID,
+app secret and expected person URN to production over HTTPS. The server
+encrypts the single-use `linkedin_oauth` configuration for a 15-minute window.
+If the window expires or the wrong member signs in, start the helper again.
+The helper never prints access tokens. Keep the callback URL and any codes private.
+
+### Optional import of an existing token
+
+Only use `provision=true` with an empty `connection_hash` when GitHub already
+holds a **valid** access token for the configured person. This imports the
+pair into production. Skip this step after browser sign-in. An import can
+replace the credentials that sign-in just renewed.
+
+The workflow uses `CRON_SECRET` for production checks and provisioning. The
+worker reads its encrypted credentials from service-only `public.publishing_config`.
+Keep `PUBLISHING_WRAP_KEY` stable so those settings remain readable. Hourly
+dispatch uses a separate, single-use ticket.
 
 ## Retries and uncertain outcomes
 

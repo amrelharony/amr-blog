@@ -2,7 +2,7 @@
 // Every invocation has its own token, clock, budget and report, including on warm servers.
 const SITE = 'https://fintechbilinguals.amrelharony.com';
 const API = 'https://api.linkedin.com';
-const PROTOCOL = { 'X-Restli-Protocol-Version': '2.0.0', 'LinkedIn-Version': '202601' };
+const PROTOCOL = { 'X-Restli-Protocol-Version': '2.0.0', 'LinkedIn-Version': '202611' };
 const MAX_IMAGE = 5 * 1024 * 1024;
 const HOUR = 3_600_000;
 

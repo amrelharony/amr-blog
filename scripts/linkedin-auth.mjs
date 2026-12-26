@@ -1,190 +1,151 @@
-// linkedin-auth.mjs — Mint LinkedIn API credentials via the OAuth authorization-code flow.
-//
-// One-shot local helper for switching / re-minting the account that
-// scripts/publish-linkedin.mjs posts as. Runs a tiny local server to catch the
-// redirect, exchanges the code for tokens, then reads /v2/userinfo to derive the
-// person URN. Prints everything ready to paste into GitHub Actions secrets.
-//
-// Usage (run in a terminal, with a browser logged in as the TARGET account):
-//   LINKEDIN_CLIENT_ID=... LINKEDIN_CLIENT_SECRET=... node scripts/linkedin-auth.mjs
-//
-// Env vars:
-//   LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET   (required — the LinkedIn app)
-//   LINKEDIN_REDIRECT_URI                         (optional, default http://localhost:8765/callback)
-//                                                  must be registered in the app's Authorized redirect URLs
-//   LINKEDIN_EXPECTED_EMAIL                        (optional, default elharonyclaw@gmail.com)
-//                                                  warns if the authorized account's email differs
-//
-// The app must grant scopes: openid profile email (for the URN) + w_member_social (to post).
+// Run locally with "node scripts/linkedin-auth.mjs". Only the production worker
+// exchanges the authorization code, verifies the member and stores credentials.
+import { execFile } from "node:child_process";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
-import http from 'node:http';
-import crypto from 'node:crypto';
+const origin = "http://localhost:8765";
+const endpoint = "https://fintechbilinguals.amrelharony.com/api/publishing/authorize";
+const commandOptions = { windowsHide: true, shell: false, timeout: 20_000 };
+const failed = "LinkedIn renewal could not be confirmed. Run the helper again to retry.";
+const success = "LinkedIn access verified and saved. You can close this tab.";
 
-const CLIENT_ID = process.env.LINKEDIN_CLIENT_ID;
-const CLIENT_SECRET = process.env.LINKEDIN_CLIENT_SECRET;
-const REDIRECT_URI = process.env.LINKEDIN_REDIRECT_URI || 'http://localhost:8765/callback';
-const EXPECTED_EMAIL = (process.env.LINKEDIN_EXPECTED_EMAIL || 'elharonyclaw@gmail.com').toLowerCase();
-const SCOPE = 'openid profile email w_member_social';
-
-if (!CLIENT_ID || !CLIENT_SECRET) {
-  console.error('Missing LINKEDIN_CLIENT_ID / LINKEDIN_CLIENT_SECRET');
-  process.exit(1);
+function openBrowser(exec, url) {
+  if (process.platform === "win32") {
+    const launcher = join(process.env.SystemRoot || "C:\\Windows", "System32", "rundll32.exe");
+    return exec(launcher, ["url.dll,FileProtocolHandler", url], commandOptions);
+  }
+  return exec(process.platform === "darwin" ? "open" : "xdg-open", [url], commandOptions);
 }
 
-let redirect;
-try {
-  redirect = new URL(REDIRECT_URI);
-} catch {
-  console.error(`Invalid LINKEDIN_REDIRECT_URI: ${REDIRECT_URI}`);
-  process.exit(1);
+async function waitForClientId(post) {
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    const response = await post({ action: "start" }, Math.max(1, deadline - Date.now()));
+    if (response.status === 200) {
+      const { clientId, ok } = await response.json();
+      if (ok === false || typeof clientId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(clientId)) break;
+      return clientId;
+    }
+    if (![401, 404].includes(response.status)) break;
+    await response.body?.cancel();
+    const pause = Math.min(2000, Math.max(0, deadline - Date.now()));
+    await new Promise((resolve) => setTimeout(resolve, pause));
+  }
+  throw new Error("LinkedIn sign-in was not prepared.");
 }
-if (redirect.hostname !== 'localhost' && redirect.hostname !== '127.0.0.1') {
-  console.error('LINKEDIN_REDIRECT_URI must point at localhost so this script can catch the callback');
-  process.exit(1);
+
+async function verify(post, code) {
+  const response = await post({ action: "finish", code }, 65_000);
+  const result = await response.json();
+  if (response.status === 200 && result.ok === true) return success;
+  // Never echo provider errors, identity details or unrecognized reason strings.
+  if (result.reason === "account_mismatch")
+    return "Please retry using the original LinkedIn posting account.";
+  if (result.reason === "missing_permission")
+    return "Please retry and approve posting access for the LinkedIn account.";
+  return failed;
 }
-const PORT = Number(redirect.port) || 80;
 
-const state = crypto.randomBytes(16).toString('hex');
-
-const authUrl = 'https://www.linkedin.com/oauth/v2/authorization?' + new URLSearchParams({
-  response_type: 'code',
-  client_id: CLIENT_ID,
-  redirect_uri: REDIRECT_URI,
-  state,
-  scope: SCOPE
-}).toString();
-
-async function exchangeCode(code) {
-  const res = await fetch('https://www.linkedin.com/oauth/v2/accessToken', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      code,
-      redirect_uri: REDIRECT_URI,
-      client_id: CLIENT_ID,
-      client_secret: CLIENT_SECRET
-    }).toString()
+export async function renewLinkedIn({
+  exec = promisify(execFile), request = fetch, listen = createServer, log = console.log,
+} = {}) {
+  const bearer = randomBytes(32).toString("hex");
+  const digest = createHash("sha256").update(bearer).digest("hex");
+  const controller = new AbortController();
+  const post = (body, ms) => request(endpoint, {
+    method: "POST", redirect: "error", cache: "no-store",
+    headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(ms)]),
   });
-  if (!res.ok) throw new Error(`Token exchange failed: ${res.status} ${await res.text()}`);
-  return res.json();
-}
 
-async function fetchUserinfo(accessToken) {
-  const res = await fetch('https://api.linkedin.com/v2/userinfo', {
-    headers: { 'Authorization': `Bearer ${accessToken}` }
+  let state, authorization, timer, complete;
+  const done = new Promise((resolve) => { complete = resolve; });
+  const server = listen({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (req, res) => {
+    const reply = (status, message, headers = {}) => {
+      res.writeHead(status, {
+        "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+        Connection: "close", ...headers,
+      });
+      res.end(message);
+    };
+    if (req.method !== "GET" || req.headers.host !== "localhost:8765" || !state)
+      return reply(404, "No active request here.");
+    // Manual fallback accepts only a direct navigation, with no parameters.
+    if (req.url === "/start" && (req.headers["sec-fetch-site"] ?? "none") === "none")
+      return reply(302, "Opening LinkedIn.", { Location: authorization });
+    if (!req.url.startsWith("/callback?")) return reply(404, "Unknown path.");
+    const params = new URLSearchParams(req.url.slice("/callback?".length));
+    const incoming = params.getAll("state");
+    if (incoming.length !== 1 || !/^[a-f0-9]{64}$/.test(incoming[0]) ||
+        !timingSafeEqual(Buffer.from(incoming[0]), Buffer.from(state)))
+      return reply(400, "Invalid sign-in request.");
+
+    // Claim the callback before yielding, even if the user declined permission.
+    state = authorization = undefined;
+    const codes = params.getAll("code");
+    let message = "LinkedIn sign-in was cancelled or incomplete.";
+    if (!params.has("error") && codes.length === 1 && codes[0].trim() && codes[0].length <= 6000) {
+      try {
+        message = await verify(post, codes[0]);
+      } catch {
+        message = failed;
+      }
+    }
+    reply(message === success ? 200 : 400, message);
+    complete(message);
   });
-  if (!res.ok) throw new Error(`/v2/userinfo failed: ${res.status} ${await res.text()}`);
-  return res.json();
-}
-
-function shellQuote(v) {
-  return `'${String(v).replace(/'/g, `'\\''`)}'`;
-}
-
-function report(tokens, info) {
-  const personUrn = `urn:li:person:${info.sub}`;
-  const accountEmail = (info.email || '').toLowerCase();
-
-  console.log('\n──────────────────────────────────────────────');
-  console.log(`Authorized account: ${info.name || '(no name)'} <${info.email || 'no email'}>`);
-  if (!accountEmail) {
-    console.log('⚠ No email in /v2/userinfo (the app may lack the "email" scope) — verify the account manually.');
-  } else if (accountEmail !== EXPECTED_EMAIL) {
-    console.log(`⚠ WARNING: authorized account (${accountEmail}) is NOT ${EXPECTED_EMAIL}.`);
-    console.log('  You likely authorized in a browser logged into the wrong account. Re-run and switch accounts first.');
-  } else {
-    console.log(`✓ Account matches expected ${EXPECTED_EMAIL}`);
-  }
-  if (!tokens.refresh_token) {
-    console.log('⚠ No refresh_token returned — the cron auto-refresh will be disabled for this account.');
-    console.log('  Enable refresh tokens for the app (or it will need manual re-minting every ~60 days).');
-  }
-  console.log('──────────────────────────────────────────────\n');
-
-  console.log('Values:');
-  console.log(`  LINKEDIN_ACCESS_TOKEN  = ${tokens.access_token}`);
-  console.log(`  LINKEDIN_REFRESH_TOKEN = ${tokens.refresh_token || '(none)'}`);
-  console.log(`  LINKEDIN_PERSON_URN    = ${personUrn}`);
-  console.log(`  (access token expires in ~${Math.round((tokens.expires_in || 0) / 86400)} day(s))\n`);
-
-  console.log('Set the GitHub Actions secrets (run from the repo):');
-  console.log(`  gh secret set LINKEDIN_ACCESS_TOKEN  --body ${shellQuote(tokens.access_token)}`);
-  if (tokens.refresh_token) {
-    console.log(`  gh secret set LINKEDIN_REFRESH_TOKEN --body ${shellQuote(tokens.refresh_token)}`);
-  }
-  console.log(`  gh secret set LINKEDIN_PERSON_URN    --body ${shellQuote(personUrn)}`);
-  console.log('  # only if you created a NEW app, also set LINKEDIN_CLIENT_ID / LINKEDIN_CLIENT_SECRET\n');
-}
-
-// `body` carries provider-supplied query values (error / error_description) straight
-// off the callback URL, so escape both — otherwise loading
-// http://localhost:8765/callback?error=<script>… while this one-shot server is
-// listening reflects that markup into the page.
-function escHtml(s) {
-  return String(s ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function html(title, body) {
-  const t = escHtml(title);
-  return `<!doctype html><meta charset="utf-8"><title>${t}</title>` +
-    `<body style="font:16px system-ui;margin:3rem"><h1>${t}</h1><p>${escHtml(body)}</p></body>`;
-}
-
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, REDIRECT_URI);
-  if (url.pathname !== redirect.pathname) {
-    res.writeHead(404).end();
-    return;
-  }
-
-  const err = url.searchParams.get('error');
-  if (err) {
-    const desc = url.searchParams.get('error_description') || '';
-    res.writeHead(400, { 'Content-Type': 'text/html' }).end(html('Authorization failed', `${err}: ${desc}`));
-    console.error(`\n✗ Authorization denied: ${err} ${desc}`);
-    server.close();
-    process.exit(1);
-  }
-
-  if (url.searchParams.get('state') !== state) {
-    res.writeHead(400, { 'Content-Type': 'text/html' }).end(html('State mismatch', 'Possible CSRF — re-run the script.'));
-    console.error('\n✗ State mismatch — aborting.');
-    server.close();
-    process.exit(1);
-  }
-
-  const code = url.searchParams.get('code');
-  if (!code) {
-    res.writeHead(400, { 'Content-Type': 'text/html' }).end(html('No code', 'No authorization code in callback.'));
-    return;
-  }
-
   try {
-    console.log('✓ Received authorization code, exchanging for tokens...');
-    const tokens = await exchangeCode(code);
-    console.log('✓ Got tokens, reading /v2/userinfo...');
-    const info = await fetchUserinfo(tokens.access_token);
-    res.writeHead(200, { 'Content-Type': 'text/html' })
-      .end(html('Done', 'Tokens minted. Return to your terminal for the values.'));
-    report(tokens, info);
-  } catch (e) {
-    res.writeHead(500, { 'Content-Type': 'text/html' }).end(html('Error', e.message));
-    console.error(`\n✗ ${e.message}`);
+    const ready = once(server, "listening");
+    server.listen(8765, "127.0.0.1");
+    await ready;
+    timer = setTimeout(() => {
+      state = authorization = undefined;
+      controller.abort();
+      server.closeAllConnections();
+      complete("LinkedIn sign-in timed out. Run the helper again to retry.");
+    }, 12 * 60_000);
+    await exec("gh", [
+      "workflow", "run", "publish-linkedin.yml", "-R", "amrelharony/amr-blog",
+      "--ref", "master", "-f", "connection_hash=" + digest,
+    ], commandOptions);
+    log("Waiting for the production worker to prepare sign-in.");
+    const clientId = await waitForClientId(post);
+    state = randomBytes(32).toString("hex");
+    authorization = "https://www.linkedin.com/oauth/v2/authorization?" + new URLSearchParams({
+      response_type: "code", client_id: clientId, redirect_uri: origin + "/callback",
+      state, scope: "openid profile w_member_social",
+    });
+    log("Sign in as the original LinkedIn posting member. If the browser stays closed, open " + origin + "/start");
+    // A desktop without a registered URL handler can use the fallback above.
+    try {
+      await openBrowser(exec, authorization);
+    } catch {
+      log("Open the local link above in your desktop browser.");
+    }
+    const message = await done;
+    log(message);
+    return message === success;
+  } catch {
+    log("Could not start sign-in. Check port 8765, GitHub CLI access and the workflow, then retry.");
+    return false;
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
     server.close();
-    process.exit(1);
   }
-  server.close();
-  process.exit(0);
-});
+}
 
-server.listen(PORT, () => {
-  console.log(`Listening for the LinkedIn callback on ${REDIRECT_URI}`);
-  console.log('\nMake sure this exact URL is in the app\'s "Authorized redirect URLs", then open this in a');
-  console.log(`browser logged in as ${EXPECTED_EMAIL} and approve:\n`);
-  console.log(`  ${authUrl}\n`);
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  renewLinkedIn().then((ok) => { process.exitCode = ok ? 0 : 1; }).catch(() => {
+    console.error(failed);
+    process.exitCode = 1;
+  });
+}

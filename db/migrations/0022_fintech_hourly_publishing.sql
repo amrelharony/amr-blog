@@ -35,7 +35,7 @@ create unique index if not exists one_owner_check on public.publishing_ticks(kin
 
 -- Only the Vercel production runtime holds the key for this sealed configuration.
 create table if not exists public.publishing_config (
-  name text primary key check (name='linkedin'),
+  name text primary key check (name in ('linkedin','linkedin_oauth')),
   sealed text not null,
   changed_at timestamptz not null default now()
 );
@@ -54,6 +54,9 @@ begin
   if mode not in ('publish','check','owner_probe') or mode is null then raise exception 'Invalid publishing mode'; end if;
   if (mode='owner_probe') <> (owner_address is not null) then raise exception 'Invalid probe target'; end if;
   if not pg_try_advisory_xact_lock(69177390791241) then return null; end if;
+  -- A browser that closes mid-consent must not leave app credentials behind.
+  delete from public.publishing_config
+    where name='linkedin_oauth' and changed_at < now()-interval '15 minutes';
   if mode='check' then hour_slot := now(); end if;
   if mode='publish' then
     -- No overlapping hourly turns when the previous hour is delayed.

@@ -1,5 +1,5 @@
 import { secretMatches, bearerToken } from "@/lib/auth/secret";
-import { linkedinStep, provision } from "@/lib/publishing/linkedin";
+import { linkedinStep, provision, stageConnection } from "@/lib/publishing/linkedin";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -16,6 +16,7 @@ export async function POST(req: Request) {
       Number(req.headers.get("content-length")) > 10000) return result(400);
   try {
     const body = await req.json();
+    if (body?.action === "stage") return result(await stageConnection(body) ? 200 : 422);
     if (body?.action === "check") return result((await linkedinStep(true)).ok ? 200 : 502);
     if (body?.action !== "provision") return result(400);
     return result(await provision(body) ? 200 : 422);
