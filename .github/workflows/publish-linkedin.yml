@@ -35,6 +35,17 @@ jobs:
             process.exit(1);
           }
           try {
+            const identity = await fetch('https://api.linkedin.com/v2/userinfo', {
+              headers: { Authorization: 'Bearer ' + LINKEDIN_ACCESS_TOKEN.trim() },
+              redirect: 'error', signal: AbortSignal.timeout(12000),
+            });
+            console.log('LinkedIn identity HTTP ' + identity.status);
+            if (identity.status !== 200) process.exit(1);
+            const { sub } = await identity.json();
+            if (!sub || LINKEDIN_PERSON_URN.trim() !== 'urn:li:person:' + sub) {
+              console.error('LinkedIn account mismatch');
+              process.exit(1);
+            }
             const res = await fetch('https://fintechbilinguals.amrelharony.com/api/publishing/provision', {
               method: 'POST', redirect: 'error', signal: AbortSignal.timeout(65000),
               headers: { Authorization: 'Bearer ' + CRON_SECRET, 'Content-Type': 'application/json' },
