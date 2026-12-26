@@ -1,8 +1,7 @@
 import path from "node:path";
 import { defineConfig } from "vitest/config";
 
-// Node environment: tests cover pure lib logic, plus the LinkedIn publisher against
-// in-memory stand-ins (no DOM, no Supabase, no LinkedIn).
+// Run library and script tests in Node with mocked external services.
 export default defineConfig({
   resolve: {
     // Mirrors tsconfig.json's `"@/*": ["./*"]`.

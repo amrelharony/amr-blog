@@ -173,7 +173,8 @@ describe("when it goes out", () => {
   });
   it("publishes a scheduled thought at once, under its own time", () => {
     const at = "2026-12-28T08:00:00.000Z";
-    expect(placement("schedule", at, t.created_at)).toEqual({ published: true, scheduled_at: at, created_at: at, linkedin_posted: true });
-    expect(placement("draft", null, t.created_at)).toMatchObject({ published: false, scheduled_at: null });
+    expect(placement("schedule", at, t.created_at)).toEqual({ published: true, scheduled_at: at, created_at: at });
+    expect(placement("draft", null, t.created_at)).toEqual({ published: false, scheduled_at: null, created_at: t.created_at });
+    expect(placement("publish", null, t.created_at)).toEqual({ published: true, scheduled_at: null, created_at: t.created_at });
   });
 });

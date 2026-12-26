@@ -132,10 +132,13 @@ bodies that 0018, 0016 and 0017 replaced.
       no longer counts "Public can read reviews by token".
 
 12. [0022_fintech_hourly_publishing.sql](../db/migrations/0022_fintech_hourly_publishing.sql)
-    adds the private scheduler, publishing reports and encrypted LinkedIn settings.
-    Follow the [hourly publishing runbook](linkedin-publishing.md) for the deployment
-    order, checks and separate activation step. Deploy the service-role publisher
-    before restricting the existing publishing function.
+    adds the private scheduler and publishing reports. Deploy the service-role
+    publisher before restricting the existing publishing function.
+
+13. [0023_disable_linkedin_scheduler.sql](../db/migrations/0023_disable_linkedin_scheduler.sql)
+    limits hourly processing to site publishing and instant article emails.
+    Apply it after 0022. Follow the [hourly publishing runbook](hourly-publishing.md)
+    for deployment order, checks and activation.
 
 The older `scripts/rollout/upgrade-2026-07.sql` bundles only 0011–0014 and the
 arithmetic from 0016. For a fresh environment, apply the remaining migrations
@@ -193,9 +196,9 @@ Both filter on missing values, so re-running resumes automatically.
 - After migration 0012: browse an article, then `select * from article_view_daily order by day desc limit 5` shows the increment; homepage "Trending this week" appears once ≥3 articles have recent views.
 - Test migration 0013 in an isolated database with a mail stub. Verify a second
   sweep leaves one `article_notification_log` row and sends no duplicate.
-- After activating 0022, verify a completed `publish` report in
-  `public.publishing_ticks` with both steps successful. See the
-  [runbook](linkedin-publishing.md) for safe checks and recovery.
+- After applying 0023 and enabling the schedule, verify a completed `publish`
+  report in `public.publishing_ticks` with `sweep_ok = true`. See the
+  [runbook](hourly-publishing.md) for safe checks and recovery.
 - After migration 0014: comment with the email field filled, reply from another browser → exactly one reply notification; unsubscribe link works.
 - Feeds: `/feed.xml` items contain `<content:encoded>`; `/feed.json` validates at validator.jsonfeed.org; `/feed/tag/fintech` returns items.
 - PWA: DevTools → Application shows the manifest + registered SW; offline mode serves saved articles and `/offline` for everything else; `/admin` and `/api` bypass the SW.

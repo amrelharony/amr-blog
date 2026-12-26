@@ -6,7 +6,7 @@ import { getBrowserClient } from "@/lib/supabase/browser";
 import { logActivity } from "@/lib/activity";
 import { refreshSite } from "@/lib/admin/refresh";
 import { count, dateLabel } from "@/lib/admin/time";
-import { chunks, fits, linkedinWords, nameOf, sameValues, type ArticleRow, type ListState } from "@/lib/admin/article-list";
+import { chunks, fits, nameOf, sameValues, type ArticleRow, type ListState } from "@/lib/admin/article-list";
 
 type Values = Partial<Pick<ArticleRow, "published" | "scheduled_at" | "created_at" | "category">>;
 interface Group {
@@ -129,7 +129,6 @@ export function useWork({ state, refresh, setLeaving, onDone, onUndo }: {
         blank.length > 0 && (one ? "It has no text yet, so readers would open an empty page." : `${nameOf(blank)} ${blank.length === 1 ? "has" : "have"} no text yet, so readers would open an empty page.`),
         one && before.length > 0 && `It was live before and keeps its date, ${dateLabel(rows[0].created_at)}.`,
         `Readers see ${one ? "it" : "them"} at once. ${fresh.length ? "Those who asked for an email with every new article don’t get one: that is only sent when you publish from the editor." : "No email goes out."}`,
-        linkedinWords(rows),
       ].filter(Boolean).join(" "),
       yes: one ? "Publish" : `Publish ${rows.length} articles`,
     });

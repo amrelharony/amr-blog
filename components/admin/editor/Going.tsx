@@ -1,6 +1,6 @@
 "use client";
 // The two windows an article passes on its way to readers: publishing now, and at a time.
-import { Suspense, use, useEffect, useId, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import Modal from "@/components/admin/Modal";
@@ -12,7 +12,7 @@ import { SITE } from "@/lib/community";
 import { fmtDate } from "@/lib/format";
 import { count, fromLocalInput, momentLabel, toLocalInput } from "@/lib/admin/time";
 import type { Announced } from "@/lib/admin/announced";
-import { LINKEDIN_WINDOW_MS, dateFor, quickTimes, slugOf, timeProblem } from "@/lib/admin/article-save";
+import { dateFor, quickTimes, slugOf, timeProblem } from "@/lib/admin/article-save";
 import { KeepDate, ScheduleWarning, useChecks } from "./Details";
 import type { CheckItem } from "@/lib/admin/checklist";
 import { useStore, type Setup, type Store } from "./store";
@@ -44,20 +44,6 @@ function usePast(article: string | null): Announced | null {
   return past;
 }
 
-const SHOULD = "LinkedIn sharing is checked hourly";
-
-/** What becomes of a new article on LinkedIn, going by how the job that posts there is doing. */
-function LinkedIn({ how }: { how: Setup["linkedin"] }) {
-  const verdict = use(how);
-  if (verdict === "bad") return (
-    <Fact icon="send" title="It will not reach LinkedIn for now">
-      The last run of the job that posts there failed. Once it works again, it still posts articles of the last two days. <Link className="adm-link" href="/admin/health#linkedin" target="_blank">What to do</Link>
-    </Fact>
-  );
-  if (verdict === "ok") return <Fact icon="send" title="LinkedIn sharing is due on the next hourly run" />;
-  return <Fact icon="send" title={SHOULD}>Posting may be delayed. <Link className="adm-link" href="/admin/health#linkedin" target="_blank">Check LinkedIn sharing</Link></Fact>;
-}
-
 export function PublishWindow({ open, ...rest }: { open: boolean; onClose: () => void; store: Store; setup: Setup; onPublish: (readers?: number) => void; onMissing: (id: CheckItem["id"]) => void }) {
   return open ? <Publish {...rest} /> : null;
 }
@@ -75,7 +61,6 @@ function Publish({ onClose, store, setup, onPublish, onMissing }: { onClose: () 
   const old = seen || told !== null;
   const past = usePast(old && row ? row.id : null), rest = setup.email ? past?.waiting : 0, had = past?.told ?? told;
   const date = dateFor("publish", form, row, now, undefined, seen) ?? row?.created_at ?? "";
-  const recent = now - Date.parse(date) < LINKEDIN_WINDOW_MS;
 
   return (
     <Modal open onClose={onClose} title={must.length ? "Not ready to publish" : "Publish this article?"} width={540} footer={
@@ -100,9 +85,6 @@ function Publish({ onClose, store, setup, onPublish, onMissing }: { onClose: () 
                 : !setup.email ? <>Sending email is not set up. <Link className="adm-link" href="/admin/health#email" target="_blank">What to do</Link></>
                   : readers === 0 ? "Nobody has asked to hear of every new article yet." : readers ? "They asked to hear of every new article." : ""}
             </Fact>
-            {row?.linkedin_posted ? <Fact icon="send" title="It is on LinkedIn already">It is not posted there again.</Fact>
-              : !recent ? <Fact icon="send" title="It is not posted on LinkedIn">Only articles dated within the last two days are. Use today’s date to have it posted.</Fact>
-                : <Suspense fallback={<Fact icon="send" title={SHOULD} />}><LinkedIn how={setup.linkedin} /></Suspense>}
           </ul>
           {missing.length > 0 && (
             <div className="ed-missing">

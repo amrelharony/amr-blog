@@ -43,23 +43,22 @@ async function github<T>(path: string, fresh: boolean, signal: AbortSignal): Pro
 
 interface Run { run_started_at: string; created_at: string; conclusion: string | null; status: string; html_url: string }
 
-/** Recordings still run on GitHub. Publishing checks there do not publish anything. */
+/** The recordings workflow runs on GitHub. */
 async function lastRecording(fresh: boolean, signal: AbortSignal): Promise<JobRun | null> {
   const [run] = (await github<{ workflow_runs?: Run[] }>("/workflows/record-articles.yml/runs?per_page=1&exclude_pull_requests=true", fresh, signal)).workflow_runs ?? [];
   return run ? { at: run.run_started_at ?? run.created_at, result: run.conclusion, status: run.status, url: run.html_url } : null;
 }
 
-/** A worker can finish just one step. A skipped step must not reset its own clock.
- * Keep explicit false results so the latest failure cannot hide behind a previous success. */
-async function latestPublishingRun(service: SupabaseClient, field: "sweep_ok" | "linkedin_ok"): Promise<JobRun | null | undefined> {
-  const response = await orNull(service.from("publishing_ticks").select("finished_at,sweep_ok,linkedin_ok")
-    .eq("kind", "publish").not("finished_at", "is", null).not(field, "is", null)
+/** Include failures so a previous success cannot hide a broken hourly sweep. */
+async function latestPublishingRun(service: SupabaseClient): Promise<JobRun | null | undefined> {
+  const response = await orNull(service.from("publishing_ticks").select("finished_at,sweep_ok")
+    .eq("kind", "publish").not("finished_at", "is", null).not("sweep_ok", "is", null)
     .order("finished_at", { ascending: false }).limit(1));
   if (!response?.data || response.error) return undefined;
   const row = response.data[0];
   if (!row) return null;
-  if (!Number.isFinite(Date.parse(row.finished_at)) || typeof row[field] !== "boolean") return undefined;
-  return { at: row.finished_at, result: row[field] ? "success" : "failure", status: "completed", url: "https://supabase.com/dashboard" };
+  if (!Number.isFinite(Date.parse(row.finished_at)) || typeof row.sweep_ok !== "boolean") return undefined;
+  return { at: row.finished_at, result: row.sweep_ok ? "success" : "failure", status: "completed", url: "https://supabase.com/dashboard" };
 }
 
 /** What a reading gives, or null when it fails or takes too long. */
@@ -75,7 +74,6 @@ export const orNull = <T,>(p: PromiseLike<T>): Promise<T | null> => {
  */
 export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = false): Promise<Readings> {
   const service = serviceOrNull();
-  const since = new Date(now - 7 * 86_400_000).toISOString();
   const signal = AbortSignal.timeout(GITHUB_MS);
   const amount = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
     const r = await q;
@@ -91,7 +89,7 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
   const people = () => sb.from("newsletter_subscribers").select("id", head).is("unsubscribed_at", null);
 
   const started = performance.now();
-  const [database, visits, oldest, scheduledArticles, scheduledThoughts, confirmed, waiting, digest, unmatched, unposted, sweep, linkedin, expiry, recordings] = await Promise.all([
+  const [database, visits, oldest, scheduledArticles, scheduledThoughts, confirmed, waiting, digest, unmatched, sweep, recordings] = await Promise.all([
     orNull(rows(sb.from("longform_articles").select("id").limit(1)).then(() => performance.now() - started)),
     service ? orNull(viewRows(service, 90, now, fresh)) : null,
     // On its own, because the rows above go back only 90 days and the clean-up may be further behind.
@@ -106,11 +104,7 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
       if (error) throw error;
       return { n: count ?? 0, titles: (data as { title: string }[]).map((a) => a.title) };
     })()),
-    orNull(rows<{ scheduled_at: string | null; created_at: string }>(sb.from("longform_articles").select("scheduled_at,created_at").eq("published", true).or("linkedin_posted.is.null,linkedin_posted.eq.false").or(`scheduled_at.gte.${since},and(scheduled_at.is.null,created_at.gte.${since})`).limit(500))),
-    service ? latestPublishingRun(service, "sweep_ok").catch(() => undefined) : undefined,
-    service ? latestPublishingRun(service, "linkedin_ok").catch(() => undefined) : undefined,
-    service ? orNull(rows<{ expires_at: string | null }>(service.from("publishing_config")
-      .select("expires_at").eq("name", "linkedin").limit(1))) : null,
+    service ? latestPublishingRun(service).catch(() => undefined) : undefined,
     lastRecording(fresh, signal).catch(() => undefined),
   ]);
   const days = visits?.map((v) => v.day).sort() ?? [], today = utcDay(now), yesterday = utcDay(now - 86_400_000);
@@ -123,9 +117,7 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
     subscribers: confirmed == null || waiting == null ? null : { confirmed, waiting },
     digest: digest ? digest[0] ?? null : undefined,
     withoutEmbedding: unmatched && unmatched.n, unmatched: unmatched?.titles,
-    linkedinMissing: unposted && unposted.map((a) => a.scheduled_at ?? a.created_at),
-    linkedinExpiresAt: expiry?.[0]?.expires_at ?? null,
-    jobs: { sweep, linkedin, recordings },
+    jobs: { sweep, recordings },
   };
 }
 
@@ -142,7 +134,7 @@ export function health(sb: SupabaseClient, fresh = false, now = Date.now()): Pro
   kept = mine;
   // What the database did not say is asked again soon, so that it doesn't stand beside numbers it gave since.
   readings.then((r) => {
-    const serviceMiss = r.settings.service && (!r.views || r.jobs.sweep === undefined || r.jobs.linkedin === undefined);
+    const serviceMiss = r.settings.service && (!r.views || r.jobs.sweep === undefined);
     if (r.database == null || serviceMiss || !r.scheduledArticles || r.digest === undefined || r.withoutEmbedding == null) mine.at = Date.now() - KEEP_MS + 10_000;
   }, () => {});
   checks.catch(() => { if (kept === mine) kept = null; });

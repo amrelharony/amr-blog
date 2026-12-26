@@ -3,7 +3,6 @@ import { bearerToken } from "@/lib/auth/secret";
 import { createServiceClient } from "@/lib/supabase/service";
 import { sendOwnerProbe } from "@/lib/newsletter/owner-probe";
 import { runSweep } from "@/lib/publishing/sweep";
-import { linkedinStep } from "@/lib/publishing/linkedin";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -27,7 +26,7 @@ export async function POST(req: Request) {
       .update({ ticket: null, started_at: new Date().toISOString() })
       .eq("ticket", ticket).is("started_at", null)
       .gte("issued_at", new Date(Date.now() - 240_000).toISOString())
-      .select("id,kind,attempts,sweep_ok,linkedin_ok,probe_address,summary").maybeSingle();
+      .select("id,kind,attempts,sweep_ok,probe_address").maybeSingle();
     if (error) return reply(503);
     if (!job) return reply(401);
 
@@ -50,32 +49,23 @@ export async function POST(req: Request) {
     }
 
     if (job.kind !== "publish" && job.kind !== "check") return reply(400);
-    const checkOnly = job.kind === "check";
-    const summary = { ...job.summary };
-    // Checkpoint successes independently so a stuck sibling cannot repeat work.
-    // When the social provider's result is ambiguous, preserve the hold for review.
-    const [sweep, linkedin] = await Promise.allSettled([
-      (async () => {
-        if (job.sweep_ok) return true;
-        const response = await runSweep(checkOnly);
-        summary.sweep = await response.json();
-        const ok = response.ok && summary.sweep.ok === true;
-        await record({ sweep_ok: ok });
-        return ok;
-      })(),
-      (async () => {
-        if (job.linkedin_ok) return true;
-        if (summary.linkedin?.uncertain > 0) return false;
-        summary.linkedin = await linkedinStep(checkOnly);
-        const ok = summary.linkedin.ok === true;
-        await record({ linkedin_ok: ok, summary: { ...job.summary, linkedin: summary.linkedin } });
-        return ok;
-      })(),
-    ]);
-    const sweepOk = sweep.status === "fulfilled" && sweep.value;
-    const linkedinOk = linkedin.status === "fulfilled" && linkedin.value;
-    await record({ finished_at: new Date().toISOString(), summary, sweep_ok: sweepOk, linkedin_ok: linkedinOk });
-    return reply(sweepOk && linkedinOk ? 200 : 502);
+    // A ticket issued before the migration may target an already completed sweep.
+    if (job.sweep_ok) {
+      await record({ finished_at: new Date().toISOString() });
+      return reply(200);
+    }
+    let ok = false;
+    let sweep: { ok: boolean } = { ok: false };
+    try {
+      const response = await runSweep(job.kind === "check");
+      const report = await response.json();
+      if (typeof report?.ok === "boolean") sweep = report;
+      ok = response.ok && sweep.ok;
+    } catch {
+      // Record the failure without exposing an exception to the client or the DB.
+    }
+    await record({ finished_at: new Date().toISOString(), summary: { sweep }, sweep_ok: ok });
+    return reply(ok ? 200 : 502);
   } catch {
     return reply(503);
   }

@@ -1,4 +1,4 @@
--- Integration checks for an isolated test database with migration 0022.
+-- Integration checks for an isolated test database with migrations 0022 and 0023.
 -- Use the database owner. The subtransactions roll back both network queue
 -- inserts and data changes. Never commit an intermediate fixture by itself.
 do $preflight$
@@ -16,12 +16,15 @@ declare
  x uuid:=gen_random_uuid(); y uuid:=gen_random_uuid();
 begin
  begin
-   insert into public.longform_articles(id,slug,title,created_at,published,linkedin_posted,scheduled_at)
-   values (a,'fb-hourly-canary-'||a,'Private schedule check',now()-interval '1 day',false,true,now()-interval '1 min'),
-          (b,'fb-hourly-canary-'||b,'Private future check',now()-interval '1 day',false,true,now()+interval '1 day');
-   insert into public.microblog(id,content,created_at,published,linkedin_posted,scheduled_at)
-   values (x,'fb-hourly-canary-'||x,now()-interval '1 day',false,true,now()-interval '1 min'),
-          (y,'fb-hourly-canary-'||y,now()-interval '1 day',false,true,now()+interval '1 day');
+   insert into public.longform_articles(id,slug,title,created_at,published,scheduled_at)
+   values (a,'fb-hourly-canary-'||a,'Private schedule check',now()-interval '1 day',false,now()-interval '1 min'),
+          (b,'fb-hourly-canary-'||b,'Private future check',now()-interval '1 day',false,now()+interval '1 day');
+   insert into public.microblog(id,content,created_at,published,scheduled_at)
+   values (x,'fb-hourly-canary-'||x,now()-interval '1 day',false,now()-interval '1 min'),
+          (y,'fb-hourly-canary-'||y,now()-interval '1 day',false,now()+interval '1 day');
+   if exists(select from public.longform_articles where id in (a,b) and linkedin_posted is not null) or
+      exists(select from public.microblog where id in (x,y) and linkedin_posted is not null)
+      then raise exception 'Unexpected social queue flag'; end if;
    set local role service_role;
    perform public.publish_scheduled_posts();
    if not exists(select from public.longform_articles where id=a and published and created_at=now()) or
@@ -55,15 +58,17 @@ begin
   if not pg_try_advisory_xact_lock(69177390791241) then raise exception 'Scheduler busy'; end if;
   begin
     insert into public.publishing_ticks(slot,kind,issued_at,sweep_ok,linkedin_ok,attempts,finished_at)
-      values(date_trunc('hour',now(),'UTC'),'publish',stamp-interval '5 minutes',true,false,1,now())
+      values(date_trunc('hour',now(),'UTC'),'publish',stamp-interval '5 minutes',false,false,1,now())
     on conflict (kind,slot) do update set issued_at=excluded.issued_at,attempts=1,
-       finished_at=now(),sweep_ok=true,linkedin_ok=false returning id into job_id;
+       finished_at=now(),sweep_ok=false,linkedin_ok=false returning id into job_id;
     if fintech_jobs.tick() is not null then raise exception 'Too soon'; end if;
     update public.publishing_ticks set issued_at=stamp-interval '10 minutes'+interval '225 milliseconds' where id=job_id;
     if fintech_jobs.tick() is null then raise exception 'Skipped retry'; end if;
     select * into strict run from public.publishing_ticks where id=job_id;
-    if run.sweep_ok is not true or run.linkedin_ok is not false or run.attempts<>2 then raise exception 'Lost successful work'; end if;
-    update public.publishing_ticks set issued_at=stamp-interval '10 minutes',linkedin_ok=true where id=job_id;
+    if run.attempts<>2 then raise exception 'Lost attempt count'; end if;
+    update public.publishing_ticks set issued_at=stamp-interval '10 minutes',sweep_ok=true where id=job_id;
+    if fintech_jobs.tick() is not null then raise exception 'Retried a failed social delivery'; end if;
+    update public.publishing_ticks set linkedin_ok=null where id=job_id;
     if fintech_jobs.tick() is not null then raise exception 'Repeated successful work'; end if;
     update public.publishing_ticks set sweep_ok=false where id=job_id;
     if fintech_jobs.tick() is null then raise exception 'Missed last attempt'; end if;

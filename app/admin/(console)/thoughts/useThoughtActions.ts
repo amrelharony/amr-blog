@@ -11,7 +11,7 @@ import { nameOf, type ThoughtRow } from "@/lib/admin/thought-form";
 export const because = (error: { message: string } | null) =>
   !error ? "it is no longer there. Load the page again." : /fetch|network|load failed/i.test(error.message) ? "there was no connection. Try again in a moment." : error.message;
 
-type Fields = Partial<Omit<ThoughtRow, "id" | "state">> & { linkedin_posted?: true };
+type Fields = Partial<Omit<ThoughtRow, "id" | "state">>;
 
 /** Writes a thought, notes it in the activity log and has the site's pages made again. */
 export function useThoughtActions() {

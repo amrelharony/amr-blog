@@ -2,14 +2,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   claim: vi.fn(), save: vi.fn(), update: vi.fn(), eq: vi.fn(), is: vi.fn(), gte: vi.fn(),
-  probe: vi.fn(), linkedin: vi.fn(), sweep: vi.fn(),
+  probe: vi.fn(), sweep: vi.fn(),
 }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => ({ from: () => ({
   update: mocks.update, select() { return this; }, eq: mocks.eq, is: mocks.is, gte: mocks.gte,
   maybeSingle: mocks.claim, single: mocks.save,
 }) }) }));
 vi.mock("@/lib/newsletter/owner-probe", () => ({ sendOwnerProbe: mocks.probe }));
-vi.mock("./linkedin", () => ({ linkedinStep: mocks.linkedin }));
 vi.mock("./sweep", () => ({ runSweep: mocks.sweep }));
 
 import { POST } from "@/app/api/publishing/hourly/route";
@@ -30,7 +29,6 @@ beforeEach(() => {
   mocks.save.mockResolvedValue({ data: { id: "row" } });
   mocks.claim.mockResolvedValue({ data: null });
   mocks.sweep.mockImplementation(async () => Response.json({ ok: true }));
-  mocks.linkedin.mockResolvedValue({ ok: true });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.resetAllMocks(); });
 
@@ -46,7 +44,6 @@ it("rejects preview requests and missing, stale or replayed claims before perfor
   expect(mocks.is).toHaveBeenCalledWith("started_at", null);
   expect(mocks.gte).toHaveBeenCalledWith("issued_at", expect.any(String));
   expect(mocks.sweep).not.toHaveBeenCalled();
-  expect(mocks.linkedin).not.toHaveBeenCalled();
   expect(mocks.probe).not.toHaveBeenCalled();
 });
 
@@ -54,36 +51,43 @@ it("ignores the request body when the database selected a read-only check", asyn
   claim({ kind: "check" });
   expect((await start()).status).toBe(200);
   expect(mocks.sweep).toHaveBeenCalledWith(true);
-  expect(mocks.linkedin).toHaveBeenCalledWith(true);
   expect(mocks.eq).toHaveBeenCalledWith("attempts", 2);
   expect(mocks.probe).not.toHaveBeenCalled();
 });
 
-it("finishes the site sweep even on a LinkedIn error, then retries only LinkedIn", async () => {
+it("completes a website and email run independently of legacy social flags", async () => {
+  claim({ kind: "publish", linkedin_ok: false });
+  const sweep = { ok: true, publishOk: true, notificationsOk: true };
+  mocks.sweep.mockResolvedValueOnce(Response.json(sweep));
+  expect((await start()).status).toBe(200);
+  expect(mocks.sweep).toHaveBeenCalledWith(false);
+  expect(mocks.update).toHaveBeenLastCalledWith({
+    finished_at: expect.any(String), summary: { sweep }, sweep_ok: true,
+  });
+});
+
+it("records a failure for retry without leaking details", async () => {
   claim({ kind: "publish" });
-  mocks.linkedin.mockRejectedValueOnce(new Error("private"));
+  mocks.sweep.mockRejectedValueOnce(new Error("private"));
   const res = await start();
   expect(res.status).toBe(502);
   expect(await res.text()).not.toContain("private");
   expect(mocks.sweep).toHaveBeenCalledWith(false);
-  expect(mocks.update).toHaveBeenLastCalledWith(expect.objectContaining({ sweep_ok: true, linkedin_ok: false }));
-  claim({ kind: "publish", sweep_ok: true });
-  expect((await start()).status).toBe(200);
-  expect(mocks.sweep).toHaveBeenCalledTimes(1);
-  expect(mocks.linkedin).toHaveBeenCalledTimes(2);
+  expect(mocks.update).toHaveBeenLastCalledWith(expect.objectContaining({ sweep_ok: false }));
+  expect(JSON.stringify(mocks.update.mock.calls)).not.toContain("private");
 });
 
-it("does not repeat a successful LinkedIn run if mail fails", async () => {
-  claim({ kind: "publish", linkedin_ok: true });
+it("reports a failed notification sweep even on an HTTP success", async () => {
+  claim({ kind: "publish" });
   mocks.sweep.mockResolvedValueOnce(Response.json({ ok: false }));
   expect((await start()).status).toBe(502);
-  expect(mocks.linkedin).not.toHaveBeenCalled();
+  expect(mocks.update).toHaveBeenLastCalledWith(expect.objectContaining({ sweep_ok: false }));
 });
 
-it("holds ambiguous LinkedIn posts for review", async () => {
-  claim({ kind: "publish", summary: { linkedin: { uncertain: 1 } } });
-  expect((await start()).status).toBe(502);
-  expect(mocks.linkedin).not.toHaveBeenCalled();
+it("never repeats a completed sweep for a stale retry", async () => {
+  claim({ kind: "publish", sweep_ok: true });
+  expect((await start()).status).toBe(200);
+  expect(mocks.sweep).not.toHaveBeenCalled();
 });
 
 it("erases a probe destination and refuses an unapproved address", async () => {
@@ -92,7 +96,6 @@ it("erases a probe destination and refuses an unapproved address", async () => {
   expect(mocks.update).toHaveBeenCalledWith({ probe_address: null });
   expect(mocks.probe).not.toHaveBeenCalled();
   expect(mocks.sweep).not.toHaveBeenCalled();
-  expect(mocks.linkedin).not.toHaveBeenCalled();
 });
 it("fails closed on claim or receipt errors", async () => {
   mocks.claim.mockResolvedValueOnce({ error: "private" });

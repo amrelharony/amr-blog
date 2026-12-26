@@ -17,7 +17,6 @@ export interface Article {
   views: number;
   reactions: Record<string, number>;
   scheduled_at: string | null;
-  linkedin_posted: boolean;
   series_name: string | null;
   series_order: number;
   /** AI-generated TL;DR, authored/reviewed in the admin editor (column `tldr`). */
@@ -58,7 +57,6 @@ export interface Thought {
   poll: Poll | null;
   published: boolean;
   scheduled_at: string | null;
-  linkedin_posted: boolean;
 }
 
 export interface Poll {

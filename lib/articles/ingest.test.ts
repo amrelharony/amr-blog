@@ -209,7 +209,6 @@ describe("validateArticleFields", () => {
       status: "draft",
       published: false,
       scheduledAt: null,
-      linkedin: false,
       warnings: [],
       excerpt: "",
       tldr: null,
@@ -273,11 +272,16 @@ describe("validateArticleFields", () => {
     expect(p.scheduledAt).toBe(new Date(NOW + 86400_000).toISOString());
   });
 
-  it("warns when linkedin=true is set on a draft", () => {
-    expect(valid({ title: "t", content: "c", linkedin: true }).warnings).toHaveLength(1);
-    expect(valid({ title: "t", content: "c", status: "publish", linkedin: true }).warnings).toEqual([]);
-    // only literal true opts in
-    expect(valid({ title: "t", content: "c", linkedin: "true" }).linkedin).toBe(false);
+  it.each(["draft", "publish", "schedule"])("ignores legacy sharing flags on %s and warns old callers", (status) => {
+    const body = { title: "t", content: "c", status, scheduled_at: new Date(NOW + 86400_000).toISOString() };
+    const expected = valid(body);
+    expect(expected).not.toHaveProperty("linkedin");
+    expect(expected).not.toHaveProperty("linkedin_posted");
+    expect(valid({ ...body, linkedin: true, linkedin_posted: false })).toEqual({
+      ...expected, warnings: [expect.stringContaining("Share the article manually")],
+    });
+    expect(valid({ ...body, linkedin: false, linkedin_posted: true })).toEqual(expected);
+    expect(valid({ ...body, linkedin: "true" })).toEqual(expected);
   });
 
   it("caps the bounded text fields with exact error messages", () => {

@@ -1,6 +1,5 @@
 // The list of articles: what its address asks for, and what its rows say.
 import { categoryByLabel } from "@/lib/categories";
-import { LINKEDIN_WINDOW_MS } from "./article-save";
 import { neverLive } from "./articles";
 import { titleFilter } from "./search";
 import { LATE_AFTER_MS, articleState, type ArticleState } from "./status";
@@ -157,7 +156,6 @@ export interface ArticleRow {
   series: string;
   tags: string[];
   excerpt: string;
-  linkedin_posted: boolean;
   /** Readers have had it, so it keeps its date when it comes back. */
   seen: boolean;
   missing: Missing[];
@@ -171,7 +169,7 @@ export function toRow(a: StoredArticle, withoutText: ReadonlySet<string>, now = 
   return {
     id: a.id, title: a.title?.trim() || "Untitled", slug: a.slug, state: articleState(a, now),
     published: !!a.published, scheduled_at: a.scheduled_at, created_at: a.created_at, updated_at: a.updated_at,
-    views: a.views ?? 0, category: a.category, tags: a.tags ?? [], excerpt: a.excerpt?.trim() ?? "", linkedin_posted: !!a.linkedin_posted,
+    views: a.views ?? 0, category: a.category, tags: a.tags ?? [], excerpt: a.excerpt?.trim() ?? "",
     series: a.series_name?.trim() ? `${a.series_name.trim()}${a.series_order ? `, part\u00a0${a.series_order}` : ""}` : "",
     seen: !neverLive(a) || announced.has(a.id),
     missing: (Object.keys(lacks) as Missing[]).filter((k) => lacks[k]),
@@ -231,12 +229,4 @@ export function nameOf(rows: Pick<ArticleRow, "title">[]): string {
   if (rows.length !== 1) return count(rows.length, "article");
   const title = [...rows[0].title];
   return `“${title.length > 70 ? `${title.slice(0, 68).join("").trimEnd()}…` : title.join("")}”`;
-}
-
-/** What publishing these leads to on LinkedIn: its job takes what is dated in the last two days, five at a time, when it works. */
-export function linkedinWords(rows: Pick<ArticleRow, "seen" | "linkedin_posted" | "created_at">[], now = Date.now()): string {
-  const n = rows.filter((r) => !r.linkedin_posted && (!r.seen || now - Date.parse(r.created_at) < LINKEDIN_WINDOW_MS)).length;
-  if (!n) return "";
-  const who = rows.length === 1 ? "It" : n === rows.length ? "They" : `${n} of them`;
-  return `${who} should also be posted on LinkedIn${n > 5 ? ", five at each run of that job" : " at that job’s next run"}.`;
 }

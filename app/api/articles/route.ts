@@ -87,9 +87,7 @@ async function ingest(body: Record<string, unknown>): Promise<NextResponse> {
   );
   if (!slugRes.ok) return fail("slug already in use", 409, "slug");
 
-  // 11. Insert — row shape mirrors save() in app/admin/write/page.tsx. created_at /
-  //     updated_at are left to DB defaults so a published article stays fresh for
-  //     the LinkedIn window.
+  // 11. Insert only supported article fields. The database supplies timestamps.
   const row = {
     title: p.title,
     slug: slugRes.slug,
@@ -104,7 +102,6 @@ async function ingest(body: Record<string, unknown>): Promise<NextResponse> {
     tldr: p.tldr,
     published: p.published,
     scheduled_at: p.scheduledAt,
-    linkedin_posted: !p.linkedin,
     pdf_url: p.pdfUrl,
     pdf_name: p.pdfName,
   };
@@ -173,7 +170,6 @@ async function ingest(body: Record<string, unknown>): Promise<NextResponse> {
       status: p.status,
       published: p.published,
       scheduled_at: p.scheduledAt,
-      linkedin_posted: !p.linkedin,
       pdf_url: p.pdfUrl,
       pdf_name: p.pdfName,
       warnings: p.warnings,

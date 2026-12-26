@@ -22,17 +22,16 @@ header.) Max request body ≈ 1 MB.
 | `title`        | **yes**            | —                | 1–200 chars |
 | `content`      | **yes**            | —                | raw GFM markdown (see below) |
 | `slug`         | no                 | derived from title | URL segment `/p/<slug>`. If you pass one that's taken → `409`. If omitted, a slug is generated from the title (a short random suffix is appended on collision). |
-| `excerpt`      | no                 | `""`             | short summary; also used in the LinkedIn share text. **Max 500 chars** (keep it short — title + excerpt must fit LinkedIn's post limit) |
+| `excerpt`      | no                 | `""`             | Short summary, up to 500 characters |
 | `tags`         | no                 | `[]`             | array `["ai","fintech"]` or comma string `"ai, fintech"`. Max 20 tags, 50 chars each (extras trimmed) |
 | `category`     | no                 | none             | exactly one of `Fintech`, `Leadership`, `Business`, `Tech` (case-insensitive) — or omit |
-| `cover_image`  | no                 | `""`             | **HTTPS** image URL; used only as a LinkedIn thumbnail (never shown on the site) |
+| `cover_image`  | no                 | `""`             | Optional HTTPS image URL stored with the article |
 | `source_url`   | no                 | none             | attribution / canonical link (`http` or `https`) |
 | `series_name`  | no                 | none             | groups posts into a series (max 200 chars) |
 | `series_order` | no                 | `0`              | order within the series |
 | `tldr`         | no                 | none             | one-line summary shown on the article (max 500 chars) |
 | `status`       | no                 | `"draft"`        | `draft` \| `publish` \| `schedule` |
 | `scheduled_at` | only if `schedule` | —                | future ISO-8601 within ~2 years, e.g. `2026-07-01T09:00:00Z` |
-| `linkedin`     | no                 | `false`          | `true` also distributes to LinkedIn (see below) |
 | `pdf_url`      | no                 | none             | HTTPS URL of a PDF you host (see "Attaching a PDF") — rendered inline |
 | `pdf_name`     | no                 | from `pdf_url`   | download label for the PDF; defaults to the URL's filename |
 
@@ -43,17 +42,16 @@ header.) Max request body ≈ 1 MB.
   hourly, so allow up to an hour in normal operation. For a time-sensitive release,
   send `publish` when the article should go live.
 
-### `linkedin`
-Set `linkedin: true` to queue the article for the [hourly publisher](linkedin-publishing.md).
-The worker shares the title, excerpt and link once the article is due. It handles up
-to five items per run across articles and thoughts. The API response confirms the
-article was saved. Check delivery separately.
+### Delivery and manual sharing
 
-> **Important:** the job only posts **published or scheduled** articles, and only
-> within a 48-hour freshness window. So `linkedin: true` works with `status:"publish"`
-> or `status:"schedule"`. With `status:"draft"` it has no effect until the article is
-> published (and may then be too old to auto-post) — the response returns a `warnings`
-> entry in that case.
+Publishing can send instant article emails to subscribers. A `201` confirms the
+article was saved. Check email delivery separately using the
+[hourly publishing guide](hourly-publishing.md).
+
+Readers can choose **Share on LinkedIn** on a published article. The API never
+posts to LinkedIn. Remove the old `linkedin` field from requests. Older clients
+that send `linkedin: true` receive a warning in `warnings` and the article follows
+its requested `status`. Responses no longer include `linkedin_posted`.
 
 ## Markdown you can use
 
@@ -92,7 +90,6 @@ curl -X POST https://fintechbilinguals.amrelharony.com/api/articles \
     "tags": ["payments", "fintech"],
     "excerpt": "ACH vs RTP vs cards — where each one wins.",
     "status": "publish",
-    "linkedin": true,
     "content": "## The landscape\n\nThree rails dominate.\n\n| Rail | Speed | Cost |\n|------|-------|------|\n| ACH  | 1–2 days | low |\n| RTP  | instant | medium |\n| Cards| instant | high |\n\n> [!NOTE]\n> Settlement speed and cost usually trade off against each other.\n"
   }'
 ```
@@ -108,7 +105,6 @@ curl -X POST https://fintechbilinguals.amrelharony.com/api/articles \
   "status": "publish",
   "published": true,
   "scheduled_at": null,
-  "linkedin_posted": false,
   "pdf_url": null,
   "pdf_name": null,
   "warnings": []

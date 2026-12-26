@@ -33,7 +33,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
   {
     title: "Site",
     items: [
-      { href: "/admin/health", label: "Site health", icon: "health", also: "jobs status schedule linkedin keys automatic", badge: "health" },
+      { href: "/admin/health", label: "Site health", icon: "health", also: "jobs status schedule email keys automatic", badge: "health" },
       { href: "/admin/activity", label: "Activity", icon: "activity", also: "log history changes" },
     ],
   },

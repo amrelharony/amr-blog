@@ -35,18 +35,14 @@ export async function readSetup(sb: SupabaseClient): Promise<Setup> {
   const spelled = new Map<string, string>();
   for (const [t] of [...uses].sort((a, b) => b[1] - a[1])) if (!spelled.has(t.toLowerCase())) spelled.set(t.toLowerCase(), t);
   const { ai, email } = readSettings();
-  // Share the health reading without making the editor wait for the reports.
-  const reports = health(sb);
-  const verdict = (id: "schedule" | "linkedin") => reports.then(
-    (checks) => checks.find((c) => c.id === id)?.verdict ?? "unknown",
-    () => "unknown" as const,
-  );
   return {
     series: [...names.values()].map((s) => ({ ...s, parts: s.parts.sort((a, b) => a - b) })),
     tags: [...spelled.values()].slice(0, 500),
     ai, email,
-    schedule: verdict("schedule"),
-    linkedin: verdict("linkedin"),
+    schedule: health(sb).then(
+      (checks) => checks.find((c) => c.id === "schedule")?.verdict ?? "unknown",
+      () => "unknown" as const,
+    ),
   };
 }
 

@@ -16,9 +16,8 @@ export interface Setup {
   /** Whether the keys for AI and email are set. */
   ai: boolean;
   email: boolean;
-  /** The two steps of the hourly job can succeed or fail independently. */
+  /** Status of the hourly publication and email sweep. */
   schedule: Promise<Verdict>;
-  linkedin: Promise<Verdict>;
 }
 
 export interface Start {

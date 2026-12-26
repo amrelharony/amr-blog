@@ -1,6 +1,6 @@
 // On-demand ISR: refresh the feed/article/thoughts caches after an admin mutation
 // or the scheduled-publish tick. Authorized by an admin session OR a shared secret
-// (for the LinkedIn action / cron).
+// for trusted publishing integrations.
 //
 // Body: { slug?: string, slugs?: string[], tags?: string[], allTags?: boolean }
 //   slugs   - more article pages to refresh, for bulk publish, unpublish and

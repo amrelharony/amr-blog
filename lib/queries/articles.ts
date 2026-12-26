@@ -41,7 +41,7 @@ export async function getFeedArticles(limit = 50, offset = 0): Promise<ArticleCa
 // the 384-float `embedding` vector — never ride along on every article render.
 const ARTICLE_COLUMNS =
   "id,created_at,title,slug,excerpt,content,cover_image,tags,category," +
-  "source_url,published,views,reactions,scheduled_at,linkedin_posted,series_name," +
+  "source_url,published,views,reactions,scheduled_at,series_name," +
   "series_order,tldr,pdf_url,pdf_name";
 
 /**

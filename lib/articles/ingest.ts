@@ -16,9 +16,7 @@ export const MAX_BODY_BYTES = 1_000_000; // ~1 MB of JSON — generous for very 
 // well under MAX_BODY_BYTES, so a single field can't carry a near-1 MB render payload —
 // defense-in-depth backstop alongside the bounded markdown regexes (render is O(n)).
 export const MAX_CONTENT = 600_000;
-// Per-field caps. title+excerpt feed the LinkedIn auto-post (hard ~3000-char
-// commentary limit), so excerpt must stay small; the rest bound cached feed/search
-// payloads served to every reader.
+// Bound cached feed and search payloads served to every reader.
 export const MAX_EXCERPT = 500;
 export const MAX_TLDR = 500;
 export const MAX_SERIES = 200;
@@ -58,10 +56,8 @@ export function decodeBasename(s: string): string {
   }
 }
 
-/** Reject URLs whose host is a loopback / private / link-local / cloud-metadata
- *  target, so an agent-supplied pdf_url/cover_image can't drive SSRF (the LinkedIn
- *  cron fetches cover_image server-side; pdf_url is fetched by visitors' browsers).
- *  Literal IPs + localhost-style names only — DNS-rebinding is caught at fetch time. */
+/** Reject literal loopback, private, link-local and metadata addresses in links and
+ *  media URLs before they're exposed to readers. This does not resolve DNS. */
 export function isInternalHost(hostname: string): boolean {
   let h = hostname.toLowerCase();
   if (h.startsWith("[") && h.endsWith("]")) h = h.slice(1, -1); // strip IPv6 brackets
@@ -137,7 +133,6 @@ export interface PreparedArticle {
   status: Status;
   published: boolean;
   scheduledAt: string | null;
-  linkedin: boolean;
   warnings: string[];
   excerpt: string;
   tldr: string | null;
@@ -204,19 +199,13 @@ export function validateArticleFields(
     scheduledAt = d.toISOString();
   }
 
-  // LinkedIn opt-in: linkedin=true -> linkedin_posted=false (the hourly cron
-  // picks it up); linkedin=false -> linkedin_posted=true (suppressed).
-  const linkedin = body.linkedin === true;
+  // Legacy clients can still publish on the site. Never pass social flags to storage.
   const warnings: string[] = [];
-  if (status === "draft" && linkedin) {
-    warnings.push(
-      "linkedin=true has no effect on a draft: LinkedIn auto-posts only published or scheduled articles within the 48h freshness window. Publish or schedule to distribute.",
-    );
+  if (body.linkedin === true) {
+    warnings.push("Automatic LinkedIn sharing is disabled. Share the article manually once it is live.");
   }
 
-  // Bounded text fields. Caps stop agent input from breaking shared surfaces:
-  // an oversized title+excerpt 422s the LinkedIn auto-post, and long values
-  // bloat the cached RSS/feed payloads served to every reader.
+  // Bounded text fields.
   const excerpt = typeof body.excerpt === "string" ? body.excerpt.trim() : "";
   if (excerpt.length > MAX_EXCERPT) return bad(`excerpt must be ${MAX_EXCERPT} characters or fewer`, "excerpt");
   const tldr = typeof body.tldr === "string" && body.tldr.trim() !== "" ? body.tldr.trim() : null;
@@ -231,9 +220,7 @@ export function validateArticleFields(
   const so = Math.trunc(Number(body.series_order));
   const seriesOrder = Number.isFinite(so) && so > 0 ? Math.min(so, 100000) : 0;
 
-  // Optional URLs — validate + normalize. pdf_url/cover_image must be https
-  // (pdf renders client-side; cover_image is fetched server-side by the LinkedIn
-  // cron, so pinning it to a real https URL matters); source_url may be http(s).
+  // Require HTTPS for embedded media and allow HTTP(S) for attribution links.
   const pdfCheck = checkUrl(body.pdf_url, "pdf_url", false);
   if (!pdfCheck.ok) return bad(pdfCheck.error, "pdf_url");
   const coverCheck = checkUrl(body.cover_image, "cover_image", false);
@@ -266,7 +253,6 @@ export function validateArticleFields(
       status,
       published,
       scheduledAt,
-      linkedin,
       warnings,
       excerpt,
       tldr,

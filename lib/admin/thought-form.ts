@@ -206,11 +206,11 @@ export function outOn(t: Pick<ThoughtRow, "created_at" | "views" | "likes" | "re
 /**
  * The columns that decide who sees it. A scheduled thought is published at once and hidden
  * by row-level security until its time (lib/admin/status.ts); `created_at` is that same time,
- * so that it then stands at the top. `linkedin_posted` keeps the LinkedIn job away from thoughts.
+ * so that it then stands at the top.
  */
-export function placement(as: "publish" | "schedule" | "draft", at: string | null, created: string): { published: boolean; scheduled_at: string | null; created_at: string; linkedin_posted: true } {
-  if (as === "schedule") return { published: true, scheduled_at: at, created_at: at ?? created, linkedin_posted: true };
-  return { published: as === "publish", scheduled_at: null, created_at: created, linkedin_posted: true };
+export function placement(as: "publish" | "schedule" | "draft", at: string | null, created: string): Pick<ThoughtRow, "published" | "scheduled_at" | "created_at"> {
+  if (as === "schedule") return { published: true, scheduled_at: at, created_at: at ?? created };
+  return { published: as === "publish", scheduled_at: null, created_at: created };
 }
 
 // ── The list ──

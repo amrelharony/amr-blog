@@ -71,10 +71,9 @@ EMBED_FN_SECRET=<the secret>
 ```
 
 **Hourly publishing** runs through Supabase Cron. Follow the
-[publishing runbook](../../docs/linkedin-publishing.md) for migration 0022,
-production settings, manual LinkedIn provisioning from `master` and activation
-after validation. GitHub runs diagnostics by default. Its `CRON_SECRET` must
-match Vercel production for manual checks and provisioning.
+[publishing runbook](../../docs/hourly-publishing.md) for migrations 0022 and
+0023, production settings, a check without email delivery and activation.
+The hourly job publishes to the site and processes instant article emails.
 
 Do **NOT** set `SEARCH_HYBRID=1` yet — that comes last (step 6).
 

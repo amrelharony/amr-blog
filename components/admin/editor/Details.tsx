@@ -357,7 +357,7 @@ function Looks({ store }: { store: Store }) {
         </div>
       </figure>
       <figure className="ed-look">
-        <figcaption>On LinkedIn</figcaption>
+        <figcaption>Preview if you share on LinkedIn</figcaption>
         <div className="ed-post">
           <header><i aria-hidden="true">AE</i><span><b>{author.name}</b><small>Just now</small></span></header>
           <p>{title}{excerpt && <><br /><br />{cut(excerpt, 180)}</>}</p>

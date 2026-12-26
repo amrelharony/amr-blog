@@ -3,7 +3,7 @@
 import { slugify } from "@/lib/format";
 import { neverLive } from "./articles";
 
-/** The columns the editor reads and writes. */
+/** Columns the editor reads. The historical flag is read-only and protects old URLs. */
 export const EDITOR_COLUMNS = "id,title,slug,excerpt,content,tags,category,series_name,series_order,tldr,published,scheduled_at,created_at,updated_at,views,linkedin_posted";
 
 /** An article as the database holds it. */
@@ -66,8 +66,8 @@ export const copyFrom = (row: Row): Form => ({ ...formFrom(row), title: `${row.t
 export const slugOf = (form: Pick<Form, "slug" | "title">): string => slugify(form.slug || form.title);
 
 /**
- * Whether readers have had the article. Visits and LinkedIn tell for most; `told` is how many
- * got an email about it, which goes out in the minute an article is published.
+ * Whether to preserve an article's address and date. A notification record (`told`)
+ * also preserves those values when an article was taken offline before its first view.
  */
 export const wasSeen = (row: Pick<Row, "published" | "views" | "linkedin_posted"> | null, told: number | null = null): boolean =>
   !!row && (!neverLive(row) || told !== null);
@@ -158,7 +158,7 @@ export function verbFor(mode: Mode, before: Pick<Row, "published" | "scheduled_a
  */
 export const unmoved = (loaded: Row, now: Row): boolean =>
   !!loaded.published === !!now.published && loaded.scheduled_at === now.scheduled_at && loaded.created_at === now.created_at
-  && loaded.linkedin_posted === now.linkedin_posted && isSame(formFrom(loaded), formFrom(now));
+  && isSame(formFrom(loaded), formFrom(now));
 
 /** Pages of tags that were taken off have to drop the article, so old and new ones are made again. */
 export const tagsToRefresh = (before: string[] | null | undefined, after: string[]) => [...new Set([...after, ...(before ?? [])])];
@@ -182,9 +182,6 @@ export function timeProblem(at: string | null, now: number): string | null {
   if (!at) return "Choose a day and an hour.";
   return Date.parse(at) <= now ? "That time has passed. Choose a later one, or publish now." : null;
 }
-
-/** How far back the LinkedIn job looks (scripts/publish-linkedin.mjs). */
-export const LINKEDIN_WINDOW_MS = 48 * 3_600_000;
 
 // ── What the browser keeps ──
 

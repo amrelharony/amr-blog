@@ -8,7 +8,7 @@ import { count, dateLabel, agoLabel } from "./time";
 import { findGaps, type Gap, type Point } from "./views";
 
 export type Verdict = "ok" | "warn" | "bad" | "off" | "unknown";
-export type Area = "readers" | "publishing" | "email" | "linkedin" | "help" | "core";
+export type Area = "readers" | "publishing" | "email" | "help" | "core";
 
 export interface Check {
   id: string;
@@ -52,12 +52,8 @@ export interface Readings {
   withoutEmbedding: number | null;
   /** The titles of the newest of those, a few of them. */
   unmatched?: string[];
-  /** When the live articles of the last week that are not on LinkedIn were due. */
-  linkedinMissing: string[] | null;
-  /** OAuth expiry only. Older imported tokens may have no recorded expiry. */
-  linkedinExpiresAt?: string | null;
   /** Null when there is no result yet, undefined when the source could not be read. */
-  jobs: { linkedin?: JobRun | null; sweep?: JobRun | null; recordings?: JobRun | null };
+  jobs: { sweep?: JobRun | null; recordings?: JobRun | null };
 }
 
 /** Reads the settings the features depend on, as yes or no. */
@@ -167,54 +163,6 @@ export function judge(r: Readings): Check[] {
   const stuck = r.scheduledThoughts?.filter((t) => thoughtState(t, now) === "stuck").length ?? 0;
   if (stuck) add({ id: "thoughts", area: "publishing", title: "Scheduled thoughts", verdict: "warn", says: `${count(stuck, "thought")} ${stuck === 1 ? "was" : "were"} scheduled by the old console and never went out.`, why: "Thoughts scheduled from now on go out on time.", link: { href: "/admin/thoughts?show=stuck", label: "Publish or schedule again" } });
 
-  // ── LinkedIn ──
-  const li = r.jobs.linkedin, posting = job(li, now, true);
-  // What a finished run left out it may never take: the job passes over what is too old when it
-  // comes by. Without a run to go by, two days is longer than it ever looks back.
-  const missing = r.linkedinMissing ?? [], limit = li ? Date.parse(li.at) : now - 2 * DAY;
-  const passed = missing.filter((at) => Date.parse(at) < limit).length, waiting = missing.length - passed;
-  const absent = (n: number, of: string) => (n ? ` ${count(n, "article")} of ${of} ${n === 1 ? "is" : "are"} not on LinkedIn.` : "");
-  const expires = Date.parse(r.linkedinExpiresAt ?? "");
-  const renewalDue = expires <= now + 7 * DAY, expired = expires <= now;
-  const renew = [
-    "Sign in to the GitHub CLI and run node scripts/linkedin-auth.mjs from the updated project folder.",
-    "When prompted, sign in as the original LinkedIn member within 12 minutes. No token needs copying into GitHub.",
-    "Run the publishing workflow on master with its default settings to check the connection.",
-  ];
-  const linkedin = (c: Omit<Check, "id" | "area" | "title">) => {
-    if (renewalDue) {
-      const notice = `Access to LinkedIn ${expired ? "expired" : "expires"} on ${dateLabel(expires)} UTC.`;
-      c = {
-        ...c,
-        verdict: expired || c.verdict === "bad" ? "bad" : "warn",
-        says: c.verdict === "bad" ? `${c.says} ${notice}` : `${notice} ${c.says}`,
-        fix: [...renew, ...(c.fix ?? [])],
-      };
-    }
-    add({ id: "linkedin", area: "linkedin", title: "Posting to LinkedIn", ...c });
-  };
-  const verify = "Check LinkedIn for an existing post before sharing an article by hand.";
-  if (posting.verdict === "bad") {
-    linkedin({
-      verdict: "bad", says: posting.says + absent(passed, "the last week"),
-      fix: [...PUBLISH_FIX, ...(renewalDue ? [] : ["If LinkedIn rejected the token, follow these steps to reconnect.", ...renew]), verify],
-      link: VERCEL,
-    });
-  } else if (passed) {
-    const one = passed === 1;
-    linkedin({
-      verdict: "warn", says: `${absent(passed, "the last week").trim()} ${li && !posting.overdue ? `The job has run since, ${agoLabel(li.at, now)}, and left ${one ? "it" : "them"} out.` : posting.says}`,
-      why: "The job can skip older articles after a delay or when an article has an earlier publication date.",
-      fix: [...PUBLISH_FIX, verify], link: SUPABASE,
-    });
-  } else {
-    linkedin({
-      verdict: posting.verdict, says: posting.says + (li ? waiting ? ` ${count(waiting, "new article")} ${waiting === 1 ? "waits" : "wait"} for the next one.` : "" : absent(waiting, "the last two days")),
-      why: posting.verdict === "ok" ? "The worker checks the account even when there is nothing to share." : undefined,
-      ...(posting.verdict !== "ok" && { fix: PUBLISH_FIX, link: SUPABASE }),
-    });
-  }
-
   // ── Email ──
   const d = r.digest, people = r.subscribers;
   const state = d && runState(d, now), cut = state === "cut", open = cut || state === "stopped";
@@ -260,7 +208,6 @@ export const AREAS: { key: Area; title: string }[] = [
   { key: "core", title: "The site itself" },
   { key: "readers", title: "Readers" },
   { key: "publishing", title: "Publishing on time" },
-  { key: "linkedin", title: "LinkedIn" },
   { key: "email", title: "Email" },
   { key: "help", title: "Voice, matching and AI" },
 ];

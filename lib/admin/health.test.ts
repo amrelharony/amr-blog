@@ -13,11 +13,11 @@ const fine: Readings = {
   now: NOW, settings: ON, database: 80, views: visits(() => false), today: 12, oldestView: day(60),
   scheduledArticles: [], scheduledThoughts: [], subscribers: { confirmed: 10, waiting: 1 },
   digest: { sent_at: "2026-12-15T09:00:00Z", status: "sent", recipient_count: 9, batch_remaining: 0 },
-  withoutEmbedding: 0, linkedinMissing: [], jobs: { linkedin: run(1), sweep: run(1), recordings: run(3) },
+  withoutEmbedding: 0, jobs: { sweep: run(1), recordings: run(3) },
 };
 const all = (over: Partial<Readings>) => judge({ ...fine, ...over });
 const check = (over: Partial<Readings>, id: string) => all(over).find((c) => c.id === id)!;
-const NO_DATABASE: Partial<Readings> = { database: null, views: null, today: 0, oldestView: null, scheduledArticles: null, scheduledThoughts: null, subscribers: null, digest: undefined, withoutEmbedding: null, linkedinMissing: null };
+const NO_DATABASE: Partial<Readings> = { database: null, views: null, today: 0, oldestView: null, scheduledArticles: null, scheduledThoughts: null, subscribers: null, digest: undefined, withoutEmbedding: null };
 
 describe("counting visits", () => {
   it("sees that it stopped", () => {
@@ -43,36 +43,32 @@ describe("scheduled publishing", () => {
   it("uses the production report independently of visit retention and manual credentials", () => {
     const settings = { ...ON, cron: false };
     expect(check({ settings, oldestView: "2026-07-05" }, "schedule").verdict).toBe("ok");
-    expect(check({ settings }, "linkedin").verdict).toBe("ok");
     expect(check({ settings }, "digest")).toMatchObject({ verdict: "warn" });
     expect(check({ settings }, "digest").because).toBeUndefined();
     const c = check({ jobs: { ...fine.jobs, sweep: run(1, "failure") } }, "schedule");
     expect(c).toMatchObject({ verdict: "bad", says: "The last run, 1 hour ago, failed.", link: { label: "Open Supabase" } });
     expect(c.fix?.join(" ")).toContain("fintech-hourly-publishing");
   });
-  it("checks both clocks at 90 minutes even with an empty queue", () => {
-    for (const [field, id] of [["sweep", "schedule"], ["linkedin", "linkedin"]]) {
-      const reading = (minutes: number) => check({ jobs: { ...fine.jobs, [field]: run(minutes / 60) } }, id);
-      expect(reading(89).verdict).toBe("ok");
-      for (const minutes of [90, 91, 1500]) {
-        const c = reading(minutes);
-        expect(c.verdict).toBe("warn");
-        expect(c.says).toContain("90 minutes");
-        expect(c.link?.label).toBe("Open Supabase");
-        expect(JSON.stringify(c)).not.toMatch(/github|CRON_SECRET/i);
-      }
-      expect(check({ jobs: { ...fine.jobs, [field]: null } }, id).verdict).toBe("warn");
-      expect(check({ jobs: {} }, id).verdict).toBe("unknown");
-      expect(check({ jobs: { ...fine.jobs, [field]: run(4, "failure") } }, id).verdict).toBe("bad");
+  it("checks the sweep at 90 minutes even with an empty queue", () => {
+    const reading = (minutes: number) => check({ jobs: { ...fine.jobs, sweep: run(minutes / 60) } }, "schedule");
+    expect(reading(89).verdict).toBe("ok");
+    for (const minutes of [90, 91, 1500]) {
+      const c = reading(minutes);
+      expect(c.verdict).toBe("warn");
+      expect(c.says).toContain("90 minutes");
+      expect(c.link?.label).toBe("Open Supabase");
+      expect(JSON.stringify(c)).not.toMatch(/github|CRON_SECRET/i);
     }
+    expect(check({ jobs: { ...fine.jobs, sweep: null } }, "schedule").verdict).toBe("warn");
+    expect(check({ jobs: {} }, "schedule")).toMatchObject({ verdict: "unknown", says: "The latest publishing report could not be read." });
+    expect(check({ jobs: { ...fine.jobs, sweep: run(4, "failure") } }, "schedule").verdict).toBe("bad");
   });
   it("keeps the cause visible when an article is overdue or its queue cannot be read", () => {
-    const jobs = { ...fine.jobs, sweep: run(3, "failure"), linkedin: run(3) };
+    const jobs = { ...fine.jobs, sweep: run(3, "failure") };
     expect(check({ scheduledArticles: [due(2.1)], jobs }, "schedule")).toMatchObject({
       verdict: "bad", says: "1 scheduled article should be live by now and is not.", why: "The last run, 3 hours ago, failed.",
     });
     expect(check({ scheduledArticles: null, jobs }, "schedule").verdict).toBe("bad");
-    expect(check({ linkedinMissing: [ago(60)], jobs }, "linkedin").says).toContain("90 minutes");
   });
   it("tells what is due from what waits for its time", () => {
     const c = check({ scheduledArticles: [due(1.5), { published: false, scheduled_at: "2027-01-01T07:00:00Z" }] }, "schedule");
@@ -88,44 +84,7 @@ describe("scheduled publishing", () => {
   });
 });
 
-describe("LinkedIn and recordings", () => {
-  it("warns from seven days before expiry and marks expired access as broken", () => {
-    for (const linkedinExpiresAt of [null, "invalid", ago(-169)]) {
-      expect(check({ linkedinExpiresAt }, "linkedin").verdict).toBe("ok");
-    }
-    const soon = check({ linkedinExpiresAt: ago(-168) }, "linkedin");
-    expect(soon.verdict).toBe("warn");
-    expect(soon.says).toContain("expires on 31 Dec 2026 UTC.");
-    expect(soon.fix?.join(" ")).toContain("12 minutes");
-    for (const linkedinExpiresAt of [ago(0), ago(1)]) {
-      const c = check({ linkedinExpiresAt }, "linkedin");
-      expect(c.verdict).toBe("bad");
-      expect(c.says).toContain("expired on 24 Dec 2026 UTC.");
-    }
-  });
-  it("keeps a failed run and its recovery steps visible alongside a renewal warning", () => {
-    const c = check({ linkedinExpiresAt: ago(-12), jobs: { linkedin: run(1, "failure") } }, "linkedin");
-    expect(c.verdict).toBe("bad");
-    expect(c.says).toContain("failed.");
-    expect(c.says).toContain("expires");
-    expect(c.fix?.join(" ")).toContain("fintech-hourly-publishing");
-    expect(c.fix?.filter((s) => s.includes("linkedin-auth.mjs"))).toHaveLength(1);
-  });
-  it("goes by its own step", () => {
-    const c = all({ jobs: { ...fine.jobs, sweep: run(1, "failure") } });
-    expect(c.find((x) => x.id === "linkedin")!.verdict).toBe("ok");
-    expect(check({ jobs: { ...fine.jobs, linkedin: run(1, "failure") } }, "linkedin")).toMatchObject({ verdict: "bad", says: "The last run, 1 hour ago, failed." });
-  });
-  it("does not call it working when a run left an article out", () => {
-    const c = check({ linkedinMissing: [ago(20), ago(0.5)] }, "linkedin");
-    expect([c.verdict, c.says]).toEqual(["warn", "1 article of the last week is not on LinkedIn. The job has run since, 1 hour ago, and left it out."]);
-    expect(check({ linkedinMissing: [ago(0.5)] }, "linkedin")).toMatchObject({ verdict: "ok", says: "The last run, 1 hour ago, went well. 1 new article waits for the next one." });
-  });
-  it("without publishing reports, says only what is certain", () => {
-    expect(check({ jobs: {} }, "linkedin")).toMatchObject({ verdict: "unknown", says: "The latest publishing report could not be read." });
-    expect(check({ jobs: {}, linkedinMissing: [ago(20)] }, "linkedin").verdict).toBe("unknown");
-    expect(check({ jobs: {}, linkedinMissing: [ago(60)] }, "linkedin").verdict).toBe("warn");
-  });
+describe("recordings", () => {
   it("calls a run overdue after a day", () => {
     expect(check({ jobs: { ...fine.jobs, recordings: run(20) } }, "recordings").verdict).toBe("ok");
     expect(check({ jobs: { ...fine.jobs, recordings: run(60) } }, "recordings")).toMatchObject({ verdict: "warn", says: "The last run went well, but that was 2 days ago." });
@@ -169,11 +128,11 @@ describe("all together", () => {
   it("does not pass silence off as good news", () => {
     const checks = all({ jobs: {} });
     expect(troubles(checks)).toEqual([]);
-    expect(summary(checks)).toEqual({ verdict: "unknown", title: "Nothing is broken as far as can be told", says: "Could not be checked just now: Scheduled publishing, Posting to LinkedIn, Recording articles." });
+    expect(summary(checks)).toEqual({ verdict: "unknown", title: "Nothing is broken as far as can be told", says: "Could not be checked just now: Scheduled publishing, Recording articles." });
   });
   it("names what is broken apart from what is worth a look", () => {
     expect(summary(all({ settings: { ...ON, email: false }, scheduledThoughts: [{ published: false, scheduled_at: ago(99) }], jobs: { ...fine.jobs, recordings: undefined } })))
-      .toEqual({ verdict: "bad", title: "1 of 10 things is not working", says: "Sending email. Worth a look: Scheduled thoughts, Newsletter. Could not be checked just now: Recording articles." });
+      .toEqual({ verdict: "bad", title: "1 of 9 things is not working", says: "Sending email. Worth a look: Scheduled thoughts, Newsletter. Could not be checked just now: Recording articles." });
     expect(summary(all({ settings: { ...ON, ai: false } })).title).toBe("1 thing is worth a look");
     expect(summary(all({ settings: { ...ON, ai: false }, jobs: { ...fine.jobs, recordings: undefined } })))
       .toEqual({ verdict: "warn", title: "1 thing is worth a look", says: "Writing help. Could not be checked just now: Recording articles." });
@@ -185,16 +144,16 @@ describe("all together", () => {
   });
   it("speaks in full sentences with curly marks, whatever happens", () => {
     const off = Object.fromEntries(Object.keys(ON).map((k) => [k, false]));
-    const states: Partial<Readings>[] = [{}, NO_DATABASE, { settings: off }, { settings: off, ...NO_DATABASE, jobs: {} }, { jobs: {} }, { jobs: { linkedin: null, sweep: null, recordings: null } },
-      { jobs: { linkedin: run(60), sweep: run(60), recordings: run(60) } }, { jobs: { linkedin: run(1, "skipped"), sweep: run(1, "cancelled"), recordings: run(1, "timed_out") } },
-      { withoutEmbedding: 7, linkedinMissing: [ago(20), ago(30)], digest: null }, { views: visits((b) => b === 1), today: 0 }, { scheduledArticles: [{ published: false, scheduled_at: ago(51) }] }];
+    const states: Partial<Readings>[] = [{}, NO_DATABASE, { settings: off }, { settings: off, ...NO_DATABASE, jobs: {} }, { jobs: {} }, { jobs: { sweep: null, recordings: null } },
+      { jobs: { sweep: run(60), recordings: run(60) } }, { jobs: { sweep: run(1, "cancelled"), recordings: run(1, "timed_out") } },
+      { withoutEmbedding: 7, digest: null }, { views: visits((b) => b === 1), today: 0 }, { scheduledArticles: [{ published: false, scheduled_at: ago(51) }] }];
     const said = states.flatMap((s) => all(s)).flatMap((c: Check) => [c.says, c.why, ...(c.fix ?? [])].filter((x) => x !== undefined));
     for (const text of said) {
       expect(text).toMatch(/^[A-Z0-9].*[.]$/);
       expect(text).not.toMatch(/['"—]| {2}|undefined|null|NaN/);
     }
     // The overview puts "Scheduled publishing: the …" together, so a name must not come first.
-    for (const c of states.flatMap((s) => troubles(all(s)))) expect(c.says).not.toMatch(/^(GitHub|LinkedIn|Vercel)/);
+    for (const c of states.flatMap((s) => troubles(all(s)))) expect(c.says).not.toMatch(/^(GitHub|Vercel)/);
   });
 });
 

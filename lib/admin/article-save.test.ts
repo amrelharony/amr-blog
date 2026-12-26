@@ -11,7 +11,7 @@ const later = "2026-12-29T07:00:00.000Z";
 const row = (over: Partial<Row> = {}): Row => ({
   id: "a1", title: "Banks and people", slug: "banks-and-people", excerpt: "Short", content: "One\r\n\r\nTwo", tags: ["banking"], category: "Fintech",
   series_name: null, series_order: 0, tldr: null, published: false, scheduled_at: null, created_at: "2026-12-20T09:00:00Z", updated_at: "2026-12-21T09:00:00Z",
-  views: 0, linkedin_posted: false, ...over,
+  views: 0, linkedin_posted: null, ...over,
 });
 const live = row({ published: true, views: 40, created_at: "2026-06-14T09:00:00Z" });
 const wasLive = { ...live, published: false };
@@ -36,6 +36,8 @@ describe("the form", () => {
     expect(followsTitle(false, form({ slug: "other" }))).toBe(false);
     expect(followsTitle(wasSeen(live), formFrom(live))).toBe(false);
     expect(followsTitle(wasSeen(wasLive), formFrom(wasLive))).toBe(false);
+    const legacy = row({ linkedin_posted: true });
+    expect(followsTitle(wasSeen(legacy), formFrom(legacy))).toBe(false);
   });
   it("knows what changed, and that a space at the end is nothing", () => {
     const a = formFrom(row());
@@ -46,6 +48,13 @@ describe("the form", () => {
 });
 
 describe("what a save writes", () => {
+  it("leaves sharing history untouched on every save", () => {
+    for (const mode of ["publish", "draft", "save", "schedule"] as const) {
+      for (const before of [null, row({ linkedin_posted: true }), row({ linkedin_posted: false })]) {
+        expect(rowFor(mode, form(), before, NOW, later)).not.toHaveProperty("linkedin_posted");
+      }
+    }
+  });
   it("leaves the state alone on a plain save, so a live article stays live", () => {
     const wrote = rowFor("save", form(), live, NOW);
     expect(wrote).not.toHaveProperty("published");
@@ -114,7 +123,7 @@ describe("another tab", () => {
     expect(unmoved(live, live)).toBe(true);
   });
   it("is noticed when words, state or date changed", () => {
-    for (const change of [{ content: "Else" }, { tldr: "New" }, { published: false }, { scheduled_at: later }, { created_at: today }, { linkedin_posted: true }]) expect(unmoved(live, { ...live, ...change })).toBe(false);
+    for (const change of [{ content: "Else" }, { tldr: "New" }, { published: false }, { scheduled_at: later }, { created_at: today }]) expect(unmoved(live, { ...live, ...change })).toBe(false);
   });
 
   const base = formFrom(live), theirs = { ...base, tldr: "Their summary", category: "Tech" };

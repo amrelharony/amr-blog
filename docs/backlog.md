@@ -11,10 +11,6 @@ behind, and `/admin/newsletter` lists past newsletters and the emails about
 single articles. Still open:
 - **Reply notifications** — show `comment_reply_notification_log` as well.
   A safe manual recovery flow for missed notifications is still open.
-  The [GitHub workflow](linkedin-publishing.md) runs diagnostics by default.
-- **LinkedIn publish history** — what posted / failed / is queued, from the
-  `linkedin_posted` flags on `longform_articles` and `microblog` (today this is
-  SQL-only).
 - **Embeddings** — `/admin/health` counts the articles without one and names the
   newest; a button that prepares all of them is missing.
 
