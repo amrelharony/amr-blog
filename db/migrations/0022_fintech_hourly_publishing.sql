@@ -66,7 +66,9 @@ begin
     -- component, never a successful component. Each retry gets a new ticket.
     insert into public.publishing_ticks as p(slot,kind,ticket) values(hour_slot,mode,stamp)
       on conflict(kind,slot) do update set issued_at=now(),ticket=stamp,attempts=p.attempts+1,started_at=null,finished_at=null
-      where p.attempts<3 and p.issued_at<=now()-interval '10 minutes'
+      -- Compare scheduled minutes. Small differences in pg_cron startup latency
+      -- must not turn a ten-minute retry into a fifteen-minute wait.
+      where p.attempts<3 and date_trunc('minute',p.issued_at)<=date_trunc('minute',now())-interval '10 minutes'
         and (p.sweep_ok is not true or p.linkedin_ok is not true)
       returning id into work_id;
     if work_id is null then return null; end if;

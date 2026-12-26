@@ -132,7 +132,7 @@ dispatch uses a separate, single-use ticket.
 
 - **Dispatch.** Cron wakes every five minutes. A unique UTC hour slot gives
   each production hour one row. A successful hour needs no further work.
-  An incomplete or failed hour gets up to three attempts total, at least ten
+  An incomplete or failed hour gets up to three attempts total, ten scheduled
   minutes apart within that hour. Each attempt gets a new ticket for
   `POST /api/publishing/hourly`. The ticket expires after four minutes.
   The worker skips steps already recorded as successful.
