@@ -276,7 +276,8 @@ export default function CommandPalette() {
         className="sc-btn"
         onClick={toggle}
         title="Quick actions and search (Ctrl K)"
-        aria-label="Open command palette"
+        data-command-palette
+        aria-label="Quick actions and search"
         aria-haspopup="dialog"
       >
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
