@@ -45,7 +45,7 @@ beforeEach(async () => {
   vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("CRON_SECRET", "operator");
   vi.stubEnv("PUBLISHING_WRAP_KEY", "cc".repeat(32));
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ access_token: "new-test-token-example", scope: "openid,w_member_social" })));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ access_token: "new-test-token-example", expires_in: 3600, scope: "openid,w_member_social" })));
   run.mockResolvedValue({ ok: true, checkOnly: true });
   expect((await provision(request(draft, "operator"))).status).toBe(200);
 });
@@ -59,6 +59,7 @@ it("keeps app credentials sealed, authenticates one renewal, and checks the inte
   expect(results.map(r => r.status).sort()).toEqual([200, 401]);
   expect(db.get("linkedin_oauth")?.sealed).toBe("");
   expect(db.get("linkedin")?.sealed).not.toContain("new-test-token-example");
+  expect(db.get("linkedin")).toMatchObject({ expires_at: expect.any(String) });
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch).toHaveBeenCalledWith("https://www.linkedin.com/oauth/v2/accessToken",
     expect.objectContaining({ method: "POST", redirect: "error" }));

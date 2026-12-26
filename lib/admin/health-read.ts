@@ -91,7 +91,7 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
   const people = () => sb.from("newsletter_subscribers").select("id", head).is("unsubscribed_at", null);
 
   const started = performance.now();
-  const [database, visits, oldest, scheduledArticles, scheduledThoughts, confirmed, waiting, digest, unmatched, unposted, sweep, linkedin, recordings] = await Promise.all([
+  const [database, visits, oldest, scheduledArticles, scheduledThoughts, confirmed, waiting, digest, unmatched, unposted, sweep, linkedin, expiry, recordings] = await Promise.all([
     orNull(rows(sb.from("longform_articles").select("id").limit(1)).then(() => performance.now() - started)),
     service ? orNull(viewRows(service, 90, now, fresh)) : null,
     // On its own, because the rows above go back only 90 days and the clean-up may be further behind.
@@ -109,6 +109,8 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
     orNull(rows<{ scheduled_at: string | null; created_at: string }>(sb.from("longform_articles").select("scheduled_at,created_at").eq("published", true).or("linkedin_posted.is.null,linkedin_posted.eq.false").or(`scheduled_at.gte.${since},and(scheduled_at.is.null,created_at.gte.${since})`).limit(500))),
     service ? latestPublishingRun(service, "sweep_ok").catch(() => undefined) : undefined,
     service ? latestPublishingRun(service, "linkedin_ok").catch(() => undefined) : undefined,
+    service ? orNull(rows<{ expires_at: string | null }>(service.from("publishing_config")
+      .select("expires_at").eq("name", "linkedin").limit(1))) : null,
     lastRecording(fresh, signal).catch(() => undefined),
   ]);
   const days = visits?.map((v) => v.day).sort() ?? [], today = utcDay(now), yesterday = utcDay(now - 86_400_000);
@@ -122,6 +124,7 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
     digest: digest ? digest[0] ?? null : undefined,
     withoutEmbedding: unmatched && unmatched.n, unmatched: unmatched?.titles,
     linkedinMissing: unposted && unposted.map((a) => a.scheduled_at ?? a.created_at),
+    linkedinExpiresAt: expiry?.[0]?.expires_at ?? null,
     jobs: { sweep, linkedin, recordings },
   };
 }

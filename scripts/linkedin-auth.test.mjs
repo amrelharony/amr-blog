@@ -19,7 +19,7 @@ function fixture() {
   const request = vi.fn().mockResolvedValueOnce(Response.json({ clientId: "client123" }))
     .mockResolvedValue(Response.json({ ok: true }));
   const log = vi.fn();
-  const run = () => renewLinkedIn({ exec, request, listen, log });
+  const run = (manual = false) => renewLinkedIn({ exec, request, listen, log, manual });
   const visit = async (url, headers = {}) => {
     const res = { writeHead(status, headers) { Object.assign(this, { status, headers }); },
       end(message) { this.message = message; } };
@@ -83,6 +83,17 @@ it("binds loopback first, dispatches only a digest and exchanges one callback vi
   expect(JSON.parse(f.request.mock.calls[1][1].body)).toEqual({ action: "finish", code: "private-code" });
   const output = JSON.stringify([f.log.mock.calls, result, duplicate]);
   for (const secret of [state, bearer, "client123", "private"]) expect(output).not.toContain(secret);
+});
+
+it("allows a different browser profile without opening the default account", async () => {
+  const f = fixture();
+  const running = f.run(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(f.exec).toHaveBeenCalledOnce();
+  const url = new URL((await f.visit("/start")).headers.Location);
+  expect(url.hostname).toBe("www.linkedin.com");
+  await f.visit("/callback?state=" + url.searchParams.get("state") + "&code=private-code");
+  expect(await running).toBe(true);
 });
 
 it("waits through 401 and 404, recovers a failed launch and stops after twelve minutes", async () => {

@@ -53,6 +53,7 @@ async function verify(post, code) {
 
 export async function renewLinkedIn({
   exec = promisify(execFile), request = fetch, listen = createServer, log = console.log,
+  manual = false,
 } = {}) {
   const bearer = randomBytes(32).toString("hex");
   const digest = createHash("sha256").update(bearer).digest("hex");
@@ -126,7 +127,7 @@ export async function renewLinkedIn({
     log("Sign in as the original LinkedIn posting member. If the browser stays closed, open " + origin + "/start");
     // A desktop without a registered URL handler can use the fallback above.
     try {
-      await openBrowser(exec, authorization);
+      if (!manual) await openBrowser(exec, authorization);
     } catch {
       log("Open the local link above in your desktop browser.");
     }
@@ -144,7 +145,7 @@ export async function renewLinkedIn({
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  renewLinkedIn().then((ok) => { process.exitCode = ok ? 0 : 1; }).catch(() => {
+  renewLinkedIn({ manual: process.argv.includes("--manual") }).then((ok) => { process.exitCode = ok ? 0 : 1; }).catch(() => {
     console.error(failed);
     process.exitCode = 1;
   });

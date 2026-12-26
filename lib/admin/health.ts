@@ -54,6 +54,8 @@ export interface Readings {
   unmatched?: string[];
   /** When the live articles of the last week that are not on LinkedIn were due. */
   linkedinMissing: string[] | null;
+  /** OAuth expiry only. Older imported tokens may have no recorded expiry. */
+  linkedinExpiresAt?: string | null;
   /** Null when there is no result yet, undefined when the source could not be read. */
   jobs: { linkedin?: JobRun | null; sweep?: JobRun | null; recordings?: JobRun | null };
 }
@@ -172,15 +174,30 @@ export function judge(r: Readings): Check[] {
   const missing = r.linkedinMissing ?? [], limit = li ? Date.parse(li.at) : now - 2 * DAY;
   const passed = missing.filter((at) => Date.parse(at) < limit).length, waiting = missing.length - passed;
   const absent = (n: number, of: string) => (n ? ` ${count(n, "article")} of ${of} ${n === 1 ? "is" : "are"} not on LinkedIn.` : "");
-  const linkedin = (c: Omit<Check, "id" | "area" | "title">) => add({ id: "linkedin", area: "linkedin", title: "Posting to LinkedIn", ...c });
+  const expires = Date.parse(r.linkedinExpiresAt ?? "");
+  const renewalDue = expires <= now + 7 * DAY, expired = expires <= now;
+  const renew = [
+    "Sign in to the GitHub CLI and run node scripts/linkedin-auth.mjs from the updated project folder.",
+    "When prompted, sign in as the original LinkedIn member within 12 minutes. No token needs copying into GitHub.",
+    "Run the publishing workflow on master with its default settings to check the connection.",
+  ];
+  const linkedin = (c: Omit<Check, "id" | "area" | "title">) => {
+    if (renewalDue) {
+      const notice = `Access to LinkedIn ${expired ? "expired" : "expires"} on ${dateLabel(expires)} UTC.`;
+      c = {
+        ...c,
+        verdict: expired || c.verdict === "bad" ? "bad" : "warn",
+        says: c.verdict === "bad" ? `${c.says} ${notice}` : `${notice} ${c.says}`,
+        fix: [...renew, ...(c.fix ?? [])],
+      };
+    }
+    add({ id: "linkedin", area: "linkedin", title: "Posting to LinkedIn", ...c });
+  };
   const verify = "Check LinkedIn for an existing post before sharing an article by hand.";
   if (posting.verdict === "bad") {
     linkedin({
       verdict: "bad", says: posting.says + absent(passed, "the last week"),
-      fix: [...PUBLISH_FIX,
-        "If LinkedIn rejected the token, sign in to the GitHub CLI and run node scripts/linkedin-auth.mjs from the updated project folder.",
-        "When prompted, sign in as the original LinkedIn member within 15 minutes. No token needs copying into GitHub.",
-        "Run the publishing workflow on master with its default settings to check the connection.", verify],
+      fix: [...PUBLISH_FIX, ...(renewalDue ? [] : ["If LinkedIn rejected the token, follow these steps to reconnect.", ...renew]), verify],
       link: VERCEL,
     });
   } else if (passed) {

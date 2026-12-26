@@ -37,6 +37,7 @@ create unique index if not exists one_owner_check on public.publishing_ticks(kin
 create table if not exists public.publishing_config (
   name text primary key check (name in ('linkedin','linkedin_oauth')),
   sealed text not null,
+  expires_at timestamptz,
   changed_at timestamptz not null default now()
 );
 alter table public.publishing_config enable row level security;

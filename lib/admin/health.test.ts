@@ -89,6 +89,28 @@ describe("scheduled publishing", () => {
 });
 
 describe("LinkedIn and recordings", () => {
+  it("warns from seven days before expiry and marks expired access as broken", () => {
+    for (const linkedinExpiresAt of [null, "invalid", ago(-169)]) {
+      expect(check({ linkedinExpiresAt }, "linkedin").verdict).toBe("ok");
+    }
+    const soon = check({ linkedinExpiresAt: ago(-168) }, "linkedin");
+    expect(soon.verdict).toBe("warn");
+    expect(soon.says).toContain("expires on 31 Dec 2026 UTC.");
+    expect(soon.fix?.join(" ")).toContain("12 minutes");
+    for (const linkedinExpiresAt of [ago(0), ago(1)]) {
+      const c = check({ linkedinExpiresAt }, "linkedin");
+      expect(c.verdict).toBe("bad");
+      expect(c.says).toContain("expired on 24 Dec 2026 UTC.");
+    }
+  });
+  it("keeps a failed run and its recovery steps visible alongside a renewal warning", () => {
+    const c = check({ linkedinExpiresAt: ago(-12), jobs: { linkedin: run(1, "failure") } }, "linkedin");
+    expect(c.verdict).toBe("bad");
+    expect(c.says).toContain("failed.");
+    expect(c.says).toContain("expires");
+    expect(c.fix?.join(" ")).toContain("fintech-hourly-publishing");
+    expect(c.fix?.filter((s) => s.includes("linkedin-auth.mjs"))).toHaveLength(1);
+  });
   it("goes by its own step", () => {
     const c = all({ jobs: { ...fine.jobs, sweep: run(1, "failure") } });
     expect(c.find((x) => x.id === "linkedin")!.verdict).toBe("ok");

@@ -97,6 +97,8 @@ You can leave any stale GitHub access token alone.
 2. From the project root run `node scripts/linkedin-auth.mjs`. Keep the
    terminal open. The helper dispatches the [workflow](../.github/workflows/publish-linkedin.yml)
    on `master` and opens LinkedIn’s official sign-in page.
+   If your default profile uses another account, run `node scripts/linkedin-auth.mjs --manual`
+   and type `http://localhost:8765/start` into the address bar in the right profile.
 3. Sign in as the original posting member and approve `openid profile w_member_social`.
    This flow requests no email access. Finish within 12 minutes. The local callback
    forwards the authorization code to production for exchange. The worker accepts
@@ -112,6 +114,7 @@ app secret and expected person URN to production over HTTPS. The server
 encrypts the single-use `linkedin_oauth` configuration for a 15-minute window.
 If the window expires or the wrong member signs in, start the helper again.
 The helper never prints access tokens. Keep the callback URL and any codes private.
+When LinkedIn supplies an expiry date, Admin Health warns seven days before renewal.
 
 ### Optional import of an existing token
 

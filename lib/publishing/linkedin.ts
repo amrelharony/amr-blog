@@ -54,14 +54,14 @@ function run(account: Credentials, checkOnly: boolean) {
   }, { checkOnly });
 }
 
-export async function provision(input: unknown) {
+export async function provision(input: unknown, expiresAt: string | null = null) {
   const next = credentials(input);
   const current = await stored();
   if (current && current.LINKEDIN_PERSON_URN !== next.LINKEDIN_PERSON_URN) return false;
   const report = await run(next, true);
   if (!report.ok || !report.checkOnly) return false;
   const { error } = await createServiceClient().from("publishing_config")
-    .upsert({ name: "linkedin", sealed: seal(next), changed_at: new Date().toISOString() });
+    .upsert({ name: "linkedin", sealed: seal(next), changed_at: new Date().toISOString(), expires_at: expiresAt });
   if (error) return false;
   const saved = await stored();
   return saved?.LINKEDIN_PERSON_URN === next.LINKEDIN_PERSON_URN &&
@@ -117,11 +117,13 @@ export async function authorize(bearer: string, code: string | null) {
       client_id: session.clientId, client_secret: session.secret, redirect_uri: "http://localhost:8765/callback" }),
   });
   if (!token.ok) return { ok: false, reason: "exchange_failed" };
-  const { access_token: access, scope } = await token.json();
+  const { access_token: access, expires_in: lifetime, scope } = await token.json();
+  const expiresAt = Number.isFinite(lifetime) && lifetime > 0
+    ? new Date(Date.now() + lifetime * 1000).toISOString() : null;
   if (typeof scope === "string" && !scope.split(/[,\s]+/).includes("w_member_social"))
     return { ok: false, reason: "missing_permission" };
   try {
-    const ok = await provision({ LINKEDIN_ACCESS_TOKEN: access, LINKEDIN_PERSON_URN: session.author });
+    const ok = await provision({ LINKEDIN_ACCESS_TOKEN: access, LINKEDIN_PERSON_URN: session.author }, expiresAt);
     if (ok) return { ok: true };
   } catch (e) {
     if (e instanceof LinkedInRunError && e.message.includes("different account"))
