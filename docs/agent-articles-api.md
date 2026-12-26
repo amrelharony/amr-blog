@@ -39,14 +39,15 @@ header.) Max request body ≈ 1 MB.
 ### `status`
 - `draft` — saved, not public. Review and publish it later from the admin panel.
 - `publish` — live immediately at `/p/<slug>` (the listings/sitemap/feed are refreshed on publish).
-- `schedule` — goes live at `scheduled_at`, flipped by a background cron. **For an exact go-live
-  time, prefer `publish`** (send the request when you want it live): scheduled publishing runs on
-  the deployment's cron cadence and can lag behind `scheduled_at`.
+- `schedule` — becomes eligible at `scheduled_at`. Supabase checks for due articles
+  hourly, so allow up to an hour in normal operation. For a time-sensitive release,
+  send `publish` when the article should go live.
 
 ### `linkedin`
-LinkedIn distribution is handled by an existing hourly job, not by this endpoint.
-Set `linkedin: true` to opt an article in; it then posts (title + excerpt + link)
-on the next run (scheduled hourly, but GitHub often runs it several hours apart).
+Set `linkedin: true` to queue the article for the [hourly publisher](linkedin-publishing.md).
+The worker shares the title, excerpt and link once the article is due. It handles up
+to five items per run across articles and thoughts. The API response confirms the
+article was saved. Check delivery separately.
 
 > **Important:** the job only posts **published or scheduled** articles, and only
 > within a 48-hour freshness window. So `linkedin: true` works with `status:"publish"`

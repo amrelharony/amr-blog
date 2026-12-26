@@ -10,8 +10,7 @@ export interface Mail {
 /**
  * - sent: accepted, now or by an earlier try with the same key.
  * - refused: Resend won't take this one, for example a malformed address. Go on.
- * - down: nothing is being accepted (limit used up, key rejected, outage). Stop, and
- *   continue from this person later.
+ * - down: delivery is blocked or still pending. Stop and resume with this person.
  */
 export type Delivery = "sent" | "refused" | "down";
 
@@ -24,6 +23,7 @@ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
  * send the same one twice, so a run that was cut off can safely repeat its last batch.
  */
 export async function deliver(apiKey: string, mail: Mail, key: string): Promise<Delivery> {
+  const body = JSON.stringify(mail);
   for (let attempt = 1; ; attempt++) {
     let pause = 500 * attempt;
     try {
@@ -34,13 +34,17 @@ export async function deliver(apiKey: string, mail: Mail, key: string): Promise<
           "Content-Type": "application/json",
           "Idempotency-Key": key.slice(0, 256),
         },
-        body: JSON.stringify(mail),
+        body,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      // 409: an email with this key was accepted before.
-      if (res.ok || res.status === 409) return "sent";
+      if (res.ok) return "sent";
       if (res.status === 401 || res.status === 403) return "down";
-      if (res.status === 429) {
+      if (res.status === 409) {
+        // A successful replay returns the original 2xx. Only an in-flight
+        // request can be retried safely here, with the same key and body.
+        const conflict = await res.json().catch(() => null);
+        if (conflict?.name !== "concurrent_idempotent_requests") return "refused";
+      } else if (res.status === 429) {
         // The daily and monthly limits also answer 429, and waiting doesn't help those.
         if (/quota/.test(await res.text().catch(() => ""))) return "down";
         pause = Math.min(5, Number(res.headers?.get("retry-after")) || 1) * 1000;

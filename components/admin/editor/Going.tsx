@@ -6,14 +6,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import Modal from "@/components/admin/Modal";
 import Icon, { type IconName } from "@/components/admin/Icon";
 import { useNow, useZone } from "@/components/admin/When";
-import { Button, Field, Notice } from "@/components/admin/kit";
+import { Button, Field } from "@/components/admin/kit";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { SITE } from "@/lib/community";
 import { fmtDate } from "@/lib/format";
 import { count, fromLocalInput, momentLabel, toLocalInput } from "@/lib/admin/time";
 import type { Announced } from "@/lib/admin/announced";
 import { LINKEDIN_WINDOW_MS, dateFor, quickTimes, slugOf, timeProblem } from "@/lib/admin/article-save";
-import { KeepDate, useChecks } from "./Details";
+import { KeepDate, ScheduleWarning, useChecks } from "./Details";
 import type { CheckItem } from "@/lib/admin/checklist";
 import { useStore, type Setup, type Store } from "./store";
 
@@ -44,7 +44,7 @@ function usePast(article: string | null): Announced | null {
   return past;
 }
 
-const SHOULD = "It should be posted on LinkedIn at that job’s next run";
+const SHOULD = "LinkedIn sharing is checked hourly";
 
 /** What becomes of a new article on LinkedIn, going by how the job that posts there is doing. */
 function LinkedIn({ how }: { how: Setup["linkedin"] }) {
@@ -54,7 +54,8 @@ function LinkedIn({ how }: { how: Setup["linkedin"] }) {
       The last run of the job that posts there failed. Once it works again, it still posts articles of the last two days. <Link className="adm-link" href="/admin/health#linkedin" target="_blank">What to do</Link>
     </Fact>
   );
-  return <Fact icon="send" title={verdict === "ok" ? "It is posted on LinkedIn at that job’s next run" : SHOULD}>That can take some hours.</Fact>;
+  if (verdict === "ok") return <Fact icon="send" title="LinkedIn sharing is due on the next hourly run" />;
+  return <Fact icon="send" title={SHOULD}>Posting may be delayed. <Link className="adm-link" href="/admin/health#linkedin" target="_blank">Check LinkedIn sharing</Link></Fact>;
 }
 
 export function PublishWindow({ open, ...rest }: { open: boolean; onClose: () => void; store: Store; setup: Setup; onPublish: (readers?: number) => void; onMissing: (id: CheckItem["id"]) => void }) {
@@ -153,11 +154,11 @@ function Schedule({ onClose, store, setup, onSchedule, onMissing }: { onClose: (
             return <button key={q.label} type="button" aria-pressed={at === iso} onClick={() => setAt(iso)}><b>{q.label}</b><span>{momentLabel(iso, zone, now).replace(/^\S+ /, "")}</span></button>;
           })}
         </div>
-        <Field label="Day and hour" htmlFor="ed-when" error={(tried || (at && problem)) && problem} hint={at && !problem ? `${momentLabel(at, zone, now)}, by the clock in ${zone.split("/").pop()?.replaceAll("_", " ")}. The job that publishes does not run every hour, so it can be some hours later.` : "In your own time."}>
+        <Field label="Day and hour" htmlFor="ed-when" error={(tried || (at && problem)) && problem} hint={at && !problem ? `${momentLabel(at, zone, now)} in ${zone.split("/").pop()?.replaceAll("_", " ")}. The site checks for due articles every hour.` : "In your own time."}>
           <input id="ed-when" data-autofocus className="adm-input" type="datetime-local" value={toLocalInput(at)} min={toLocalInput(new Date(now).toISOString())} onChange={(e) => setAt(fromLocalInput(e.target.value))} />
         </Field>
         {seen && <div className="adm-field"><span className="adm-label">Date readers see</span><KeepDate store={store} later /></div>}
-        {!setup.cron && <Notice tone="warn" title="It can go live late">The job that publishes on time is refused, because CRON_SECRET is not set. <Link className="adm-link" href="/admin/health#schedule" target="_blank">What to do</Link></Notice>}
+        <Suspense fallback={null}><ScheduleWarning how={setup.schedule} /></Suspense>
       </form>
     </Modal>
   );

@@ -105,7 +105,7 @@ export function outlook(f: Facts, now: number, zone = "UTC"): Outlook {
 
   const needs: Need[] = [
     { id: "email", done: f.email, label: f.email ? "Email is set up" : "Set up email", says: "The site sends through resend.com and needs a key from there.", href: "/admin/health#email", link: "What to do" },
-    { id: "cron", done: f.cron, label: f.cron ? "It goes out by itself" : "Let it go out by itself", says: "Without CRON_SECRET it only goes when you send it by hand.", href: "/admin/health#schedule", link: "What to do" },
+    { id: "cron", done: f.cron, label: f.cron ? "It goes out by itself" : "Let it go out by itself", says: "Without CRON_SECRET it only goes when you send it by hand.", href: "/admin/health#digest", link: "What to do" },
     {
       id: "readers", done: f.readers > 0, label: f.readers ? `${readers} confirmed` : "A first reader",
       says: f.waiting ? `${count(f.waiting, "person", "people")} signed up and never confirmed.` : f.instant ? `${count(f.instant, "reader")} chose an email for each article instead.` : "Nobody has signed up yet.",
@@ -131,7 +131,7 @@ export function outlook(f: Facts, now: number, zone = "UTC"): Outlook {
     };
   }
   const send = { does: "send" as const, to: f.readers, after: 0 };
-  if (!f.cron) return { kind: "hand", tone: "warn", icon: "warn", title: "Ready, but it won’t go out by itself", says: `${articles} for ${readers}. The dates on the 1st and the 15th need CRON_SECRET; sending by hand works without it.`, send, link: { href: "/admin/health#schedule", label: "How to set it up" } };
+  if (!f.cron) return { kind: "hand", tone: "warn", icon: "warn", title: "Ready, but it won’t go out by itself", says: `${articles} for ${readers}. The dates on the 1st and the 15th need CRON_SECRET; sending by hand works without it.`, send, link: { href: "/admin/health#digest", label: "How to set it up" } };
   return {
     kind: "ready", tone: "ok", icon: "mail", title: `The next one goes out on ${when}`,
     says: `${soon.charAt(0).toUpperCase()}${soon.slice(1)}, with ${articles}, to ${readers}.${f.readers > f.batch ? ` It reaches ${f.batch} at a time: the other ${(f.readers - f.batch).toLocaleString("en")} wait until you carry on here.` : ""}`,

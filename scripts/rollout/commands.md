@@ -70,9 +70,11 @@ EMBED_FN_URL=https://<PROJECT_REF>.supabase.co/functions/v1/embed
 EMBED_FN_SECRET=<the secret>
 ```
 
-**GitHub (repo secrets)** — the hourly LinkedIn workflow curls
-`/api/db-keepalive`; make sure the repo secret `CRON_SECRET` exists and
-matches the Vercel value.
+**Hourly publishing** runs through Supabase Cron. Follow the
+[publishing runbook](../../docs/linkedin-publishing.md) for migration 0022,
+production settings, manual LinkedIn provisioning from `master` and activation
+after validation. GitHub runs diagnostics by default. Its `CRON_SECRET` must
+match Vercel production for manual checks and provisioning.
 
 Do **NOT** set `SEARCH_HYBRID=1` yet — that comes last (step 6).
 

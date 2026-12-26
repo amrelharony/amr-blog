@@ -131,7 +131,7 @@ async function ingest(body: Record<string, unknown>): Promise<NextResponse> {
   }
 
   // 12. Revalidate ISR caches when the article is visible now. Drafts and future
-  //     schedules are refreshed later by the db-keepalive publish cron.
+  //     schedules are refreshed later by the hourly publishing worker.
   if (p.published) {
     revalidateListings();
     revalidatePath(`/p/${data.slug}`);

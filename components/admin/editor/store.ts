@@ -13,11 +13,11 @@ export interface Setup {
   series: Series[];
   /** Tags to choose from, the most used first. */
   tags: string[];
-  /** Whether the keys for AI, for the hourly job and for email are set. */
+  /** Whether the keys for AI and email are set. */
   ai: boolean;
-  cron: boolean;
   email: boolean;
-  /** How the job that posts to LinkedIn is doing. Arrives later, since GitHub has to be asked. */
+  /** The two steps of the hourly job can succeed or fail independently. */
+  schedule: Promise<Verdict>;
   linkedin: Promise<Verdict>;
 }
 

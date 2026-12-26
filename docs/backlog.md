@@ -9,8 +9,9 @@ theme; roughly high → low within each.
 `/admin/health` shows whether each automatic job works, from what the job leaves
 behind, and `/admin/newsletter` lists past newsletters and the emails about
 single articles. Still open:
-- **Reply notifications** — show `comment_reply_notification_log` as well, and a
-  button that starts the sweep by hand (today: "Run workflow" on GitHub).
+- **Reply notifications** — show `comment_reply_notification_log` as well.
+  A safe manual recovery flow for missed notifications is still open.
+  The [GitHub workflow](linkedin-publishing.md) runs diagnostics by default.
 - **LinkedIn publish history** — what posted / failed / is queued, from the
   `linkedin_posted` flags on `longform_articles` and `microblog` (today this is
   SQL-only).
@@ -40,7 +41,7 @@ single articles. Still open:
   (`lib/log.ts` `logEvent`). A Sentry-class sink would add alerting + history;
   deliberately not added in the observability pass (stdout is greppable for now).
 - **Activity-log retention** — `activity_log` grows unbounded; add a prune
-  (mirror the 60-day `article_view_daily` prune in `/api/db-keepalive`).
+  (mirror the 60-day `article_view_daily` prune in `lib/publishing/sweep.ts`).
 - **Per-recipient delivery records** — would let the notification reclaim resume
   without re-sending a whole batch (the current accepted trade-off; see the
   `resolveClaim` comments in `lib/newsletter/notify.ts`).

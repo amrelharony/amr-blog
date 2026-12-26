@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judge, lastSweep, readSettings, summary, troubles, unsure, type Check, type Readings } from "./health";
+import { judge, readSettings, summary, troubles, unsure, type Check, type Readings } from "./health";
 import { daily } from "./views";
 
 const NOW = Date.parse("2026-12-24T10:00:00Z");
@@ -40,41 +40,51 @@ describe("counting visits", () => {
 
 describe("scheduled publishing", () => {
   const due = (hours: number) => ({ published: false, scheduled_at: ago(hours) });
-  it("is proven by the step that does it, not by a recent clean-up", () => {
-    expect(check({}, "schedule").verdict).toBe("ok");
-    const c = check({ jobs: { ...fine.jobs, sweep: run(3, "failure") } }, "schedule");
-    expect([c.verdict, c.says]).toEqual(["warn", "Scheduled articles can go live up to three days late, because the job that publishes them on time failed 3 hours ago."]);
-    expect(c.link?.href).toBe("https://github.com/run/3");
-    expect(check({ jobs: { recordings: run(3) } }, "schedule").verdict).toBe("unknown");
+  it("uses the production report independently of visit retention and manual credentials", () => {
+    const settings = { ...ON, cron: false };
+    expect(check({ settings, oldestView: "2026-07-05" }, "schedule").verdict).toBe("ok");
+    expect(check({ settings }, "linkedin").verdict).toBe("ok");
+    expect(check({ settings }, "digest")).toMatchObject({ verdict: "warn" });
+    expect(check({ settings }, "digest").because).toBeUndefined();
+    const c = check({ jobs: { ...fine.jobs, sweep: run(1, "failure") } }, "schedule");
+    expect(c).toMatchObject({ verdict: "bad", says: "The last run, 1 hour ago, failed.", link: { label: "Open Supabase" } });
+    expect(c.fix?.join(" ")).toContain("fintech-hourly-publishing");
   });
-  it("tells from old rows that the job is not getting through, even where its step is green", () => {
-    expect(lastSweep(day(60), NOW).ran).toBe("lately");
-    expect(lastSweep("2026-07-05", NOW)).toEqual({ ran: "since", at: "2026-09-03" });
-    const c = check({ oldestView: "2026-07-05" }, "schedule");
-    expect([c.verdict, c.says]).toEqual(["bad", "The job that publishes scheduled articles has not got through since 3 Sept 2026 at the latest."]);
-  });
-  it("waits for a run that has not come yet", () => {
-    const c = check({ scheduledArticles: [due(2.1)], jobs: { ...fine.jobs, sweep: run(3) } }, "schedule");
-    expect([c.verdict, c.says]).toEqual(["warn", "1 scheduled article is waiting for the next run of the job. The last one was 3 hours ago, and GitHub often starts it late."]);
-  });
-  it("names a failed run as the cause, before and after its patience ends", () => {
-    for (const [late, failed] of [[2.5, 3], [10, 11]]) {
-      const c = check({ scheduledArticles: [due(late)], jobs: { ...fine.jobs, sweep: run(failed, "failure") } }, "schedule");
-      expect(c).toMatchObject({ verdict: "bad", says: "1 scheduled article should be live by now and is not.", link: { label: "Open the failed run" } });
-      expect(c.why).toBe(`The last run of the job that publishes scheduled articles, ${failed} hours ago, failed. The next one may go the same way.`);
+  it("checks both clocks at 90 minutes even with an empty queue", () => {
+    for (const [field, id] of [["sweep", "schedule"], ["linkedin", "linkedin"]]) {
+      const reading = (minutes: number) => check({ jobs: { ...fine.jobs, [field]: run(minutes / 60) } }, id);
+      expect(reading(89).verdict).toBe("ok");
+      for (const minutes of [90, 91, 1500]) {
+        const c = reading(minutes);
+        expect(c.verdict).toBe("warn");
+        expect(c.says).toContain("90 minutes");
+        expect(c.link?.label).toBe("Open Supabase");
+        expect(JSON.stringify(c)).not.toMatch(/github|CRON_SECRET/i);
+      }
+      expect(check({ jobs: { ...fine.jobs, [field]: null } }, id).verdict).toBe("warn");
+      expect(check({ jobs: {} }, id).verdict).toBe("unknown");
+      expect(check({ jobs: { ...fine.jobs, [field]: run(4, "failure") } }, id).verdict).toBe("bad");
     }
+  });
+  it("keeps the cause visible when an article is overdue or its queue cannot be read", () => {
+    const jobs = { ...fine.jobs, sweep: run(3, "failure"), linkedin: run(3) };
+    expect(check({ scheduledArticles: [due(2.1)], jobs }, "schedule")).toMatchObject({
+      verdict: "bad", says: "1 scheduled article should be live by now and is not.", why: "The last run, 3 hours ago, failed.",
+    });
+    expect(check({ scheduledArticles: null, jobs }, "schedule").verdict).toBe("bad");
+    expect(check({ linkedinMissing: [ago(60)], jobs }, "linkedin").says).toContain("90 minutes");
   });
   it("tells what is due from what waits for its time", () => {
     const c = check({ scheduledArticles: [due(1.5), { published: false, scheduled_at: "2027-01-01T07:00:00Z" }] }, "schedule");
-    expect([c.verdict, c.says]).toEqual(["ok", "The job that publishes on time last got through 1 hour ago. 1 article is due and goes live with the next run. 1 article is waiting for its time."]);
+    expect([c.verdict, c.says]).toEqual(["ok", "The last run, 1 hour ago, went well. 1 article is due and goes live with the next run. 1 article is waiting for its time."]);
   });
   it("reports late articles and leads to the job", () => {
     const late = { scheduledArticles: [due(51), { published: false, scheduled_at: "2027-01-01T07:00:00Z" }] };
     const after = check(late, "schedule");
-    expect([after.verdict, after.says, after.link?.href]).toEqual(["bad", "1 scheduled article should be live by now and is not.", "https://github.com/run/1"]);
-    expect(check({ ...late, jobs: { sweep: run(60) } }, "schedule")).toMatchObject({ verdict: "bad", link: { label: "Open the job on GitHub" } });
+    expect([after.verdict, after.says, after.link?.href]).toEqual(["bad", "1 scheduled article should be live by now and is not.", "https://supabase.com/dashboard"]);
+    expect(check({ ...late, jobs: { sweep: run(60) } }, "schedule").why).toContain("90 minutes");
     expect(check({ ...late, jobs: {} }, "schedule").verdict).toBe("bad");
-    expect(check({ ...late, settings: { ...ON, cron: false } }, "schedule").fix?.[0]).toContain("CRON_SECRET");
+    expect(check({ ...late, settings: { ...ON, cron: false } }, "schedule").fix?.join(" ")).not.toContain("CRON_SECRET");
   });
 });
 
@@ -89,8 +99,8 @@ describe("LinkedIn and recordings", () => {
     expect([c.verdict, c.says]).toEqual(["warn", "1 article of the last week is not on LinkedIn. The job has run since, 1 hour ago, and left it out."]);
     expect(check({ linkedinMissing: [ago(0.5)] }, "linkedin")).toMatchObject({ verdict: "ok", says: "The last run, 1 hour ago, went well. 1 new article waits for the next one." });
   });
-  it("without GitHub, says only what is certain", () => {
-    expect(check({ jobs: {} }, "linkedin")).toMatchObject({ verdict: "unknown", says: "GitHub did not answer, so the last run can’t be shown." });
+  it("without publishing reports, says only what is certain", () => {
+    expect(check({ jobs: {} }, "linkedin")).toMatchObject({ verdict: "unknown", says: "The latest publishing report could not be read." });
     expect(check({ jobs: {}, linkedinMissing: [ago(20)] }, "linkedin").verdict).toBe("unknown");
     expect(check({ jobs: {}, linkedinMissing: [ago(60)] }, "linkedin").verdict).toBe("warn");
   });

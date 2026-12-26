@@ -1,7 +1,7 @@
 "use client";
 // Everything about an article that is not its text: when and where it goes, how it is
 // filed and found, what is in it and what is still missing.
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Suspense, use, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import Engraving from "@/components/Engraving";
 import Icon from "@/components/admin/Icon";
@@ -101,6 +101,13 @@ const Group = ({ title, id, children, note }: { title: string; id?: string; chil
 
 // ── Publishing ──
 
+export function ScheduleWarning({ how }: { how: Setup["schedule"] }) {
+  const verdict = use(how);
+  if (verdict === "ok") return null;
+  const message = verdict === "unknown" ? "The hourly publishing status is unavailable." : "Scheduled articles may be delayed.";
+  return <p className="ed-warn"><Icon name="warn" size={16} /><span>{message} <Link className="adm-link" href="/admin/health#schedule" target="_blank">Check publishing</Link></span></p>;
+}
+
 function Publishing({ store, setup, onSchedule }: { store: Store; setup: Setup; onSchedule: () => void }) {
   const row = useStore(store, (s) => s.row);
   const date = useStore(store, (s) => s.form.date);
@@ -119,7 +126,7 @@ function Publishing({ store, setup, onSchedule }: { store: Store; setup: Setup; 
       <dl className="ed-facts">
         <div><dt>State</dt><dd>
           <Status tone={look.tone} icon={look.icon}>{look.label}</Status>
-          {state === "scheduled" && <span>Goes live <When at={row!.scheduled_at} as="moment" />.</span>}
+          {state === "scheduled" && <span>Scheduled for <When at={row!.scheduled_at} as="moment" />. Checked hourly.</span>}
           {state === "overdue" && <span>It should have gone live <When at={row!.scheduled_at} as="moment" />. <Link className="adm-link" href="/admin/health#schedule">Why it did not</Link></span>}
           {state === "draft" && <span>{row ? "Only you can see it." : "Nothing is saved yet."}</span>}
           {state === "live" && <span>{row!.views ? `Read ${count(row!.views, "time")}.` : "No visits counted yet."}</span>}
@@ -138,7 +145,7 @@ function Publishing({ store, setup, onSchedule }: { store: Store; setup: Setup; 
               : <KeepDate store={store} later={!!row?.scheduled_at} />}
         </dd></div>
       </dl>
-      {!setup.cron && row?.scheduled_at && state === "scheduled" && <p className="ed-warn"><Icon name="warn" size={16} /><span>It can go live late, because CRON_SECRET is not set. <Link className="adm-link" href="/admin/health#schedule">What to do</Link></span></p>}
+      {state === "scheduled" && <Suspense fallback={null}><ScheduleWarning how={setup.schedule} /></Suspense>}
     </Group>
   );
 }

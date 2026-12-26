@@ -23,7 +23,7 @@ import TrendingStrip from "@/components/TrendingStrip";
 
 // ISR: the feed revalidates hourly, and on demand when an article is saved or
 // published (/api/articles, /api/revalidate) and after scheduled posts go live
-// (/api/db-keepalive, which the LinkedIn action calls hourly). The timer only
+// (/api/publishing/hourly, dispatched by Supabase Cron). The timer only
 // refreshes counts and the trending strip, which an hour's lag doesn't hurt.
 export const revalidate = 3600;
 

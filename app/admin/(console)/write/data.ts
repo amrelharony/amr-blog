@@ -34,13 +34,19 @@ export async function readSetup(sb: SupabaseClient): Promise<Setup> {
   // Of two spellings, "Banking" and "banking", only the one used most is offered.
   const spelled = new Map<string, string>();
   for (const [t] of [...uses].sort((a, b) => b[1] - a[1])) if (!spelled.has(t.toLowerCase())) spelled.set(t.toLowerCase(), t);
-  const { ai, cron, email } = readSettings();
+  const { ai, email } = readSettings();
+  // Share the health reading without making the editor wait for the reports.
+  const reports = health(sb);
+  const verdict = (id: "schedule" | "linkedin") => reports.then(
+    (checks) => checks.find((c) => c.id === id)?.verdict ?? "unknown",
+    () => "unknown" as const,
+  );
   return {
     series: [...names.values()].map((s) => ({ ...s, parts: s.parts.sort((a, b) => a - b) })),
     tags: [...spelled.values()].slice(0, 500),
-    ai, cron, email,
-    // Only the publish window asks, so the page does not wait for GitHub.
-    linkedin: health(sb).then((checks) => checks.find((c) => c.id === "linkedin")?.verdict ?? "unknown", () => "unknown" as const),
+    ai, email,
+    schedule: verdict("schedule"),
+    linkedin: verdict("linkedin"),
   };
 }
 

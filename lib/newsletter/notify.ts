@@ -44,14 +44,15 @@ function esc(s: string) {
     .replace(/"/g, "&quot;");
 }
 
-/** Single-article email — same visual system as bulletinHTML. Exported for tests. */
+/** A null unsubscribe URL denotes the private, subscriber-free owner probe. */
 export function articleEmailHTML(
   a: Pick<NotifyArticle, "title" | "slug" | "excerpt" | "tldr" | "tags" | "created_at">,
-  unsubUrl: string,
+  unsubUrl: string | null,
 ): string {
   const mono = "'JetBrains Mono',monospace";
   const sans = "'Inter',system-ui,-apple-system,sans-serif";
-  const link = `${SITE}/p/${encodeURIComponent(a.slug)}`;
+  const probe = unsubUrl === null;
+  const link = probe ? SITE : `${SITE}/p/${encodeURIComponent(a.slug)}`;
   const date = new Date(a.created_at).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -71,7 +72,7 @@ export function articleEmailHTML(
 <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#06080f"><tr><td align="center" style="padding:48px 16px 40px">
 <table width="600" cellpadding="0" cellspacing="0" role="presentation" style="max-width:600px;width:100%">
   <tr><td style="padding:0 0 28px;text-align:center">
-    <p style="margin:0 0 6px;color:#64748b;font-size:11px;font-family:${mono};letter-spacing:2px;text-transform:uppercase">NEW ARTICLE</p>
+    <p style="margin:0 0 6px;color:#64748b;font-size:11px;font-family:${mono};letter-spacing:2px;text-transform:uppercase">${probe ? "DELIVERY TEST" : "NEW ARTICLE"}</p>
     <div style="width:80px;height:3px;border-radius:3px;background:linear-gradient(90deg,#00e1ff,#6366f1,#a855f7);margin:0 auto"></div>
   </td></tr>
   <tr><td style="padding:0 0 24px">
@@ -81,13 +82,13 @@ export function articleEmailHTML(
         <h1 style="margin:0 0 12px;line-height:1.4"><a href="${link}" style="color:#f0f2f5;font-size:22px;font-weight:800;text-decoration:none;font-family:${sans}">${esc(a.title)}</a></h1>
         ${blurb ? `<p style="color:#8a95a8;font-size:14px;line-height:1.75;margin:0 0 18px;font-family:${sans}">${esc(blurb.slice(0, 300))}${blurb.length > 300 ? "…" : ""}</p>` : ""}
         ${tags ? `<div style="margin-bottom:20px">${tags}</div>` : ""}
-        <a href="${link}" style="display:inline-block;padding:12px 28px;color:#06080f;font-weight:700;font-size:11px;text-decoration:none;letter-spacing:1.2px;text-transform:uppercase;font-family:${mono};border-radius:8px;background:linear-gradient(135deg,#00e1ff,#6366f1)">READ THE ARTICLE →</a>
+        <a href="${link}" style="display:inline-block;padding:12px 28px;color:#06080f;font-weight:700;font-size:11px;text-decoration:none;letter-spacing:1.2px;text-transform:uppercase;font-family:${mono};border-radius:8px;background:linear-gradient(135deg,#00e1ff,#6366f1)">${probe ? "OPEN FINTECH BILINGUALS" : "READ THE ARTICLE"} →</a>
       </td></tr>
     </table>
   </td></tr>
   <tr><td style="text-align:center;padding:20px 0 0;border-top:1px solid rgba(255,255,255,.06)">
-    <p style="color:#475569;font-size:11px;margin:16px 0 12px;font-family:${sans}">You get an email for every new article because you chose instant updates at <a href="${SITE}" style="color:#64748b;text-decoration:none">fintechbilinguals.amrelharony.com</a></p>
-    <a href="${unsubUrl}" style="color:#475569;font-size:11px;text-decoration:underline;font-family:${sans}">Unsubscribe</a>
+    ${probe ? "" : `<p style="color:#475569;font-size:11px;margin:16px 0 12px;font-family:${sans}">You get an email for every new article because you chose instant updates at <a href="${SITE}" style="color:#64748b;text-decoration:none">fintechbilinguals.amrelharony.com</a></p>
+    <a href="${unsubUrl}" style="color:#475569;font-size:11px;text-decoration:underline;font-family:${sans}">Unsubscribe</a>`}
     <p style="color:#1e293b;font-size:10px;margin:20px 0 0;font-family:${mono};letter-spacing:1.5px">© ${new Date().getFullYear()} AMR ELHARONY</p>
   </td></tr>
 </table></td></tr></table></body></html>`;

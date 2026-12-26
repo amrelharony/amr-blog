@@ -1,7 +1,7 @@
 // The readings behind lib/admin/health.ts. Server only: uses the service key.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/lib/supabase/service";
-import { STEPS, judge, readSettings, type Check, type JobRun, type Readings } from "./health";
+import { judge, readSettings, type Check, type JobRun, type Readings } from "./health";
 import type { Timed } from "./status";
 import { utcDay } from "./time";
 import { daily, viewRows } from "./views";
@@ -41,21 +41,25 @@ async function github<T>(path: string, fresh: boolean, signal: AbortSignal): Pro
   return answer;
 }
 
-interface Run { id: number; run_started_at: string; created_at: string; conclusion: string | null; status: string; html_url: string }
+interface Run { run_started_at: string; created_at: string; conclusion: string | null; status: string; html_url: string }
 
-/** The newest run of a scheduled job. */
-async function lastRun(file: string, fresh: boolean, signal: AbortSignal, only = ""): Promise<(JobRun & { id: number }) | null> {
-  const [run] = (await github<{ workflow_runs?: Run[] }>(`/workflows/${file}/runs?per_page=1&exclude_pull_requests=true${only}`, fresh, signal)).workflow_runs ?? [];
-  return run ? { id: run.id, at: run.run_started_at ?? run.created_at, result: run.conclusion, status: run.status, url: run.html_url } : null;
+/** Recordings still run on GitHub. Publishing checks there do not publish anything. */
+async function lastRecording(fresh: boolean, signal: AbortSignal): Promise<JobRun | null> {
+  const [run] = (await github<{ workflow_runs?: Run[] }>("/workflows/record-articles.yml/runs?per_page=1&exclude_pull_requests=true", fresh, signal)).workflow_runs ?? [];
+  return run ? { at: run.run_started_at ?? run.created_at, result: run.conclusion, status: run.status, url: run.html_url } : null;
 }
 
-/** The last finished run of publish-linkedin.yml, as its two steps, because either can fail alone. */
-async function hourly(fresh: boolean, signal: AbortSignal): Promise<Pick<Readings["jobs"], "linkedin" | "sweep">> {
-  const run = await lastRun("publish-linkedin.yml", fresh, signal, "&status=completed");
-  if (!run || run.result === "success") return { linkedin: run, sweep: run };
-  const { jobs } = await github<{ jobs?: { steps?: { name: string; conclusion: string | null }[] }[] }>(`/runs/${run.id}/jobs?per_page=1`, fresh, signal);
-  const step = (name: string) => ({ ...run, result: jobs?.[0]?.steps?.find((s) => s.name === name)?.conclusion ?? run.result });
-  return { linkedin: step(STEPS.post), sweep: step(STEPS.sweep) };
+/** A worker can finish just one step. A skipped step must not reset its own clock.
+ * Keep explicit false results so the latest failure cannot hide behind a previous success. */
+async function latestPublishingRun(service: SupabaseClient, field: "sweep_ok" | "linkedin_ok"): Promise<JobRun | null | undefined> {
+  const response = await orNull(service.from("publishing_ticks").select("finished_at,sweep_ok,linkedin_ok")
+    .eq("kind", "publish").not("finished_at", "is", null).not(field, "is", null)
+    .order("finished_at", { ascending: false }).limit(1));
+  if (!response?.data || response.error) return undefined;
+  const row = response.data[0];
+  if (!row) return null;
+  if (!Number.isFinite(Date.parse(row.finished_at)) || typeof row[field] !== "boolean") return undefined;
+  return { at: row.finished_at, result: row[field] ? "success" : "failure", status: "completed", url: "https://supabase.com/dashboard" };
 }
 
 /** What a reading gives, or null when it fails or takes too long. */
@@ -87,7 +91,7 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
   const people = () => sb.from("newsletter_subscribers").select("id", head).is("unsubscribed_at", null);
 
   const started = performance.now();
-  const [database, visits, oldest, scheduledArticles, scheduledThoughts, confirmed, waiting, digest, unmatched, unposted, posts, recordings] = await Promise.all([
+  const [database, visits, oldest, scheduledArticles, scheduledThoughts, confirmed, waiting, digest, unmatched, unposted, sweep, linkedin, recordings] = await Promise.all([
     orNull(rows(sb.from("longform_articles").select("id").limit(1)).then(() => performance.now() - started)),
     service ? orNull(viewRows(service, 90, now, fresh)) : null,
     // On its own, because the rows above go back only 90 days and the clean-up may be further behind.
@@ -103,8 +107,9 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
       return { n: count ?? 0, titles: (data as { title: string }[]).map((a) => a.title) };
     })()),
     orNull(rows<{ scheduled_at: string | null; created_at: string }>(sb.from("longform_articles").select("scheduled_at,created_at").eq("published", true).or("linkedin_posted.is.null,linkedin_posted.eq.false").or(`scheduled_at.gte.${since},and(scheduled_at.is.null,created_at.gte.${since})`).limit(500))),
-    hourly(fresh, signal).catch(() => ({})),
-    lastRun("record-articles.yml", fresh, signal).catch(() => undefined),
+    service ? latestPublishingRun(service, "sweep_ok").catch(() => undefined) : undefined,
+    service ? latestPublishingRun(service, "linkedin_ok").catch(() => undefined) : undefined,
+    lastRecording(fresh, signal).catch(() => undefined),
   ]);
   const days = visits?.map((v) => v.day).sort() ?? [], today = utcDay(now), yesterday = utcDay(now - 86_400_000);
   return {
@@ -117,7 +122,7 @@ export async function readHealth(sb: SupabaseClient, now = Date.now(), fresh = f
     digest: digest ? digest[0] ?? null : undefined,
     withoutEmbedding: unmatched && unmatched.n, unmatched: unmatched?.titles,
     linkedinMissing: unposted && unposted.map((a) => a.scheduled_at ?? a.created_at),
-    jobs: { ...posts, recordings },
+    jobs: { sweep, linkedin, recordings },
   };
 }
 
@@ -133,7 +138,10 @@ export function health(sb: SupabaseClient, fresh = false, now = Date.now()): Pro
   const mine = { at: now, checks };
   kept = mine;
   // What the database did not say is asked again soon, so that it doesn't stand beside numbers it gave since.
-  readings.then((r) => { if (r.database == null || (r.settings.service && !r.views) || !r.scheduledArticles || r.digest === undefined || r.withoutEmbedding == null) mine.at = Date.now() - KEEP_MS + 10_000; }, () => {});
+  readings.then((r) => {
+    const serviceMiss = r.settings.service && (!r.views || r.jobs.sweep === undefined || r.jobs.linkedin === undefined);
+    if (r.database == null || serviceMiss || !r.scheduledArticles || r.digest === undefined || r.withoutEmbedding == null) mine.at = Date.now() - KEEP_MS + 10_000;
+  }, () => {});
   checks.catch(() => { if (kept === mine) kept = null; });
   return checks;
 }

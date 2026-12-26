@@ -4,7 +4,9 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const SCRIPT = fileURLToPath(new URL("./publish-linkedin.mjs", import.meta.url));
+import { runLinkedIn } from "./publish-linkedin.mjs";
+const SCRIPT = fileURLToPath(new URL("./publish-linkedin-cli.mjs", import.meta.url));
+const MODULE = fileURLToPath(new URL("./publish-linkedin.mjs", import.meta.url));
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 const hoursAgo = (h) => new Date(NOW - h * 3600_000).toISOString();
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
@@ -82,11 +84,9 @@ async function fakeFetch(input, init = {}) {
   throw new Error(`unexpected request: ${url.href}`);
 }
 
-/** A fresh module per run, as each workflow run is a new process with a new budget. */
-async function run() {
-  vi.resetModules();
-  const { main } = await import("./publish-linkedin.mjs");
-  return main();
+// Reuse the module like a warm Next server.
+function run() {
+  return runLinkedIn(process.env, { checkOnly: process.env.LINKEDIN_DRY_RUN === "true" });
 }
 
 beforeEach(() => {
@@ -96,7 +96,7 @@ beforeEach(() => {
   onUserinfo = () => json({ sub: "test" });
   onPatch = undefined;
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-  vi.stubGlobal("fetch", fakeFetch);
+  vi.stubGlobal("fetch", vi.fn(fakeFetch));
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("SUPABASE_URL", "https://db.test");
@@ -104,6 +104,8 @@ beforeEach(() => {
   vi.stubEnv("LINKEDIN_ACCESS_TOKEN", "test");
   vi.stubEnv("LINKEDIN_PERSON_URN", "urn:li:person:test");
   vi.stubEnv("LINKEDIN_REFRESH_TOKEN", "");
+  vi.stubEnv("LINKEDIN_CLIENT_ID", "");
+  vi.stubEnv("LINKEDIN_CLIENT_SECRET", "");
   vi.stubEnv("LINKEDIN_DRY_RUN", "");
   vi.stubEnv("LINKEDIN_MAX_AGE_HOURS", "");
   vi.stubEnv("LINKEDIN_MAX_PER_RUN", "");
@@ -217,10 +219,10 @@ describe("never posting twice", () => {
     ["a dropped connection", () => { throw new TypeError("fetch failed"); }],
     ["a 504", () => new Response("", { status: 504 })],
     ["a 408", () => new Response("", { status: 408 })],
-  ])("does not retry after %s, and says which article to check", async (_name, reply) => {
+  ])("does not retry after %s, and counts the uncertain result", async (_name, reply) => {
     onPost = reply;
-    await expect(run()).rejects.toThrow("1 item(s) failed");
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("set linkedin_posted = false on longform_articles/a"));
+    await expect(run()).rejects.toMatchObject({ report: { ok: false, failed: 1, uncertain: 1 } });
+    expect(console.error).not.toHaveBeenCalled();
     await run();
     expect(posts).toHaveLength(1);
   });
@@ -242,9 +244,16 @@ describe("dry run", () => {
     onPatch = () => { throw new Error("a dry run must not write"); };
   });
 
-  it("names the article without posting or claiming it", async () => {
-    await run();
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('Would post article "Title a"'));
+  it("only reads queue metadata and reports counts", async () => {
+    const result = await run();
+    expect(result).toMatchObject({ ok: true, checkOnly: true, dueArticles: 1, dueThoughts: 0, posted: 0 });
+    expect(JSON.stringify(result)).not.toContain("Title a");
+    expect(console.log).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    for (const [url, init] of fetch.mock.calls) {
+      expect(init.method ?? "GET").toBe("GET");
+      expect(url).not.toMatch(/title|slug|content|image|excerpt/);
+    }
     expect(posts).toEqual([]);
     expect(db.longform_articles[0].linkedin_posted).toBe(false);
   });
@@ -258,9 +267,181 @@ describe("dry run", () => {
   });
 });
 
-it("still runs when started as `node scripts/publish-linkedin.mjs`", () => {
+it("rejects missing credentials in the CLI", () => {
   // No credentials, so it must stop at the environment check, before any request.
   const res = spawnSync(process.execPath, [SCRIPT], { env: {}, encoding: "utf8" });
   expect(res.status).toBe(1);
   expect(res.stderr).toContain("Missing required environment variables");
+});
+
+describe("hosted safety", () => {
+  const env = {
+    NEXT_PUBLIC_SUPABASE_URL: "https://db.test",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+    LINKEDIN_ACCESS_TOKEN: "private-access",
+    LINKEDIN_PERSON_URN: "urn:li:person:test",
+    LINKEDIN_CLIENT_ID: "client",
+    LINKEDIN_CLIENT_SECRET: "private-client",
+    LINKEDIN_REFRESH_TOKEN: "private-refresh",
+  };
+
+  it("does not invoke a publisher at import and requires an explicit run mode", async () => {
+    const res = spawnSync(process.execPath, [MODULE], { env: {}, encoding: "utf8" });
+    expect(res.status).toBe(0);
+    expect(res.stdout + res.stderr).toBe("");
+    await expect(runLinkedIn(env, {})).rejects.toThrow("explicit");
+    await expect(runLinkedIn(env, { checkOnly: "false" })).rejects.toThrow("explicit");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("checks userinfo even when both queues are empty, never refreshes on preflight", async () => {
+    const res = await runLinkedIn(env, { checkOnly: true });
+    expect(res).toMatchObject({ ok: true, checkOnly: true, posted: 0, dueThoughts: 0, dueArticles: 0 });
+    expect(fetch.mock.calls[0][0]).toBe("https://api.linkedin.com/v2/userinfo");
+    expect(fetch.mock.calls[0][1].headers.Authorization).toBe("Bearer private-access");
+    expect(fetch.mock.calls[1][1].headers.apikey).toBe("service");
+    onUserinfo = () => new Response("private message", { status: 401 });
+    await expect(runLinkedIn(env, { checkOnly: true })).rejects.toThrow("token check failed: 401");
+    expect(fetch.mock.calls.every(([, init]) => (init.method ?? "GET") === "GET")).toBe(true);
+    expect(fetch.mock.calls.every(([, init]) => init.redirect === "error" && init.signal && init.cache === "no-store")).toBe(true);
+  });
+
+  it("refreshes an expired token only within that publishing call, with a second identity check", async () => {
+    db.longform_articles = [article("a")];
+    const observed = [];
+    fetch.mockImplementation(async (url, init) => {
+      if (url === "https://www.linkedin.com/oauth/v2/accessToken") return json({ access_token: "new" });
+      if (url.endsWith("/userinfo")) {
+        observed.push(init.headers.Authorization);
+        if (observed.length === 1) return new Response(null, { status: 401 });
+      }
+      if (url.endsWith("/posts")) observed.push(init.headers.Authorization);
+      return fakeFetch(url, init);
+    });
+    const report = await runLinkedIn(env, { checkOnly: false });
+    expect(report).toMatchObject({ posted: 1, refreshed: true });
+    await runLinkedIn(env, { checkOnly: true });
+    expect(observed).toEqual(["Bearer private-access", "Bearer new", "Bearer new", "Bearer private-access"]);
+    expect(env.LINKEDIN_ACCESS_TOKEN).toBe("private-access");
+  });
+
+  it("does not touch queues when the actual publishing identity is wrong", async () => {
+    db.longform_articles = [article("a")];
+    onUserinfo = () => json({ sub: "other" });
+    await expect(runLinkedIn(env, { checkOnly: false })).rejects.toThrow("different account");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(db.longform_articles[0].linkedin_posted).toBe(false);
+  });
+
+  it("keeps a fresh, bounded budget for the next invocation after a failure", async () => {
+    db.longform_articles = Array.from({ length: 8 }, (_, i) => article(String(i)));
+    onPost = () => new Response(null, { status: 401 });
+    await expect(runLinkedIn({ ...env, LINKEDIN_MAX_PER_RUN: "1" }, { checkOnly: false }))
+      .rejects.toMatchObject({ report: { failed: 1, posted: 0 } });
+    onPost = () => json({}, 201);
+    await expect(runLinkedIn({ ...env, LINKEDIN_MAX_PER_RUN: "500" }, { checkOnly: false }))
+      .resolves.toMatchObject({ posted: 5, failed: 0, dueArticles: 8 });
+    await expect(runLinkedIn(env, { checkOnly: false })).resolves.toMatchObject({ posted: 3, failed: 0 });
+  });
+
+  it("only one of two simultaneous calls claims and posts an item", async () => {
+    db.longform_articles = [article("a")];
+    const runs = await Promise.all([runLinkedIn(env, { checkOnly: false }), runLinkedIn(env, { checkOnly: false })]);
+    expect(runs.reduce((n, r) => n + r.posted, 0)).toBe(1);
+    expect(posts).toEqual(["Title a"]);
+  });
+
+  it("honors a changed schedule between the queue read and claim", async () => {
+    db.longform_articles = [article("a", { scheduled_at: hoursAgo(1) })];
+    fetch.mockImplementation((url, init) => {
+      if (init.method === "PATCH") db.longform_articles[0].scheduled_at = hoursAgo(-4);
+      return fakeFetch(url, init);
+    });
+    expect(await run()).toMatchObject({ skipped: 1, posted: 0 });
+    expect(posts).toEqual([]);
+  });
+
+  it("never returns raw provider messages or item metadata", async () => {
+    db.longform_articles = [article("secret-title")];
+    onPost = () => new Response("private provider response", { status: 500 });
+    const err = await run().catch((e) => e);
+    expect(err.report).toMatchObject({ ok: false, failed: 1, uncertain: 1 });
+    expect(JSON.stringify(err) + err.message).not.toMatch(/secret-title|private provider/);
+    fetch.mockRejectedValue(new Error("private network detail"));
+    const problem = await run().catch((e) => e);
+    expect(problem.report.ok).toBe(false);
+    expect(problem.message).not.toContain("private network detail");
+    expect(console.log).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("keeps optional images on trusted hosts and never forwards credentials to storage", async () => {
+    const src = "https://db.test/storage/v1/object/public/covers/a.jpg";
+    const upload = "https://www.linkedin.com/dms-uploads/blob";
+    db.longform_articles = [article("a", { cover_image: src }), article("b", { cover_image: "https://other.test/picture" })];
+    fetch.mockImplementation(async (url, init) => {
+      if (url === src) return new Response("fake", { headers: { "Content-Type": "image/jpeg" } });
+      if (url.includes("/images?action")) return json({ value: { image: "urn:li:image:1", uploadUrl: upload } });
+      if (url === upload) return json({});
+      return fakeFetch(url, init);
+    });
+    const result = await runLinkedIn(env, { checkOnly: false });
+    expect(result.posted).toBe(2);
+    expect(fetch.mock.calls.find(([url]) => url === src)[1].headers).toBeUndefined();
+    expect(fetch.mock.calls.some(([url]) => url.includes("other.test"))).toBe(false);
+    const posted = fetch.mock.calls.filter(([url]) => url.endsWith("/posts"));
+    expect(JSON.parse(posted[0][1].body).content.article.thumbnail).toBe("urn:li:image:1");
+    expect(JSON.parse(posted[1][1].body).content.article.thumbnail).toBeUndefined();
+  });
+});
+
+it("CLI reads a mocked queue and identity with no network or output of secrets", () => {
+  const stub = [
+    "globalThis.fetch = async (url, init) => {",
+    "  if ((init.method || 'GET') !== 'GET') throw Error('unexpected write');",
+    "  if (url.endsWith('/userinfo')) return Response.json({sub:'cli'});",
+    "  if (url.includes('/microblog?')) return Response.json([]);",
+    "  if (url.includes('/longform_articles?')) return Response.json([{id:'private-id',title:'private-title',created_at:new Date(Date.now()-60_000).toISOString()}]);",
+    "  throw Error('unexpected request');",
+    "};",
+  ].join("\n");
+  const res = spawnSync(process.execPath, ["--import=data:text/javascript," + encodeURIComponent(stub), SCRIPT], {
+    env: {
+      SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_KEY: "private-key",
+      LINKEDIN_ACCESS_TOKEN: "private-token", LINKEDIN_PERSON_URN: "urn:li:person:cli", LINKEDIN_DRY_RUN: "true",
+    },
+    encoding: "utf8",
+  });
+  expect(res.status).toBe(0);
+  expect(JSON.parse(res.stdout)).toMatchObject({ checkOnly: true, posted: 0, dueArticles: 1, failed: 0 });
+  expect(res.stdout + res.stderr).not.toContain("private");
+});
+
+it("CLI runs the complete claim and publish flow against mock services only", () => {
+  const stub = [
+    "const calls = [];",
+    "globalThis.fetch = async (url, init) => {",
+    "  const endpoint = new URL(url);",
+    "  const method = init.method || 'GET';",
+    "  calls.push(method + ' ' + endpoint.pathname);",
+    "  if (url === 'https://api.linkedin.com/v2/userinfo') return Response.json({sub:'cli'});",
+    "  if (endpoint.host === 'db.test' && endpoint.pathname.endsWith('/microblog')) return Response.json([]);",
+    "  if (endpoint.host === 'db.test' && endpoint.pathname.endsWith('/longform_articles')) {",
+    "    if (method === 'GET') return Response.json([{id:'private-id',slug:'article',title:'private-title',created_at:new Date(Date.now()-60_000).toISOString(),scheduled_at:null,published:true}]);",
+    "    if (method === 'PATCH' && JSON.parse(init.body).linkedin_posted && endpoint.searchParams.get('linkedin_posted') === 'eq.false') return Response.json([{id:'private-id'}]);",
+    "  }",
+    "  if (url === 'https://api.linkedin.com/rest/posts' && method === 'POST' && calls.at(-2) === 'PATCH /rest/v1/longform_articles') return new Response(null,{status:201});",
+    "  throw Error('unexpected request');",
+    "};",
+  ].join("\n");
+  const res = spawnSync(process.execPath, ["--import=data:text/javascript," + encodeURIComponent(stub), SCRIPT], {
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "private-key",
+      LINKEDIN_ACCESS_TOKEN: "private-token", LINKEDIN_PERSON_URN: "urn:li:person:cli", LINKEDIN_DRY_RUN: "false",
+    },
+    encoding: "utf8",
+  });
+  expect(res.status).toBe(0);
+  expect(JSON.parse(res.stdout)).toMatchObject({ checkOnly: false, posted: 1, dueArticles: 1, failed: 0 });
+  expect(res.stdout + res.stderr).not.toContain("private");
 });

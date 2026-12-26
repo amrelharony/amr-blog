@@ -61,7 +61,7 @@ describe("outlook", () => {
     expect(o.link?.href).toBe("/admin/write");
   });
   it("offers sending by hand when nothing starts it", () => {
-    expect(see({ cron: false })).toMatchObject({ kind: "hand", send: { does: "send", to: 85 }, link: { href: "/admin/health#schedule" } });
+    expect(see({ cron: false })).toMatchObject({ kind: "hand", send: { does: "send", to: 85 }, link: { href: "/admin/health#digest" } });
     expect(see({ cron: false, articles: 0 }).says).not.toContain("January");
   });
   it("lists what is missing for a site that never sent one", () => {

@@ -131,11 +131,17 @@ bodies that 0018, 0016 and 0017 replaced.
       returns `false`, and `select count(*) from pg_policies where tablename = 'article_reviews';`
       no longer counts "Public can read reviews by token".
 
-Note: `scripts/rollout/upgrade-2026-07.sql` inlines only 0011–0014 (plus 0016's
-arithmetic). It does **not** contain 0015, 0017, 0018 or 0020 — on a fresh environment
-apply those four from `db/migrations/` as well, or the bulletin send fails on a
-missing `claim_pending_bulletin`, `get_bulletin_subscribers` stays anon-callable, and
-tag pages stay unindexed. `check_chat_rate_limit()`, `record_chat_usage()` and the
+12. [0022_fintech_hourly_publishing.sql](../db/migrations/0022_fintech_hourly_publishing.sql)
+    adds the private scheduler, publishing reports and encrypted LinkedIn settings.
+    Follow the [hourly publishing runbook](linkedin-publishing.md) for the deployment
+    order, checks and separate activation step. Deploy the service-role publisher
+    before restricting the existing publishing function.
+
+The older `scripts/rollout/upgrade-2026-07.sql` bundles only 0011–0014 and the
+arithmetic from 0016. For a fresh environment, apply the remaining migrations
+from `db/migrations/` in the order described above. They include the bulletin
+claim, subscriber access restrictions, tag index and hourly publishing.
+`check_chat_rate_limit()`, `record_chat_usage()` and the
 `chat_usage` table are not in the repo: copy them from the live database.
 
 ### 2. Deploy the embeddings Edge Function (Phase 4)
@@ -172,9 +178,6 @@ Both filter on missing values, so re-running resumes automatically.
 
 - `SEARCH_HYBRID=1` (Vercel env) — turns on the semantic arm of `/api/search`
   (needs step 2 + 3 embeddings). Off = pure full-text, exactly as before.
-- GitHub Actions: the hourly LinkedIn workflow now also curls
-  `/api/db-keepalive` for the scheduled-publish + notification sweep — it uses
-  the existing `CRON_SECRET` secret; add it to the repo secrets if not present.
 - PWA icons `public/icon-192.png` / `icon-512.png` were generated from the
   48px `app/icon.png` — replace with high-res art when convenient.
 
@@ -188,7 +191,11 @@ Both filter on missing values, so re-running resumes automatically.
 - `/archive`, `/tags`, `/series`, `/search`, `/library` all load; command palette (⌘K) lists them.
 - After migration 0011 + backfill: related articles change from recency/tag-based to semantic; `select count(*) from longform_articles where embedding is not null` grows.
 - After migration 0012: browse an article, then `select * from article_view_daily order by day desc limit 5` shows the increment; homepage "Trending this week" appears once ≥3 articles have recent views.
-- After migration 0013: subscribe with "Every new article", confirm, publish a test article → exactly one email + one `article_notification_log` row; re-running the sweep sends nothing.
+- Test migration 0013 in an isolated database with a mail stub. Verify a second
+  sweep leaves one `article_notification_log` row and sends no duplicate.
+- After activating 0022, verify a completed `publish` report in
+  `public.publishing_ticks` with both steps successful. See the
+  [runbook](linkedin-publishing.md) for safe checks and recovery.
 - After migration 0014: comment with the email field filled, reply from another browser → exactly one reply notification; unsubscribe link works.
 - Feeds: `/feed.xml` items contain `<content:encoded>`; `/feed.json` validates at validator.jsonfeed.org; `/feed/tag/fintech` returns items.
 - PWA: DevTools → Application shows the manifest + registered SW; offline mode serves saved articles and `/offline` for everything else; `/admin` and `/api` bypass the SW.
