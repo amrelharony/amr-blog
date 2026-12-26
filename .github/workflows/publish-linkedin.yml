@@ -3,7 +3,8 @@ name: Publish Scheduled Posts to LinkedIn
 on:
   schedule:
     # Hourly — publishes due scheduled articles/thoughts to LinkedIn (links to fintechbilinguals.amrelharony.com/p/<slug>)
-    - cron: '0 * * * *'
+    # Avoid the top-of-hour Actions scheduling peak. Keep one run per hour.
+    - cron: '57 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -67,13 +68,5 @@ jobs:
             -H "Authorization: Bearer $CRON_SECRET" \
             -H "X-Check-Only: $CHECK_ONLY" \
             "https://fintechbilinguals.amrelharony.com/api/db-keepalive") || status="no response"
-          if [ "$status" != "200" ]; then
-            echo "::error title=Scheduled publishing failed::/api/db-keepalive returned $status (401 means CRON_SECRET does not match the value in Vercel)."
-            exit 1
-          fi
-          if [ "$CHECK_ONLY" = true ]; then
-            jq -e '.checkOnly == true and .ok == true' "$body" >/dev/null
-            echo "Authenticated database check passed. No publishing or delivery attempted."
-            exit 0
-          fi
-          echo "Scheduled-publish sweep succeeded."
+          # Check the JSON as well as HTTP, without logging any response body.
+          node scripts/check-sweep.mjs "$body" "$status" "$CHECK_ONLY"

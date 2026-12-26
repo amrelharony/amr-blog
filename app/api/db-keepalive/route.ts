@@ -92,61 +92,64 @@ export async function GET(req: NextRequest) {
     }
 
     // 5. Instant-notification sweep: cover scheduled publishes (which have no
-    //    request-time trigger) and resume any half-sent runs. Fail-open — a
-    //    missing migration/table just skips. Invoked hourly by the LinkedIn
-    //    GitHub Action in addition to the every-3-days Vercel cron.
-    let notified = 0;
-    let resumed = 0;
+    //    request-time trigger) and resume half-sent runs. Keep processing
+    //    independent work, but surface query and delivery failures to the cron.
+    //    Count article attempts, never addresses or private error details.
+    const notifications = {
+      processed: 0, skipped: 0, failed: 0, unconfigured: 0, refused: 0, down: 0, queryErrors: 0,
+    };
     try {
       const { createServiceClient } = await import("@/lib/supabase/service");
       const { runArticleNotify } = await import("@/lib/newsletter/notify");
       const svc = createServiceClient();
       const since = new Date(Date.now() - 7 * 86400_000).toISOString();
-      const { data: due } = await svc
+      const { data: due, error: dueError } = await svc
         .from("longform_articles")
         .select("id,article_notification_log(id)")
         .eq("published", true)
         .gte("scheduled_at", since)
         .limit(20);
+      if (dueError || !Array.isArray(due)) notifications.queryErrors++;
       for (const row of due ?? []) {
         const logs = (row as { article_notification_log?: { id: string }[] }).article_notification_log;
         if (!logs || logs.length === 0) {
-          await runArticleNotify((row as { id: string }).id);
-          notified++;
+          notifications[await runArticleNotify((row as { id: string }).id)]++;
         }
       }
       // Offer both 'pending' (resume) and 'in_progress' (potentially wedged) rows;
       // runArticleNotify's resolveClaim decides whether a run is stale enough to
       // reclaim, so a fresh in_progress run is simply skipped. Without in_progress
       // here, a wedged row would never be revisited and the reclaim path is dead.
-      const { data: pend } = await svc
+      const { data: pend, error: pendingError } = await svc
         .from("article_notification_log")
         .select("article_id")
         .in("status", ["pending", "in_progress"])
         .limit(10);
+      if (pendingError || !Array.isArray(pend)) notifications.queryErrors++;
       for (const p of pend ?? []) {
-        await runArticleNotify((p as { article_id: string }).article_id);
-        resumed++;
+        notifications[await runArticleNotify((p as { article_id: string }).article_id)]++;
       }
     } catch {
-      /* notifications are best-effort */
+      notifications.queryErrors++;
     }
+    const { failed, down, refused, unconfigured, queryErrors } = notifications;
+    const notificationsOk = failed + down + refused + unconfigured + queryErrors === 0;
+    const publishOk = publishError === null;
+    const ok = ping.ok && publishOk && notificationsOk;
+    const summary = { ok, checkOnly: false, status: ping.status, publishOk, notificationsOk, notifications };
     logEvent("cron.keepalive.end", {
-      ok: ping.ok,
+      ...summary,
       pingStatus: ping.status,
       publishError,
-      notified,
-      resumed,
       durationMs: Date.now() - started,
     });
-    if (publishError)
-      return NextResponse.json({ ok: false, error: `publish_scheduled_posts: ${publishError}`, ts }, { status: 502 });
-    return NextResponse.json({ ok: ping.ok, status: ping.status, ts });
+    // The next scheduled run, never an inline retry, resumes unfinished work.
+    return NextResponse.json({ ...summary, ts }, { status: ok ? 200 : 502 });
   } catch (err) {
     logEvent("cron.keepalive.error", {
       message: (err as Error).message,
       durationMs: Date.now() - started,
     });
-    return NextResponse.json({ ok: false, error: (err as Error).message, ts }, { status: 500 });
+    return NextResponse.json({ ok: false, error: "Sweep interrupted", ts }, { status: 500 });
   }
 }

@@ -74,7 +74,7 @@ describe("runArticleNotify — claim & error handling", () => {
     ]);
     h.sb = stub.sb;
 
-    await expect(runArticleNotify("a1")).resolves.toBeUndefined();
+    await expect(runArticleNotify("a1")).resolves.toBe("failed");
     expect(fetchMock).not.toHaveBeenCalled();
     // supabase-js errors are plain objects (not Error), so the fail-open logger
     // passes the object through — still observable/greppable.
@@ -91,7 +91,7 @@ describe("runArticleNotify — claim & error handling", () => {
       { data: null, error: null }, // final update
     ]).sb;
 
-    await runArticleNotify("a1");
+    await expect(runArticleNotify("a1")).resolves.toBe("processed");
     expect(fetchMock).toHaveBeenCalledTimes(3);
     const batch = h.events.find((e) => e[0] === "notify.batch");
     expect(batch?.[1]).toMatchObject({ articleId: "a1", offset: 0, size: 3, sent: 3, failed: 0 });
@@ -112,10 +112,27 @@ describe("runArticleNotify — claim & error handling", () => {
     ]);
     h.sb = stub.sb;
 
-    await runArticleNotify("a1");
+    await expect(runArticleNotify("a1")).resolves.toBe("down");
     const batch = h.events.find((e) => e[0] === "notify.batch");
     expect(batch?.[1]).toMatchObject({ sent: 1, failed: 1, down: true, remaining: 3 });
     expect(stub.updates.at(-1)).toMatchObject({ status: "pending", recipient_count: 5, batch_remaining: 3 });
+  });
+
+  it("distinguishes provider refusal, missing mail configuration and a normal skip", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 422 });
+    vi.stubGlobal("fetch", fetchMock);
+    h.sb = makeStub([
+      { data: article, error: null },
+      { data: { id: "log1", status: "in_progress" }, error: null },
+      { data: recips(1), error: null },
+      { data: null, error: null },
+      { data: { ...article, published: false }, error: null },
+    ]).sb;
+    await expect(runArticleNotify("a1")).resolves.toBe("refused");
+    await expect(runArticleNotify("a1")).resolves.toBe("skipped");
+    vi.stubEnv("RESEND_API_KEY", "");
+    await expect(runArticleNotify("a1")).resolves.toBe("unconfigured");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("a reply email carries none of the commenters' words", async () => {
@@ -147,7 +164,7 @@ describe("runArticleNotify — claim & error handling", () => {
       { data: null, error: { message: "update lost 3" } }, // attempt 3 -> exhausted
     ]).sb;
 
-    await runArticleNotify("a1");
+    await expect(runArticleNotify("a1")).resolves.toBe("failed");
     expect(fetchMock).toHaveBeenCalledTimes(3); // sent once, not 3x9
     expect(errSpy).toHaveBeenCalledWith("[notify] fail-open:", "a1", { message: "update lost 3" });
   }, 10_000);

@@ -245,20 +245,22 @@ export async function runReplyNotify(replyCommentId: string): Promise<void> {
 
 /**
  * Send the "new article" email to instant subscribers, exactly once per
- * article across all triggers. Fail-open: every error logs and returns.
+ * article across all triggers. Keep request-time callers fail-open, but report
+ * queue failures to the scheduled sweep. A busy or completed claim is normal.
  */
-export async function runArticleNotify(articleId: string): Promise<void> {
+export async function runArticleNotify(articleId: string): Promise<"processed" | "skipped" | "unconfigured" | "down" | "refused" | "failed"> {
   try {
     const RESEND_KEY = process.env.RESEND_API_KEY;
-    if (!RESEND_KEY) return;
+    if (!RESEND_KEY) return "unconfigured";
     const sb = createServiceClient();
 
-    const { data: article } = await sb
+    const { data: article, error: articleError } = await sb
       .from("longform_articles")
       .select("id,title,slug,excerpt,tldr,tags,created_at,published")
       .eq("id", articleId)
       .maybeSingle<NotifyArticle>();
-    if (!article || !article.published) return;
+    if (articleError) throw articleError;
+    if (!article || !article.published) return "skipped";
 
     // Claim: first INSERT wins the article; losers get a conflict (no row).
     // `sent_at` is stamped as the claim heartbeat (see resolveClaim / STALE_CLAIM_MS).
@@ -289,7 +291,7 @@ export async function runArticleNotify(articleId: string): Promise<void> {
         .maybeSingle();
       if (rowErr) throw rowErr;
       const decision = resolveClaim(row, Date.now());
-      if (decision === "skip" || !row) return;
+      if (decision === "skip" || !row) return "skipped";
 
       // Optimistic single-winner lock. For 'resume' the guard is status='pending';
       // for 'reclaim' it's status='in_progress' AND the same heartbeat, which the
@@ -309,7 +311,7 @@ export async function runArticleNotify(articleId: string): Promise<void> {
       }
       const { data: taken, error: takeErr } = await take.select("id").maybeSingle();
       if (takeErr) throw takeErr;
-      if (!taken) return; // lost the race to a fresh run or another reclaimer
+      if (!taken) return "skipped"; // lost the race to a fresh run or another reclaimer
       logId = row.id;
       resumeRemaining = row.batch_remaining;
       recipientTotal = row.recipient_count;
@@ -338,7 +340,7 @@ export async function runArticleNotify(articleId: string): Promise<void> {
         .update({ status: "sent", recipient_count: 0, batch_remaining: 0, sent_at: now() })
         .eq("id", logId);
       if (error) throw error;
-      return;
+      return "processed";
     }
 
     if (!recipientTotal) recipientTotal = recipients.length;
@@ -377,7 +379,11 @@ export async function runArticleNotify(articleId: string): Promise<void> {
         .eq("id", logId);
       if (error) throw error;
     });
+    // "pending" on a normal batch boundary is expected. A provider outage
+    // or rejected address is not. Leave the existing resume offset intact.
+    return down ? "down" : done > sent ? "refused" : "processed";
   } catch (e) {
     console.error("[notify] fail-open:", articleId, e instanceof Error ? e.message : e);
+    return "failed";
   }
 }
