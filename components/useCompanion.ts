@@ -1,4 +1,5 @@
 "use client";
+import { visitorReaction, withVisitorTarget } from "@/lib/companion/visitor";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { AmrController } from "./Mascot";
 import { createDirector, fresh, IDLE, type Act, type Director, type Memory } from "@/lib/companion/director";
@@ -14,7 +15,7 @@ export interface Line { text: string; act?: Act; other?: Act; asked?: boolean; i
 
 const MEMORY = "amr-companion-v1";
 const LINES = "amr-lines-off";
-const CARDS = ".lb-card-v2, .lb-hero, .lb-search-hit, .lb-read-next-card, .lb-related-card, .lb-trending-item, .lb-tag-chip";
+const CARDS = ".lb-card-v2, .lb-hero, .lb-search-hit, .lb-read-next-card, .lb-related-card, .lb-trending-item, .lb-tag-chip, a[data-ae-action='listened']";
 /** Going through this many screens of articles in at least this many seconds, and opening none. */
 const BROWSED = 2.5, BROWSING = 25;
 /** Someone who writes is told of again after this long, so that he types along for a while and then waits. */
@@ -128,7 +129,7 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
         // His lines are in English, and the Arabic pages are not.
         !state.current.silent && !location.pathname.startsWith("/ar/") && clear(launcher.current));
       if (!reply) return;
-      actor.current?.perform?.(reply.pose, reply.direct, reply.thrown);
+      actor.current?.perform?.(reply.thrown ? reply.pose : visitorReaction(signal, reply.pose, launcher.current), reply.direct, reply.thrown);
       if (reply.say) setLine({ text: reply.say, act: reply.act, id: ++count.current });
       keep();
     }); }, 700);
@@ -212,7 +213,7 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
     }, passive);
 
     // Resting on an article in a list, with a mouse or in the middle of a phone.
-    const look = (element: Element) => tell({ type: "looking", about: element.getAttribute("aria-label") || element.textContent || "" });
+    const look = (element: Element) => tell(withVisitorTarget({ type: "looking", about: element.getAttribute("aria-label") || element.textContent || "" }, element));
     let card: Element | null = null, dwell: number | undefined;
     document.addEventListener("pointerover", (event) => {
       if (event.pointerType !== "mouse") return;
@@ -268,7 +269,7 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
           link.origin === location.origin && link.pathname !== location.pathname) actor.current?.depart?.();
       } else if (!target.closest?.(ANSWERED)) {
         const button = target.closest?.("button, summary, [role=button], [role=tab]");
-        if (button) tell({ type: "pressed", label: (button.getAttribute("aria-label") || button.textContent || "").trim().slice(0, 80) });
+        if (button) tell(withVisitorTarget({ type: "pressed", label: (button.getAttribute("aria-label") || button.textContent || "").trim().slice(0, 80) }, button));
       }
     }, passive);
 

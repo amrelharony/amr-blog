@@ -10,7 +10,23 @@ import type { Topic } from "@/lib/companion/topics";
 import { HIDDEN, READY, useInside } from "@/lib/companion/place";
 import { useCompanion } from "./useCompanion";
 
-export type Reaction = "wave" | "listen" | "think" | "talk" | "nod" | "thanks" | "caution" | "rest" | "write"
+export type Reaction = "fb-hello" | "fb-welcome-back" | "fb-come-in" | "fb-ready"
+  | "fb-glance" | "fb-coffee" | "fb-easy" | "fb-eyes-up"
+  | "fb-present-left" | "fb-point-up-left" | "fb-point-down-left" | "fb-point-left"
+  | "fb-present-right" | "fb-point-up-right" | "fb-point-down-right" | "fb-point-right"
+  | "fb-search" | "fb-no-results" | "fb-compare" | "fb-clue"
+  | "fb-detail" | "fb-two" | "fb-map" | "fb-reflect"
+  | "fb-read" | "fb-hush" | "fb-halfway" | "fb-reread"
+  | "fb-save" | "fb-library" | "fb-resume" | "fb-finished"
+  | "fb-host" | "fb-guest" | "fb-listen" | "fb-tune"
+  | "fb-immersed" | "fb-pause" | "fb-outro" | "fb-question"
+  | "fb-note" | "fb-highlight" | "fb-quote" | "fb-pdf"
+  | "fb-writing" | "fb-sent" | "fb-subscribed" | "fb-confirmed"
+  | "fb-payments" | "fb-receipt" | "fb-bank" | "fb-savings"
+  | "fb-chart" | "fb-access" | "fb-patience" | "fb-think"
+  | "fb-thanks" | "fb-cheer" | "fb-love" | "fb-duck"
+  | "fb-laugh" | "fb-approve" | "fb-grow" | "fb-wait"
+  | "wave" | "listen" | "think" | "talk" | "nod" | "thanks" | "caution" | "rest" | "write"
   | "birthday" | "compare" | "memo" | "watch" | "sign" | "mini" | "calculate" | "search"
   | "approve" | "bashful" | "celebrate" | "cheer" | "coffee" | "cold" | "doze" | "eureka" | "glance" | "high-five" | "highlight"
   | "inform" | "lantern" | "look-around" | "night" | "point" | "rain" | "read" | "shrug" | "startle" | "sun"
@@ -145,7 +161,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=live-9" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
+      <Script src="/amr-sprite.js?v=live-9-fb-6504bf3423" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
       <button
         lang="en" dir="ltr"
         className="amr-launcher"

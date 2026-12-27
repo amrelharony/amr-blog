@@ -180,6 +180,7 @@ export function create(canvas, feel = () => null) {
   }
   /** Keeps what he looks like now, which gives way to what comes next. */
   function keep(time) {
+    if (shown === 'take' && take?.sheet.name.startsWith('fb-')) { fade = 1; ghostStage = null; return; }
     if (still || !started || !canvas.width) return;
     clear(ghost, canvas.width, canvas.height);
     if (flipped) { ghost.pen.translate(canvas.width, 0); ghost.pen.scale(-1, 1); }
@@ -235,9 +236,12 @@ export function create(canvas, feel = () => null) {
   function playTake(next, picture) {
     const line = cue(picture), sheet = drawn(line.sheet), same = shown === 'take' && take.sheet === sheet;
     if (same && take.cell === line.cell && !flipped) { name = next; return; }
-    keep(same ? clamp(line.move / 1000 * .4, .03, .08) : .06);
+    // The visitor sheets already include the in-between drawings. Blending can double hands and expressions.
+    const complete = line.sheet.startsWith('fb-');
+    if (complete) { fade = 1; ghostStage = null; }
+    else keep(same ? clamp(line.move / 1000 * .4, .03, .08) : .06);
     // His weight comes down with him.
-    if (!same && !still) crouch.v += 16;
+    if (!same && !still && !complete) crouch.v += 16;
     shown = 'take'; portrait = null; name = next; started = true; nods = 0;
     take = { sheet, cell: line.cell };
     paint();
@@ -410,6 +414,11 @@ export function create(canvas, feel = () => null) {
       pen.drawImage(image, ...cell, 0, 0, 192, 256);
     } else if (shown === 'take') {
       const { image, cells, stage: [left, top] } = take.sheet, [x, y, w, h, dx, dy] = cells[take.cell];
+      // Keep the exported shoe baseline and embedded facial motion intact.
+      if (take.sheet.name.startsWith('fb-')) {
+        pen.drawImage(image, x, y, w, h, left + dx / 2, top + dy / 2, w / 2, h / 2);
+        return;
+      }
       // He breathes and gives in the knees here too, but as one picture.
       pen.translate(MIDDLE, FLOOR);
       if (!still) pen.rotate((name === 'fall' ? Math.sin(clock * 5.2) * 2.6 : Math.sin(clock * .83) * .25) * rad);

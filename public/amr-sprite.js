@@ -172,7 +172,7 @@
   // He sits while he does these, and gets up before anything else.
   const seated = new Set(['company','turn','chuckle']);
   // What cannot wait for that.
-  const urgent = new Set(['standup','walk','carried','tumble','land','dangle','dropped','landed','startle','hush']);
+  const urgent = new Set(['fb-hush','standup','walk','carried','tumble','land','dangle','dropped','landed','startle','hush']);
   // The drawn sheets he always needs. They come once the page has nothing else to do. The others come when he is asked for them,
   // and he waits this many milliseconds for one before he does something alike with what is here.
   const sheets = ['listen','wave','approve','tell'];
@@ -181,7 +181,8 @@
   const PATIENCE = 260;
   const whenIdle = work => window.requestIdleCallback ? requestIdleCallback(work,{timeout:6000}) : setTimeout(work,2500);
   // Drawn toward the page from the right side of the screen.
-  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek','aim','tiptoe','kneel','push','haul','let-go','let-go-haul','paper-plane','listen','ponder','idea','tell','told',...Object.keys(clips).filter(speaks)]);
+  const visitorFallback = {"fb-hello":"wave","fb-welcome-back":"thanks","fb-come-in":"meet","fb-ready":"attentive","fb-glance":"glance","fb-coffee":"coffee","fb-easy":"tell","fb-eyes-up":"glance","fb-present-left":"present","fb-point-up-left":"aim","fb-point-down-left":"pointdown","fb-point-left":"aim","fb-present-right":"present","fb-point-up-right":"aim","fb-point-down-right":"pointdown","fb-point-right":"aim","fb-search":"lens","fb-no-results":"ponder","fb-compare":"balance","fb-clue":"idea","fb-detail":"highlight","fb-two":"explain","fb-map":"present","fb-reflect":"think","fb-read":"read","fb-hush":"hush","fb-halfway":"nod","fb-reread":"glasses","fb-save":"pickup-book","fb-library":"pickup-book","fb-resume":"read","fb-finished":"approve","fb-host":"tell","fb-guest":"present","fb-listen":"listen","fb-tune":"listen","fb-immersed":"listen","fb-pause":"attentive","fb-outro":"approve","fb-question":"attentive","fb-note":"note","fb-highlight":"pen","fb-quote":"quote","fb-pdf":"read","fb-writing":"write","fb-sent":"approve","fb-subscribed":"thanks","fb-confirmed":"approve","fb-payments":"explain","fb-receipt":"read","fb-bank":"present","fb-savings":"present","fb-chart":"explain","fb-access":"idea","fb-patience":"attentive","fb-think":"think","fb-thanks":"thanks","fb-cheer":"approve","fb-love":"thanks","fb-duck":"play","fb-laugh":"chuckle","fb-approve":"approve","fb-grow":"present","fb-wait":"caution"};
+  const sided = new Set(["fb-glance","fb-guest",'point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek','aim','tiptoe','kneel','push','haul','let-go','let-go-haul','paper-plane','listen','ponder','idea','tell','told',...Object.keys(clips).filter(speaks)]);
   const sideKey = 'amr-side-v1';
   // What he goes on with after these, if nothing else happens.
   const afterwards = {touchdown:'lapels',tell:'told',climb:'climb-down'};
@@ -856,7 +857,7 @@
     async function loadFigure() {
       if (navigator.connection?.saveData || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=live-8',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=live-8-fb-6504bf3423',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || navigator.connection?.saveData) return;
@@ -1310,6 +1311,7 @@
       paint(quiet()?0:first);
     }
     function react(name) {
+      if (Object.hasOwn(visitorFallback, name) && (!puppet || quiet() || slow() || !joints.supports(name))) name = visitorFallback[name];
       if (disposed || !(name==='turned' || Object.hasOwn(clips,name) || typeof name==='string' && namedPose.test(name) || living(name))) return;
       // Chat can update before the first intersection callback. Do not let
       // a scheduled greeting interrupt a reply or a listening gesture.

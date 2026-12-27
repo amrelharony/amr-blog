@@ -1,4 +1,5 @@
 "use client";
+import { visitorReaction } from "@/lib/companion/visitor";
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import type { AmrController, Reaction, Side } from "./Mascot";
 import { createDirector } from "@/lib/companion/director";
@@ -100,7 +101,7 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
     }
     const timer = window.setTimeout(() => {
       const event = JSON.parse(key) as ToolEvent, answer = answerTool(event);
-      amr.current?.react(answer.pose);
+      amr.current?.react(visitorReaction({ type: "tool", event }, answer.pose));
       amr.current?.rehearse?.(NEXT[event.tool]);
       // His lines are in English, and the Arabic pages are not.
       setSay(fit === "scene" && !read(LINES) && !location.pathname.startsWith("/ar/") ? answer.say ?? "" : "");
@@ -114,7 +115,7 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
     return onTellFirst((signal) => {
       if (LASTING.has(signal.type)) return false;
       const reply = director.decide(signal, performance.now(), false);
-      if (reply?.direct) amr.current?.react(reply.pose);
+      if (reply?.direct) amr.current?.react(reply.thrown ? reply.pose : visitorReaction(signal, reply.pose, host.current));
       return !!reply?.direct;
     });
   }, [here, director]);
