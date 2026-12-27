@@ -3,8 +3,8 @@
 // is a picture of its own that lies on it and turns, speaks and blinks by itself.
 // amr-sprite.js decides what he does and when, acts.js which pictures that takes, and this file shows them.
 // Measures are units of the 192 × 256 stage. Left and right are those of the screen.
-import { takes, keeps, again, cue, whole as drawnWhole, sheet as drawn, known as movement, has, ready as sheetsReady, prepare as fetchTake } from './takes.js?v=fb-portrait-11';
-import { acts, alias, beat, bodyFor, find, free, gallery, headFor, holds, loops, mouthOf, mouths } from './acts.js?v=fb-portrait-11';
+import { takes, keeps, again, cue, whole as drawnWhole, sheet as drawn, known as movement, has, ready as sheetsReady, prepare as fetchTake } from './takes.js?v=fb-portrait-12';
+import { acts, alias, beat, bodyFor, find, free, gallery, headFor, holds, loops, mouthOf, mouths } from './acts.js?v=fb-portrait-12';
 export * from './wind.js';
 export { acts, alias, beat, gallery, mouths };
 /** Where he holds on to an edge while he climbs, as a share of the height of his stage. And where these files are. */
@@ -27,17 +27,23 @@ function glide(s, to, dt, top, push) {
   if (Math.abs(left) < .03 || (to - next) * left <= 0) { s.x = to; s.v = 0; } else s.x = next;
 }
 
-let figure, opening;
+let figure, opening, retrySpeechAt = 0;
 const files = new Map(), asked = new Map();
 /** Loads a file of his pictures, once. Resolves to whether it is here. */
 function fetchFile(name) {
+  if (name === 'speech' && Date.now() < retrySpeechAt) return Promise.resolve(false);
   if (!asked.has(name)) asked.set(name, (async () => {
     const image = new Image();
-    image.decoding = 'async'; image.src = new URL(`figure/${name}.webp`, HERE).href;
+    image.decoding = 'async'; image.src = new URL(name === 'speech' ? 'speech.webp?v=fb-portrait-12' : `figure/${name}.webp`, HERE).href;
     await image.decode();
     files.set(name, image);
     return true;
-  })().catch(() => { asked.delete(name); return false; }));
+  })().catch(() => {
+    // Multiple replies can be rehearsed at once. Don't retry the same missing file for every word.
+    if (name === 'speech') retrySpeechAt = Date.now() + 30000;
+    asked.delete(name);
+    return false;
+  }));
   return asked.get(name);
 }
 /** What he needs to stand there, look about, blink and nod. */
@@ -67,7 +73,6 @@ function read(data) {
 
 // The complete drawings include hand and face transitions. A crossfade would show two poses at once.
 const completeDrawing = name => name.startsWith('fb-') || name === 'voice' || name === 'pocket' || name === 'applause';
-export const drawnBeat = (name, index) => has(name) && drawnWhole(takes[name][index] ?? '');
 const bodyFile = clip => `body-${clip}`;
 const HEAD_FILES = { turnr: 'turns', turnl: 'turns', eyes: 'face', smile: 'face', nod: 'face', talk: 'talk', talkr: 'talk', talkl: 'talk', talkd: 'talk-down', talkdl: 'talk-down', talkdr: 'talk-down', lookr: 'feel', lookl: 'feel', think: 'think', upl: 'think' };
 /** The files that a movement needs, and what it would like to have for his face. */
@@ -87,21 +92,25 @@ const bodiesReady = name => wanted(name).need.every(file => files.has(file));
 const drawnReady = name => sheetsReady(name) && bodiesReady(name);
 export const supports = name => name === 'walk' || find(name) !== null || drawnReady(name);
 /** Whether a movement is made of pictures of its own, which have to be loaded. */
-export const played = name => has(name) || wanted(name).need.some(file => file !== 'body-weight');
+export const played = name => has(name) || isSpeech(name) || wanted(name).need.some(file => file !== 'body-weight');
 /** Whether all of them are here. */
-export const ready = name => has(name) ? drawnReady(name) : find(name) !== null && bodiesReady(name);
+export const ready = name => (!isSpeech(name) || files.has('speech')) && (has(name) ? drawnReady(name) : find(name) !== null && bodiesReady(name));
 /** Loads what a movement needs. Resolves to whether it can be played. */
 export async function prepare(name) {
   if (!has(name) && find(name) === null) return false;
   const { need, nice } = wanted(name);
+  // The original talking heads remain available if the small expression atlas is unavailable.
+  const speech = isSpeech(name) ? fetchFile('speech') : null;
   nice.forEach(fetchFile);
-  return (await Promise.all([...need.map(fetchFile), ...has(name) ? [fetchTake(name)] : []])).every(Boolean);
+  const loaded = await Promise.all([...need.map(fetchFile), ...has(name) ? [fetchTake(name)] : []]);
+  await speech;
+  return loaded.every(Boolean);
 }
 /** Loads what movements need one after the other, for later. */
 export async function fetchAhead(names) { for (const name of names) await prepare(name); }
 /** Loads the heads that feel something, and the ones that speak. */
 export const turnHeads = () => Promise.all(['head-turns', 'head-feel', 'head-think'].map(fetchFile));
-export const turnFaces = () => Promise.all(['head-talk', 'head-talk-down'].map(fetchFile));
+export const turnFaces = () => Promise.all(['head-talk', 'head-talk-down', 'speech'].map(fetchFile));
 /** How long each beat lasts, the beat that a long press keeps and the one a lasting movement starts again from. */
 export function timing(name) {
   if (name === 'walk') return { times: [900], hold: 0, loop: 0 };
@@ -110,12 +119,53 @@ export function timing(name) {
   return act && { times: act.map(line => beat(line).time), hold: holds[name] ?? 0, loop: loops[name] ?? (/^(say|with)-/.test(name) ? 0 : -1) };
 }
 /** Where his open palm is, in units of his stage, for what floats over it. */
-export function palm(name, index, right = true) {
-  if (!name.startsWith('with-') || !ready(name)) return null;
+export function palm(name, index, right = true, scale) {
+  if (!name.startsWith('with-') || !bodiesReady(name)) return null;
   const line = acts.with[Math.min(index, acts.with.length - 1)], word = beat(line).body;
   const [, at] = bodyFor(word === '.' ? 'palm' : word, right);
-  return { place: right ? at > 6 ? [154, 103] : [152, 115] : at > 6 ? [46, 126] : [42, 140], time: 420 };
+  const [x, y] = right ? at > 6 ? [154, 103] : [152, 115] : at > 6 ? [46, 126] : [42, 140];
+  const place = scale ? [96 + (x - MIDDLE) * scale, 247 + (y - FLOOR) * scale] : [x, y];
+  return { place, time: 420 };
 }
+
+// Each of the three entry poses has its own collar height, face size and eye line.
+// Keep the exact head that ended the gesture. Only the eyes and lips change tiles.
+const SPEAKERS = {
+  pocket: { cell: 6, collar: 173, eyes: 102, mouth: 150, scale: .423, body: .945 },
+  applause: { cell: 0, collar: 153, eyes: 91, mouth: 132, scale: .375, body: 1 },
+  'fb-attention': { cell: 0, collar: 178, eyes: 105, mouth: 153, scale: .423, body: .945 }
+};
+const isSpeech = name => /^(say|with)-/.test(name);
+function speakerFrom(take, clock) {
+  const sheet = SPEAKERS[take?.sheet.name] ? take.sheet : drawn('fb-attention');
+  if (!sheet || !files.has('speech')) return null;
+  const pose = SPEAKERS[sheet.name];
+  return { sheet, pose, start: clock };
+}
+
+// Each frame in speech.webp is a drawing of the mouth or eyes with a soft transparent edge.
+function drawSpeaker(pen, speaker, eyes, mouth, at, roll, down, strength) {
+  const { sheet, pose, origin } = speaker;
+  const [x, y, w, h, left, top] = sheet.cells[pose.cell];
+  const k = pose.scale / 2, center = pose.collar / 2;
+  pen.save();
+  pen.translate(at[0], at[1] + down * strength);
+  pen.rotate(roll * strength);
+  pen.scale(1 / pose.body, 1 / pose.body);
+  pen.translate(-origin[0], -origin[1]);
+  // Follow the line of the jaw above the new collar.
+  pen.beginPath();
+  pen.moveTo(54, 0); pen.lineTo(138, 0);
+  pen.lineTo(138, center); pen.lineTo(109, center);
+  pen.quadraticCurveTo(96, center + 13, 83, center);
+  pen.lineTo(54, center); pen.closePath(); pen.clip();
+  pen.drawImage(sheet.image, x, y, w, h, left / 2, top / 2, w / 2, h / 2);
+  const layer = (tile, cy) => pen.drawImage(files.get('speech'), (tile % 4) * 232, Math.floor(tile / 4) * 128, 232, 128, 96 - 116 * k, cy / 2 - 64 * k, 232 * k, 128 * k);
+  if (mouth > 0) layer(mouth, pose.mouth);
+  if (eyes >= 0) layer(8 + eyes, pose.eyes);
+  pen.restore();
+}
+
 
 const actors = new Set();
 let ticking = 0, last = 0;
@@ -173,6 +223,8 @@ export function create(canvas, feel = () => null) {
   let look = null, lookUntil = 0, wander = null, glanceAt = clock + 3, shiftAt = clock + 5, lip = null, stress = 0, faceless = false;
   let steps = 0, pace = 0, portrait = null, take = null;
   let activeSheets = null;
+  // Undefined until the first spoken beat. Null keeps a slow connection on the original talking heads for this phrase.
+  let speaker;
 
   /** As many pixels as the 256 units of his height get. */
   function size(pixels) { if (fine !== pixels) { fine = pixels; fit(stage, true); if (started) paint(); } }
@@ -218,6 +270,7 @@ export function create(canvas, feel = () => null) {
     if (cell !== take.cell) { take.cell = cell; paint(); }
   }
   function show(next, index = 0, options = {}) {
+    if (!isSpeech(next) || (next !== name && speaker === null)) speaker = undefined;
     if (name !== next || options.take === false) activeSheets = null;
     if (next === 'walk') { name = next; fetchFile('walk'); walk(STRIDE); flipped = false; return true; }
     still = !!options.still;
@@ -248,7 +301,16 @@ export function create(canvas, feel = () => null) {
     if (mixed && drawnWhole(act[Math.min(index, act.length - 1)])) { playTake(next, act[Math.min(index, act.length - 1)]); flipped = false; return true; }
     // After a drawing he goes on from the body that is most like it, and not from the start.
     const onward = mixed && shown === 'take';
-    if (shown !== 'live' || flipped) { keep(onward ? .07 : .08); enter(); }
+    const startingSpeech = isSpeech(next) && speaker === undefined;
+    if (startingSpeech) {
+      speaker = speakerFrom(onward ? take : null, clock);
+      if (speaker) { blinking = -1; blinkAt = clock + between(1.5, 4); }
+    }
+    if (shown !== 'live' || flipped) {
+      if (speaker) { fade = 1; ghostStage = null; }
+      else keep(onward ? .07 : .08);
+      enter();
+    }
     flipped = false;
     const fresh = name !== next || !started, at = Math.min(index, act.length - 1);
     name = next; started = true;
@@ -262,11 +324,15 @@ export function create(canvas, feel = () => null) {
     roll.to = more.roll ?? 0; sway.to = more.sway ?? 0;
     wag = still ? '' : more.wag ?? ''; wagged = 0;
     if (still) { settle(); paint(); return true; }
-    if (onward) { [body.clip, body.x] = body.goal; head.rail = want[0]; head.x = want[1]; }
+    if (onward || (startingSpeech && speaker)) {
+      // The drawn hands end at his sides. Let the normal movement lift them into the first word.
+      [body.clip, body.x] = speaker ? [body.goal[0], 0] : body.goal;
+      head.rail = want[0]; head.x = want[1];
+    }
     if (more.hop) { crouch.v += 60; hopping = more.hop; }
     if (more.nod) { nods = more.nod; nodding = 0; }
     // People blink when they turn to something else.
-    if (blinking < 0 && (more.blink || fresh && Math.random() < .6)) blinking = 0;
+    if (!(startingSpeech && speaker) && blinking < 0 && (more.blink || fresh && Math.random() < .6)) blinking = 0;
     if (next === 'rest') { shiftAt = Math.max(shiftAt, clock + 2.5); glanceAt = Math.max(glanceAt, clock + 1.2); }
     paint();
     return true;
@@ -286,6 +352,7 @@ export function create(canvas, feel = () => null) {
     air.x = air.v = hopping = 0; fade = 1; blinking = -1; look = wander = null; nods = 0;
   }
   function playTake(next, picture) {
+    speaker = undefined;
     const line = cue(picture);
     const sheet = activeSheets.get(line.sheet);
     const same = shown === 'take' && take.sheet === sheet;
@@ -302,7 +369,7 @@ export function create(canvas, feel = () => null) {
   }
   /** Walks at a speed in units a second, or puts him at a place of his stride, for a page that moves him. */
   function walk(speed, at) {
-    activeSheets = null;
+    activeSheets = null; speaker = undefined;
     const first = shown !== 'walk';
     if (first) { keep(.12); shown = 'walk'; started = true; portrait = take = null; steps = STRIDE * OFF; }
     pace = speed;
@@ -314,6 +381,7 @@ export function create(canvas, feel = () => null) {
     if (portrait?.image === image && portrait.cell.join() === cell.join()) return;
     still = quiet;
     keep(Math.min(.14, time));
+    speaker = undefined;
     portrait = { image, cell }; take = null; shown = 'film'; started = true;
     paint();
   }
@@ -404,6 +472,7 @@ export function create(canvas, feel = () => null) {
   }
   function stepHead(dt) {
     let goal = aimed(), nod = 0;
+    if (speaker) speaker.gaze = goal;
     const speaking = lip !== null, place = placeOf(goal);
     if (speaking && files.has('head-talk')) goal = [place[0], place[1], place[2], mouthOf(lip, place[2].startsWith('talkd') && place[2] !== 'talkdr')];
     if (nods > 0) {
@@ -514,6 +583,22 @@ export function create(canvas, feel = () => null) {
     const { neck } = figure.bodies[clip], i = Math.min(6, Math.floor(x)), f = x - i;
     return neck[i].map((v, k) => mix(v, neck[i + 1][k], f));
   }
+  function speakerEyes() {
+    if (!speaker.gaze || clock - speaker.start < .08) return -1;
+    if (blinking >= 0) return blinking > .045 && blinking < .13 ? 1 : 0;
+    const [rail, turn, set, index] = speaker.gaze;
+    if (set === 'eyes' && index === 3) return 1;
+    if (set === 'eyes' && index >= 6) return index === 6 ? 5 : 4;
+    if (set === 'eyes' && (index === 4 || index === 5)) return index === 4 ? 3 : 2;
+    if (rail === 'nod' && turn > 2) return 4;
+    if (rail === 'think' && turn > 2) return 5;
+    const left = rail === 'turnl', right = rail === 'turnr';
+    if ((left || right) && turn > 1.5) {
+      const low = set === 'talkdl' || set === 'talkdr';
+      return (low ? 6 : 2) + Number(right);
+    }
+    return -1;
+  }
   function drawLive(pen) {
     if (!files.has(bodyFile(body.clip))) { body.clip = 'weight'; body.x = 0; }
     if (!head.shown) head.shown = picture(want, false);
@@ -522,19 +607,31 @@ export function create(canvas, feel = () => null) {
     if (past) { neck = neckOf(past).map((v, i) => mix(v, neck[i], s)); turned = mix(past.clip === 'turn' ? past.x / 7 : 0, turned, s); }
     // All of him moves as one: he breathes, sways over his feet, and gives in the knees.
     const breath = still ? 0 : Math.sin(clock * 1.75), drift = still ? 0 : Math.sin(clock * .83) * .32 + Math.sin(clock * .37 + 1) * .22, talk = still || lip === null ? 0 : Math.sin(clock * 4.1) * .35;
-    pen.translate(MIDDLE, FLOOR - air.x);
-    pen.rotate((drift + sway.x * 3.2 + (tilt ? tilt.roll * -3 : 0) + talk * .5) * rad);
-    pen.scale(1, 1 + breath * .0028 - clamp(crouch.x, -2, 8) * .006);
+    const settleIn = speaker ? step(0, .36, clock - speaker.start) : 1;
+    if (speaker) {
+      // Anchor the shoes to the 384 x 512 gesture drawings, whose baseline is 494.
+      pen.translate(96, 247 - air.x);
+      pen.scale(speaker.pose.body, speaker.pose.body);
+    } else pen.translate(MIDDLE, FLOOR - air.x);
+    pen.rotate((drift + sway.x * 3.2 + (tilt ? tilt.roll * -3 : 0) + talk * .5) * rad * settleIn);
+    pen.scale(1, 1 + (breath * .0028 - clamp(crouch.x, -2, 8) * .006) * settleIn);
     pen.translate(-MIDDLE, -FLOOR);
     const at = [MIDDLE + (neck[0] - mx) / unit, FLOOR + (neck[1] - my) / unit], lean = (neck[2] + roll.x + (still ? 0 : Math.sin(clock * .61) * .5) + talk + (look ? look.x * 1.4 : 0)) * rad, down = bob.x + (still ? 0 : -breath * .22);
-    if (!faceless) drawNeck(pen, at, lean, down, turned);
+    if (speaker) {
+      speaker.origin ??= [96 + (at[0] - MIDDLE) * speaker.pose.body, 247 + (at[1] - FLOOR) * speaker.pose.body];
+    } else if (!faceless) drawNeck(pen, at, lean, down, turned);
     // His body, on a canvas of its own while one picture gives way to another.
     const pictures = [];
     for (const [one, much] of past ? [[past, 1 - s], [body, s]] : [[body, 1]]) { const [a, b, f] = around(one); if (f < 1) pictures.push([one.clip, a, much * (1 - f)]); if (f > 0) pictures.push([one.clip, b, much * f]); }
     melt(pen, torso, pictures, ([clip, cell], to) => place(to, bodyFile(clip), cell.slice(1)));
     if (!faceless) {
-      const now = Math.min(1, head.t), faces = head.from && now < 1 ? [[head.from, 1 - now], [head.shown, now]] : [[head.shown, 1]];
-      melt(pen, skull, faces, ([face], to) => drawHead(to, face, face.cell, at, lean, down));
+      if (speaker) {
+        const mouth = lip ? mouthOf(lip, false) : 0;
+        drawSpeaker(pen, speaker, speakerEyes(), mouth, at, lean, down, settleIn);
+      } else {
+        const now = Math.min(1, head.t), faces = head.from && now < 1 ? [[head.from, 1 - now], [head.shown, now]] : [[head.shown, 1]];
+        melt(pen, skull, faces, ([face], to) => drawHead(to, face, face.cell, at, lean, down));
+      }
       const front = figure.bodies[body.clip].front;
       // His fingers are in front of his chin.
       if (front && body.x > 6.5 && !past) place(pen, bodyFile(body.clip), front);
@@ -572,6 +669,7 @@ export function create(canvas, feel = () => null) {
 
   return {
     show, paint, size, walk,
+    palm(index) { return palm(name, index, right, speaker?.pose.body); },
     /** Whether the page or the conversation is to the right of him. */
     toward(on) { right = on; },
     /** The page is about to show him the other way round. What is on the screen turns with it, and gives way to what comes. */
@@ -613,7 +711,7 @@ export function create(canvas, feel = () => null) {
     run(on) { run(live, on); },
     /** For tests: moves his time on without waiting for it, and tells where he is. */
     advance(ms) { for (let rest = ms; rest > 0; rest -= 16) live(0, Math.min(16, rest) / 1000); },
-    state: () => ({ name, shown, sheet: take?.sheet.name, cell: take?.cell, clip: body.clip, at: body.x, head: head.shown?.key, rail: head.rail, turn: head.x }),
+    state: () => ({ name, shown, sheet: take?.sheet.name, cell: take?.cell, clip: body.clip, at: body.x, speaker: speaker?.sheet.name, head: head.shown?.key, rail: head.rail, turn: head.x }),
     destroy() { run(live, false); }
   };
 }

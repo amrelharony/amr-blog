@@ -17,6 +17,8 @@ export const takes = {
   'say-two': [...lift, 'voice#1 540 0', ...lower, ...outOfPocket, ...conversation],
   'say-three': [...lift, 'voice#2 200 0', 'voice#3 190 0', 'voice#4 200 0', ...lower, ...outOfPocket, ...conversation],
   'say-point': [...frames('fb-point-left', [3, 6, 8, 10, 12]), 'fb-point-left#14 510 0', ...frames('fb-point-left', [16, 18, 21, 23]), ...outOfPocket, ...conversation],
+  // On the left, use his opposite pointing gesture so the suit and face stay on the same side.
+  'say-point-right': [...outOfPocket, ...frames('fb-point-right', [4, 6, 9, 11, 13]), 'fb-point-right#14 510 0', ...frames('fb-point-right', [16, 19, 23]), 'pocket#7 75 0', ...conversation],
   'say-clap': [...outOfPocket, ...raiseHands, ...frames('voice', [5, 6, 7, 8, 6, 7, 8, 5], 95), ...[...raiseHands].reverse(), ...conversation],
   // Four independent rows: blink, left, right, down. The viewer selects the row.
   attention: Array.from({ length: 24 }, (_, i) => `fb-attention#${i + 1} 55 0`),
@@ -190,7 +192,7 @@ for (const key of ['fb-point-right', 'fb-point-up-right', 'fb-point-down-right',
 
 /** The beat a long press keeps, and the one a lasting movement starts again from. */
 export const keeps = {
-  'say-two': lift.length, 'say-three': lift.length + 1, 'say-point': 5, 'say-clap': outOfPocket.length + raiseHands.length + 2,
+  'say-two': lift.length, 'say-three': lift.length + 1, 'say-point': 5, 'say-point-right': outOfPocket.length + 5, 'say-clap': outOfPocket.length + raiseHands.length + 2,
   glide: 4, soar: 4, rocket: 3, fly: 3, 'close-umbrella': 1, 'wave-off': 1, 'cool-down': 1, 'step-off': 0, dangle: 1, dropped: 1, landed: 1,
   'paper-plane': 3, climb: 4, 'climb-down': 0, fall: 0, duck: 0, touchdown: 0, skid: 0, breathless: 0, run: 3, 'run-back': 3, tiptoe: 1, kneel: 1,
   'lean-in': 1, push: 2, haul: 2, 'skate-left': 4, 'skate-right': 4, 'roll-in-left': 1, 'roll-in-right': 1,
@@ -198,7 +200,7 @@ export const keeps = {
   coffee: 6, doze: 2, wake: 1
 };
 export const again = {
-  ...Object.fromEntries(['say-two', 'say-three', 'say-point', 'say-clap'].map(key => [key, takes[key].length - conversation.length])),
+  ...Object.fromEntries(['say-two', 'say-three', 'say-point', 'say-point-right', 'say-clap'].map(key => [key, takes[key].length - conversation.length])),
   company: 8, follow: 0, host: 0, glide: 4, soar: 4, rocket: 4, fly: 3, dangle: 1, dropped: 1, fall: 0, duck: 0, run: 0, 'run-back': 0, push: 2,
   haul: 2, 'skate-left': 5, 'skate-right': 5, doze: 2
 };
@@ -237,9 +239,9 @@ function fetchSheet(name) {
     const at = file => new URL(`takes/${file}`, import.meta.url).href, image = new Image();
     const revised = ['fb-hello', 'fb-approve', 'fb-halfway', 'fb-pause', 'fb-tune', 'fb-compare', 'fb-two', 'fb-attention',
       'balloons', 'moments', 'plane', 'pocket', 'voice', 'applause', 'fb-access', 'fb-bank', 'fb-chart', 'fb-grow', 'fb-laugh', 'fb-point-right', 'fb-point-up-right', 'fb-reflect'];
-    image.decoding = 'async'; image.src = at(name + '.webp' + (revised.includes(name) ? '?v=fb-portrait-11' : ''));
+    image.decoding = 'async'; image.src = at(name + '.webp' + (revised.includes(name) ? '?v=fb-portrait-12' : ''));
     // Where every picture of every sheet is, and where it stands: [x, y, width, height, left, top], two pixels to a unit.
-    places ??= fetch(at('sheets.json?v=fb-portrait-11')).then(answer => answer.ok ? answer.json() : Promise.reject(Error('sheets'))).catch(problem => { places = undefined; throw problem; });
+    places ??= fetch(at('sheets.json?v=fb-portrait-12')).then(answer => answer.ok ? answer.json() : Promise.reject(Error('sheets'))).catch(problem => { places = undefined; throw problem; });
     const [data] = await Promise.all([places, image.decode()]);
     if (!data[name]?.cells) throw Error('Missing sheet ' + name);
     sheets.set(name, { name, image, stage: [0, 0, 192, 256], ...data[name] });

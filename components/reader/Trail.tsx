@@ -28,7 +28,7 @@ interface Engine {
   create(canvas: HTMLCanvasElement, feel: () => null): Puppet;
   STRIDE: number;
 }
-const ENGINE = "/amr-live/live.js?v=fb-portrait-11", POSTER = "/amr-live/poster.webp?v=fb-portrait-11";
+const ENGINE = "/amr-live/live.js?v=fb-portrait-12", POSTER = "/amr-live/poster.webp?v=fb-portrait-12";
 const drawings: Record<string, string> = {
   wave: "fb-hello", approve: "fb-approve", think: "fb-think", headphones: "fb-immersed",
   lens: "fb-detail", highlight: "fb-highlight", note: "fb-note", noted: "fb-confirmed",

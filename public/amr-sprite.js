@@ -805,6 +805,7 @@
     let rig, rigPending, frame, pose, beatTimer, sleepTimer, scrollTimer, selectionTimer, gazeTimer;
     let pendingReaction, gazeImage, detail, sketchTimer;
     let portrait, portraitSurface, fallbackTimer;
+    const speechMotion = name => name==='say-point' && side==='left' ? 'say-point-right' : name;
     let joints, puppet, stage, facing=1, looked={at:-Infinity}; // live.js, his figure made with it, and the canvas of it.
     function clearDetail() {
       clearTimeout(sketchTimer);
@@ -840,7 +841,7 @@
     // Let a fresh glance replace that greeting, never an intentional gesture.
     let greetingSequence = -1;
     const canLook = () => available() && pose!==mood || sequence===greetingSequence;
-    const url = file => new URL(file+'.webp?v='+(['../amr-live/poster',film+'carry','life/errands'].includes(file)?'fb-portrait-11':'portrait-279'),folder).href;
+    const url = file => new URL(file+'.webp?v='+(['../amr-live/poster',film+'carry','life/errands'].includes(file)?'fb-portrait-12':'portrait-279'),folder).href;
     function load(file) {
       if (!cache.has(file)) {
         const image = new Image();
@@ -872,7 +873,7 @@
     async function loadFigure() {
       if (quiet() || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=fb-portrait-11',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=fb-portrait-12',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || quiet()) return;
@@ -942,7 +943,7 @@
     }
     function preload(name) {
       if (name.startsWith('with-')) load(film+'things/'+name.slice(5));
-      if (puppet && joints.played(name)) joints.prepare(name);
+      if (puppet && joints.played(name)) joints.prepare(speechMotion(name));
       if (waiting() || living(name)) return;
       if (supported(name)) portrait.prepare?.({name,inline});
       else if (Object.hasOwn(clips,name)) load(clips[name][0]);
@@ -1008,17 +1009,18 @@
       sprite.dataset.frame = key;
       sprite.dataset.pose = figure.dataset.pose = name;
       // Of his sheets those that look at the page are drawn for the right side. His own body turns to it by itself.
-      const onSheet = file!=='live' || (state.take && (!drawnSpeech.includes(name) || (name==='say-point' && joints.drawnBeat(name,slot))));
+      const onSheet = file!=='live' || (state.take && !drawnSpeech.includes(name));
       const mirror = name==='walk' ? heading<0 && !puppet : side==='left' && (puppet ? sided.has(name) && onSheet : inline || sided.has(name));
       if (puppet && facing!==(mirror?-1:1)) puppet.flip();
       sprite.style.transform = 'translateX(-50%)'+(mirror?' scaleX(-1)':'');
-      present(name,mirror,slot);
+      if (file!=='live') present(name,mirror,slot);
       if (facing!==(facing=mirror?-1:1) && performance.now()-looked.at<2500) lookAt(looked.x,looked.y);
       if (file==='live') {
         step();
         puppet.leftward(name==='walk' && heading<0);
         puppet.toward(side==='left');
-        puppet.show(name,slot,{still:quiet(),take:state.take});
+        puppet.show(state.motion ?? name,slot,{still:quiet(),take:state.take});
+        present(name,mirror,slot);
         if (hold?.active && hold.name===name) hold.painted=true;
         return true;
       }
@@ -1065,7 +1067,7 @@
     let held;
     // What he shows is a picture of its own beside him, so that it turns at its own speed.
     function present(name,mirror,beat) {
-      const thing=name.startsWith('with-') ? name.slice(5) : '', palm=thing && puppet && !quiet() ? joints.palm(name,beat,side==='left') : null;
+      const thing=name.startsWith('with-') ? name.slice(5) : '', palm=thing && puppet && !quiet() ? puppet.palm(beat) : null;
       // It goes along with his hand.
       const follow=float=>{
         const [x,y]=palm?.place ?? [24,100];
@@ -1169,18 +1171,19 @@
           if (disposed) return;
           if (onStage()) whenIdle(async()=>{ if (disposed) return; await joints.turnHeads(); if (disposed) return;
             // In the chat he will soon have something to say.
-            if (inline && !slow()) { eloquent=true; await joints.turnFaces(); if (!disposed) joints.fetchAhead([...speech,...sheets]); }
+            if (inline && !slow()) { eloquent=true; await joints.turnFaces(); if (!disposed) joints.fetchAhead([...speech.map(speechMotion),...sheets]); }
             else { joints.fetchAhead(sheets); if (!slow()) joints.turnFaces(); } });
           else stocked=false;
         },innerWidth<600?6000:0);
       }
       if (puppet && !quiet() && speaks(name) && !eloquent && !slow()) {
         eloquent=true;
-        whenIdle(()=>{ if (!disposed) joints.fetchAhead(speech); });
+        whenIdle(()=>{ if (!disposed) joints.fetchAhead(speech.map(speechMotion)); });
       }
-      if (puppet && !quiet() && joints.played(name) && !joints.ready(name)) {
+      const motion = speechMotion(name);
+      if (puppet && !quiet() && joints.played(motion) && !joints.ready(motion)) {
         // His drawn sheet for this is still on its way. Without it he does something alike with what is here.
-        await Promise.race([joints.prepare(name),new Promise(done=>setTimeout(done,visitor || drawnSpeech.includes(name) ? 2400 : PATIENCE))]);
+        await Promise.race([joints.prepare(motion),new Promise(done=>setTimeout(done,visitor || drawnSpeech.includes(name) ? 2400 : PATIENCE))]);
         if (id!==sequence || !live()) return;
         // Avoid switching his face while waiting for a slow or unavailable sheet.
         if (visitor && !joints.ready(name)) {
@@ -1188,7 +1191,7 @@
           return play('rest');
         }
       }
-      const act = living(name) ? joints.timing(name) : null;
+      const act = living(name) ? joints.timing(motion) : null;
       if (act) {
         file='live'; timing=act.times; order=timing.map((_,i)=>i); still=act.hold;
         if (resumed) first=Math.max(0,act.loop);
@@ -1309,7 +1312,7 @@
       function paint(beat) {
         if (!live() || sequence!==id) return;
         const slot = slotOverride ?? (quiet() ? still : Number(order[beat]));
-        frame={file,slot,name,image,beat,timing,take:!!act?.take};
+        frame={file,slot,name,motion,image,beat,timing,take:!!act?.take};
         if (!render(frame) && fallbackTimer===undefined) {
           fallbackTimer=setTimeout(fallback,300);
         }
@@ -1331,7 +1334,7 @@
         beatTimer=setTimeout(() => {
           if (id!==sequence || !live()) return;
           if (!quiet() && beat+1<order.length) paint(beat+1);
-          else if (!quiet() && again>=0 && !act?.take && puppet && joints.ready(name)) play(name);
+          else if (!quiet() && again>=0 && !act?.take && puppet && joints.ready(motion)) play(name);
           else if (!quiet() && again>=0) paint(again);
           // What he holds stays up while he talks about it.
           else if (!quiet() && lip!==undefined && speaks(name)) paint(0);
@@ -2332,7 +2335,7 @@
     window.addEventListener('amr:data-mode',reset,opts);
     /** What he will probably be asked for next. */
     function rehearse(names) {
-      if (live() && !quiet() && puppet && !navigator.connection?.saveData) joints.fetchAhead(names.filter(joints.played));
+      if (live() && !quiet() && puppet && !navigator.connection?.saveData) joints.fetchAhead(names.map(speechMotion).filter(joints.played));
     }
     function prepareReply(question) {
       if (!inline || !live() || quiet()) return;

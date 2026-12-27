@@ -296,6 +296,7 @@ export const alias = {
 /** The beats of a movement, or null if he does not know it. */
 export function find(name) {
   if (typeof name !== 'string' || name === 'say' || name === 'with') return null;
+  if (name === 'say-point-right') return acts.say.point;
   if (name.startsWith('say-')) return acts.say[name.slice(4)] ?? null;
   if (name.startsWith('with-')) return acts.with;
   if (name.startsWith('gaze-')) return acts.gaze;
