@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Fintech Bilinguals · Amr review</title><meta name="robots" content="noindex,nofollow">
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.3 Arial;color:#133e40;background:#fff}
+header{display:flex;align-items:center;gap:25px;color:#fff;background:#133e40;padding:7px 12px}h1{font-size:17px;margin:0}
+nav{padding:5px}button{border:1px solid #257375;background:white;padding:7px 8px;margin:2px 3px;color:#133e40;font:inherit;cursor:pointer;border-radius:4px}button[aria-pressed=true]{color:white;background:#235e56}
+main{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}article{text-align:center;background:#fff2df;padding:9px;font-size:16px}article:nth-child(4n+2),article:nth-child(4n+3){background:#c5dcd7}
+article canvas{height:min(34vh,270px);max-width:100%;object-fit:contain;display:block;margin:auto}
+#film{width:min(100%,1440px);height:auto;display:block}pre{white-space:pre-wrap;color:#903623}
+</style><header><h1>Amr · Browser review</h1><span id="status">Loading…</span></header><nav></nav><main></main><canvas id="film" width="1440" height="800"></canvas><pre></pre>
+<script type=module>
+const status=document.querySelector('#status'),main=document.querySelector('main'),nav=document.querySelector('nav'),film=document.querySelector('#film'),log=document.querySelector('pre')
+window.addEventListener('unhandledrejection',e=>{status.textContent='Error '+e.reason;log.textContent+=e.reason.stack})
+const live=await import('/amr-live/live.js'),takes=await import('/amr-live/takes.js'),catalog=[{"slug":"fb-hello","title":"Ahlan, welcome","category":"Welcome"},{"slug":"fb-welcome-back","title":"Good to see you","category":"Welcome"},{"slug":"fb-come-in","title":"Come on in","category":"Welcome"},{"slug":"fb-ready","title":"Take your time","category":"Welcome"},{"slug":"fb-glance","title":"Over here","category":"Welcome"},{"slug":"fb-coffee","title":"Coffee break","category":"Welcome"},{"slug":"fb-easy","title":"No rush","category":"Welcome"},{"slug":"fb-eyes-up","title":"Look above","category":"Welcome"},{"slug":"fb-present-left","title":"On the left","category":"Directions"},{"slug":"fb-point-up-left","title":"Top left","category":"Directions"},{"slug":"fb-point-down-left","title":"Lower left","category":"Directions"},{"slug":"fb-point-left","title":"Previous page","category":"Directions"},{"slug":"fb-present-right","title":"On the right","category":"Directions"},{"slug":"fb-point-up-right","title":"Top right","category":"Directions"},{"slug":"fb-point-down-right","title":"Lower right","category":"Directions"},{"slug":"fb-point-right","title":"Next page","category":"Directions"},{"slug":"fb-search","title":"Take a closer look","category":"Discovery"},{"slug":"fb-no-results","title":"Try another term","category":"Discovery"},{"slug":"fb-compare","title":"Side by side","category":"Discovery"},{"slug":"fb-clue","title":"Found it","category":"Discovery"},{"slug":"fb-detail","title":"One small detail","category":"Discovery"},{"slug":"fb-two","title":"Two ideas","category":"Discovery"},{"slug":"fb-map","title":"Find your way","category":"Discovery"},{"slug":"fb-reflect","title":"Worth a thought","category":"Discovery"},{"slug":"fb-read","title":"Reading along","category":"Reading"},{"slug":"fb-hush","title":"Quiet mode","category":"Reading"},{"slug":"fb-halfway","title":"Halfway there","category":"Reading"},{"slug":"fb-reread","title":"A second look","category":"Reading"},{"slug":"fb-save","title":"Mark this page","category":"Reading"},{"slug":"fb-library","title":"Your bookshelf","category":"Reading"},{"slug":"fb-resume","title":"Right where you left off","category":"Reading"},{"slug":"fb-finished","title":"A round of applause","category":"Reading"},{"slug":"fb-host","title":"On the mic","category":"Podcast"},{"slug":"fb-guest","title":"Meet the guest","category":"Podcast"},{"slug":"fb-listen","title":"First listen","category":"Podcast"},{"slug":"fb-tune","title":"Sound check","category":"Podcast"},{"slug":"fb-immersed","title":"Lost in the story","category":"Podcast"},{"slug":"fb-pause","title":"Headphones off","category":"Podcast"},{"slug":"fb-outro","title":"Thanks for listening","category":"Podcast"},{"slug":"fb-question","title":"I’m listening","category":"Podcast"},{"slug":"fb-note","title":"Jot it down","category":"Tools"},{"slug":"fb-highlight","title":"Keep that line","category":"Tools"},{"slug":"fb-quote","title":"Read the quote","category":"Tools"},{"slug":"fb-pdf","title":"Open the PDF","category":"Tools"},{"slug":"fb-writing","title":"Draft a comment","category":"Tools"},{"slug":"fb-sent","title":"On its way","category":"Tools"},{"slug":"fb-subscribed","title":"Check your inbox","category":"Tools"},{"slug":"fb-confirmed","title":"All set","category":"Tools"},{"slug":"fb-payments","title":"Coin or card","category":"Fintech"},{"slug":"fb-receipt","title":"Check the numbers","category":"Fintech"},{"slug":"fb-bank","title":"Inside the bank","category":"Fintech"},{"slug":"fb-savings","title":"A little saved","category":"Fintech"},{"slug":"fb-chart","title":"Follow the figures","category":"Fintech"},{"slug":"fb-access","title":"The key to access","category":"Fintech"},{"slug":"fb-patience","title":"Allow a moment","category":"Fintech"},{"slug":"fb-think","title":"Consider the exception","category":"Fintech"},{"slug":"fb-thanks","title":"Shukran","category":"Community"},{"slug":"fb-cheer","title":"You got it","category":"Community"},{"slug":"fb-love","title":"Much appreciated","category":"Community"},{"slug":"fb-duck","title":"A little Agile company","category":"Community"},{"slug":"fb-laugh","title":"That made me smile","category":"Community"},{"slug":"fb-approve","title":"Nicely done","category":"Community"},{"slug":"fb-grow","title":"A new habit","category":"Community"},{"slug":"fb-wait","title":"A gentle pause","category":"Community"}];
+const groups=Array.from(new Set(catalog.map(c=>c.category)))
+const button=(s,fn)=>{let b=document.createElement('button');b.textContent=s;b.onclick=()=>{for(let x of nav.children)x.setAttribute('aria-pressed',x===b?'true':'false');fn()};nav.appendChild(b)}
+let sheets=[],page=0,epoch=0,done=0,frames=0,errors=[],ready=false
+function staticPage(k){
+ epoch++;page=k;main.style.display='none';film.style.display='block'
+ const ctx=film.getContext('2d');ctx.clearRect(0,0,1440,800)
+ for(let j=0;j<8;j++){const im=sheets[8*k+j];if(im)ctx.drawImage(im,0,j*100)}
+}
+function canvas(){let c=document.createElement('canvas');c.width=192;c.height=256;return c}
+async function play(k){
+ if(!ready)return
+ page=k;let tick=++epoch
+ main.style.display='grid';film.style.display='none';main.replaceChildren()
+ let entries=catalog.slice(8*k,8*k+8).map(({slug,title})=>{
+  let el=document.createElement('article'),c=canvas();el.append(c,title);main.appendChild(el)
+  return {slug,c}
+ })
+ for(const {slug,c} of entries){
+  if(tick!==epoch)return
+  if(!await live.prepare(slug))throw Error(slug)
+  const take=takes.sheet(slug),times=live.timing(slug).times,ctx=c.getContext('2d')
+  ctx.imageSmoothingQuality='high'
+  const show=i=>{if(tick!==epoch)return
+    const [x,y,w,h,l,t]=take.cells[i];ctx.clearRect(0,0,192,256);ctx.drawImage(take.image,x,y,w,h,l/2,t/2,w/2,h/2)
+    setTimeout(()=>show((i+1)%24),times[i]+(i===23?500:0))
+  }
+  show(0)
+ }
+}
+for(const [i,name] of groups.entries())button(name,()=>play(i))
+nav.appendChild(document.createElement('br'))
+for(const [i,name] of groups.entries())button(name+' poses',()=>staticPage(i))
+staticPage(0)
+if(!await live.open())throw Error('Renderer did not initialize')
+const stage=canvas(),p=stage.getContext('2d',{willReadFrequently:true}),actor=live.create(stage)
+const cmp=canvas(),ref=cmp.getContext('2d',{willReadFrequently:true})
+ref.imageSmoothingQuality='high'
+for(let i=0;i<64;i++){
+ const {slug}=catalog[i],entry=document.createElement('canvas');entry.width=1440;entry.height=100;let out=entry.getContext('2d')
+ out.fillStyle=i%2?'#f7ede0':'#b8d7d0';out.fillRect(0,0,1440,100);out.font='bold 12px Arial';out.fillStyle='#163437';out.fillText(slug.slice(3),3,50,94)
+ sheets.push(entry)
+ try{
+ if(!await live.prepare(slug))throw Error('Sheet unavailable')
+ const sheet=takes.sheet(slug),timing=live.timing(slug)
+ if(!sheet||sheet.cells.length!==24||timing.times.length!==24||timing.loop!==-1)throw Error('wrong count or loop')
+ let prev=null
+ for(let j=0;j<24;j++){
+ const [x,y,w,h,l,t]=sheet.cells[j]
+ ref.clearRect(0,0,192,256);ref.drawImage(sheet.image,x,y,w,h,l/2,t/2,w/2,h/2)
+ if(!actor.show(slug,j)||actor.state().shown!=='take')throw Error('fallback at '+(j+1))
+ const d=p.getImageData(0,0,192,256).data,g=ref.getImageData(0,0,192,256).data
+ let diff=0,area=0,delta=0
+ for(let q=0;q<d.length;q++){if(q%4===3&&d[q]>100)area++;diff+=Math.abs(d[q]-g[q]);if(prev)delta+=Math.abs(prev[q]-d[q])}
+ if(area<4000||diff>1024||prev&&delta<10)throw Error('pose '+(j+1)+' area '+area+' diff '+diff+' motion '+delta)
+ prev=d
+ out.drawImage(stage,20,0,152,170,97+j*56,17,56,64)
+ actor.advance(timing.times[j]);frames++
+ }
+ if(!actor.show('rest',0))throw Error('Unable to return to idle')
+ actor.advance(95)
+ done++
+ }catch(e){errors.push(slug+' '+e.message)}
+ status.textContent=done+'/64 · '+frames+'/1536 frames · '+errors.length+' errors'
+ log.textContent=errors.join('\n')
+ if(film.style.display!=='none')staticPage(page)
+}
+actor.destroy()
+ready=true
+status.textContent+=' · Complete'
+</script></html>
