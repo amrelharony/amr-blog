@@ -66,7 +66,9 @@ test('all eight mouth shapes keep the same base portrait and fit the expression 
   expect(live.ready('say-open')).toBe(true);
   actor.show('say-open');
   const webp = read('speech.webp');
-  expect([webp.readUIntLE(24, 3) + 1, webp.readUIntLE(27, 3) + 1]).toEqual([4 * 232, 4 * 128]);
+  const { default: sharp } = await import('sharp');
+  const { width, height } = await sharp(webp).metadata();
+  expect([width, height]).toEqual([4 * 232, 5 * 128]);
   for (const [i, shape] of ['smile', 'eh', 'ah', 'oh', 'oo', 'ee', 'f', 'm'].entries()) {
     draws.length = 0;
     actor.mouth('mouth-' + shape, false);
@@ -99,5 +101,40 @@ test('a failed optional download keeps the original speaker and does not retry f
     expect(actor.state().speaker).toBeUndefined();
   }
   expect(decode).toHaveBeenCalledTimes(1);
+});
+
+test('externally timed narration can speak on beat zero even with a cached drawn gesture', async () => {
+  const { live, actor, draws } = await player();
+  const native = { take: false };
+  const names = ['say-two', 'say-three', 'say-clap', 'say-point'];
+  for (const name of names) {
+    expect(await live.prepare(name, native)).toBe(true);
+    expect(live.ready(name)).toBe(false);
+  }
+  for (const name of names) {
+    expect(await live.prepare(name)).toBe(true);
+    expect(live.timing(name).loop).toBeGreaterThan(0);
+    expect(live.timing(name, native).loop).toBe(0);
+    for (const leftDock of [true, false]) {
+      actor.toward(leftDock);
+      actor.show(name, 0, native);
+      expect(actor.state().shown).toBe('live');
+      draws.length = 0;
+      actor.mouth('mouth-ah', true);
+      actor.paint();
+      expect(draws.some(([file]) => file === 'speech.webp')).toBe(true);
+      actor.show('rest');
+    }
+  }
+});
+
+test('digits and unfamiliar words move the mouth while punctuation stays silent', async () => {
+  const { mouths, mouthOf } = await import('../public/amr-live/acts.js');
+  for (const word of ['42%', '٣', 'بخ', '銀行']) {
+    const poses = mouths(word).map(shape => mouthOf(shape, false));
+    expect(new Set(poses).size).toBeGreaterThan(1);
+    expect(poses).not.toContain(0);
+  }
+  for (const pause of ['', ' ', '…', '،', '%', '—']) expect(mouths(pause)).toEqual([]);
 });
 

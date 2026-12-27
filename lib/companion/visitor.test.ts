@@ -50,7 +50,7 @@ test("the long pause lands before the fingers curl or the arm retracts", () => {
 });
 
 test("spoken gestures show the intended drawing once and loop only the talking poses", () => {
-  const poses = { "say-two": "voice#1", "say-three": "voice#3", "say-clap": "voice#7", "say-point": "fb-point-left#14" };
+  const poses = { "say-two": "voice#1", "say-three": "voice#3", "say-clap": "voice#7", "say-point": "fb-point-left#14", "say-point-right": "fb-point-right#17" };
   for (const [key, pose] of Object.entries(poses)) {
     const lines = (takes as Record<string, string[]>)[key];
     const loop = (again as Record<string, number>)[key];
@@ -58,6 +58,16 @@ test("spoken gestures show the intended drawing once and loop only the talking p
     expect(lines.slice(0, loop).every(line => whole(line) && cue(line).move === 0)).toBe(true);
     expect(lines.slice(loop).length).toBeGreaterThan(0);
     expect(lines.slice(loop).some(whole)).toBe(false);
+  }
+});
+
+test("each spoken point relaxes the fingers and lowers the wrist before speech", () => {
+  for (const [key, sheet] of [["say-point", "fb-point-left"], ["say-point-right", "fb-point-right"]] as const) {
+    const lead = takes[key].slice(0, (again as Record<string, number>)[key]).map(cue);
+    const frames = lead.filter(row => row.sheet === sheet);
+    expect(frames.slice(-6).map(row => row.cell + 1)).toEqual([18, 19, 20, 21, 22, 23]);
+    expect(lead.at(-1)?.sheet).toBe("pocket");
+    expect(lead.reduce((ms, row) => ms + row.time, 0)).toBeLessThan(1400);
   }
 });
 

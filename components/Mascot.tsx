@@ -44,7 +44,9 @@ export type Thrown = "paper" | "link" | "book";
 export type Side = "left" | "right";
 export interface AmrController {
   setOpen(open: boolean): void;
-  react(reaction: Reaction): void;
+  react(reaction: Reaction, options?: { narration?: boolean }): void;
+  /** A drawn gesture has finished and the mouth can follow the first word. */
+  speechReady?(reaction: Reaction): boolean;
   /** Plays a reaction if this is a moment for it, and tells whether it was. `thrown` flies to him from the pointer first. */
   perform?(reaction: Reaction, direct: boolean, thrown?: Thrown): boolean;
   /** Another page is opened: he leaves on his skateboard, and rolls in again when it is there. */
@@ -161,7 +163,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=fb-portrait-12" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
+      <Script src="/amr-sprite.js?v=fb-portrait-13" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
       <button
         lang="en" dir="ltr"
         className="amr-launcher"

@@ -3,9 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import Link from "next/link";
 import { PICK, SEARCH, WALK } from "./CompanionBubble";
 import type { AmrController, Reaction } from "./Mascot";
-import { gestureFor, type Gesture } from "@/lib/companion/gestures";
-import { createTalker, type Talker } from "@/lib/companion/talker";
-import { thingFor, type Thing } from "@/lib/companion/things";
+import { animateReply, createTalker, type Talker } from "@/lib/companion/talker";
 import { answerTo, articleChoices, mentions, NEEDS_GLOSSARY, siteChoices, spokenOf, type Answer, type Choice, type Found, type Page, type Topic } from "@/lib/companion/topics";
 import type { SearchResponse } from "@/lib/search";
 
@@ -201,35 +199,10 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
   const [voice, setVoice] = useState<{ talker: Talker; ending: Reaction } | null>(null);
   useEffect(() => {
     if (!voice) return;
-    let gesture: Gesture | undefined, thing: Thing | null = null, line = 0;
-    // First his finger goes up: he has it. Then he begins.
-    let pause = 3;
-    inline.current?.react("idea");
-    const timer = window.setInterval(() => {
-      if (pause-- > 0) return;
-      const amr = inline.current, said = voice.talker.next();
-      if (said?.sentence) {
-        const next = thingFor(said.sentence, thing);
-        // One object for a while, and then his hands again.
-        if (next && line % 2 === 0) {
-          thing = next;
-          amr?.react(`with-${next}`);
-        } else {
-          gesture = gestureFor(said.sentence, line, gesture);
-          amr?.react(`say-${gesture}`);
-        }
-        line++;
-      }
-      if (said) amr?.speak?.(said.word);
-      else {
-        amr?.react(voice.ending);
-        setVoice(null);
-      }
-    }, 210);
-    return () => {
-      window.clearInterval(timer);
-      inline.current?.speak?.();
-    };
+    return animateReply(voice.talker, () => inline.current, () => {
+      inline.current?.react(voice.ending);
+      setVoice(null);
+    });
   }, [voice]);
 
   // He looks at whoever he talks to, and now and then at the conversation beside him.

@@ -58,7 +58,14 @@ export default function Presenter({ ref, title, kind, at, count, minutes, back, 
   const timers = useRef<number[]>([]);
   const [aside, setAside] = useState<Aside | null>(null);
 
-  useImperativeHandle(ref, () => ({ speak: (word) => amr.current?.speak?.(word) }), []);
+  useImperativeHandle(ref, () => ({
+    speak(word) {
+      // A recording can report the first word in the same tick as its start.
+      // Give it a speaking face before React commits the sentence gesture.
+      if (!talking && word) amr.current?.react("say-open", { narration: true });
+      amr.current?.speak?.(word);
+    },
+  }), [talking]);
   const later = useCallback((wait: number, act: () => void) => { timers.current.push(window.setTimeout(act, wait)); }, []);
   const still = useCallback(() => {
     timers.current.forEach((timer) => window.clearTimeout(timer));
@@ -157,16 +164,16 @@ export default function Presenter({ ref, title, kind, at, count, minutes, back, 
     const thing = rested ? thingFor(saying, held?.thing) : null;
     if (thing) {
       holds.current = { thing, line };
-      amr.current?.react(`with-${thing}`);
+      amr.current?.react(`with-${thing}`, { narration: true });
     } else {
       hands.current = gestureFor(saying, line, hands.current);
-      amr.current?.react(`say-${hands.current}`);
+      amr.current?.react(`say-${hands.current}`, { narration: true });
     }
     // A long sentence is not said with one gesture.
     let more = line;
     const timer = window.setInterval(() => {
       hands.current = gestureFor("", ++more, hands.current);
-      amr.current?.react(`say-${hands.current}`);
+      amr.current?.react(`say-${hands.current}`, { narration: true });
     }, 3600);
     return () => window.clearInterval(timer);
     // The sentence decides, and a page that turns during one does not start it again.

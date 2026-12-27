@@ -819,7 +819,7 @@
     let side = directed && saved('localStorage',sideKey)==='left' ? 'left' : given;
     let mood=null; // What he goes back to instead of resting.
     const lasting=new Set();
-    let lip, lipTimer;
+    let lip, lipTimer, narration;
     let moving=false, trip=0, stride, after=null, drag=null, home=side, homeTimer;
     let onward=null, gone=null, wind, windTimer, asked=-Infinity;
     if (directed) {
@@ -841,7 +841,7 @@
     // Let a fresh glance replace that greeting, never an intentional gesture.
     let greetingSequence = -1;
     const canLook = () => available() && pose!==mood || sequence===greetingSequence;
-    const url = file => new URL(file+'.webp?v='+(['../amr-live/poster',film+'carry','life/errands'].includes(file)?'fb-portrait-12':'portrait-279'),folder).href;
+    const url = file => new URL(file+'.webp?v='+(['../amr-live/poster',film+'carry','life/errands'].includes(file)?'fb-portrait-13':'portrait-279'),folder).href;
     function load(file) {
       if (!cache.has(file)) {
         const image = new Image();
@@ -873,7 +873,7 @@
     async function loadFigure() {
       if (quiet() || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=fb-portrait-12',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=fb-portrait-13',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || quiet()) return;
@@ -1118,10 +1118,13 @@
     // for a wink. A new press, look, scroll or dialog takes priority.
     async function finishBird(id) {
       await play('rest');
-      if (sequence!==id+1 || !calm() || !rig || sprite.dataset.skeleton!=='active' ||
-          sprite.querySelector('canvas')?.width!==192) return;
+      if (sequence!==id+1 || !calm()) return;
+      if (!puppet && (!rig || sprite.dataset.skeleton!=='active' ||
+          sprite.querySelector('canvas')?.width!==192)) return;
+      const settled=performance.now();
       beatTimer=setTimeout(()=>{
-        if (sequence===id+1 && calm() && cache.has('amr-character')) react('wink');
+        if (sequence===id+1 && calm() && looked.at<=settled &&
+            (puppet ? joints.ready('wink') : cache.has('amr-character'))) react('wink');
       },180);
     }
     /** What he does once he is on his feet, and whether the sheets he always needs were asked for. */
@@ -1134,8 +1137,12 @@
         first=looping.get(mood);
         resumed=true;
       }
-      if (name==='wink' && (quiet() || !(frame?.file==='amr-gaze' && frame.slot===4 ||
-          frame?.file==='life/physical' && frame.slot===3))) return;
+      if (name==='wink') {
+        const face=puppet?.state();
+        const forward=face ? face.shown==='attention' && face.cell===0 :
+          frame?.file==='amr-gaze' && frame.slot===4 || frame?.file==='life/physical' && frame.slot===3;
+        if (quiet() || !forward) return;
+      }
       // To the side where the page is.
       if (name==='turned') name='turned-to';
       if (onward?.after!==name) onward=null;
@@ -1145,7 +1152,7 @@
       if (name==='gaze' && puppet && seated.has(frame?.name)) return;
       // These two are for someone who sits.
       if (puppet && !seated.has(frame?.name)) name={turn:'leaf',chuckle:'laugh'}[name] ?? name;
-      if (puppet && seated.has(frame?.name) && !seated.has(name) && !urgent.has(name) && !quiet() && !hold && !moving && joints.ready('standup')) {
+      if (puppet && name!==narration && seated.has(frame?.name) && !seated.has(name) && !urgent.has(name) && !quiet() && !hold && !moving && joints.ready('standup')) {
         rising=name;
         name='standup';
       } else if (name!=='standup') rising='';
@@ -1180,8 +1187,13 @@
         eloquent=true;
         whenIdle(()=>{ if (!disposed) joints.fetchAhead(speech.map(speechMotion)); });
       }
-      const motion = speechMotion(name);
-      if (puppet && !quiet() && joints.played(motion) && !joints.ready(motion)) {
+      // An article's audio is already running. Use the matching native poses
+      // immediately so no prerendered gesture masks the narrator's words.
+      const clocked = name===narration;
+      const motion = clocked ? name : speechMotion(name);
+      if (puppet && !quiet() && clocked) {
+        joints.prepare(motion,{take:false});
+      } else if (puppet && !quiet() && joints.played(motion) && !joints.ready(motion)) {
         // His drawn sheet for this is still on its way. Without it he does something alike with what is here.
         await Promise.race([joints.prepare(motion),new Promise(done=>setTimeout(done,visitor || drawnSpeech.includes(name) ? 2400 : PATIENCE))]);
         if (id!==sequence || !live()) return;
@@ -1191,7 +1203,7 @@
           return play('rest');
         }
       }
-      const act = living(name) ? joints.timing(motion) : null;
+      const act = living(name) ? joints.timing(motion,{take:!clocked}) : null;
       if (act) {
         file='live'; timing=act.times; order=timing.map((_,i)=>i); still=act.hold;
         if (resumed) first=Math.max(0,act.loop);
@@ -1290,7 +1302,10 @@
         return;
       }
       if (file==='amr-gaze' && image) gazeImage=image;
-      if (name==='bird' && rig && !quiet()) load('amr-character');
+      if (name==='bird' && !quiet()) {
+        if (puppet && !slow()) joints.prepare('wink');
+        else if (rig) load('amr-character');
+      }
       if (contact && image) contact.painted=true;
       if (!frame) sprite.textContent='';
       // Give the new sheet a head start. If it stalls, paint the current beat
@@ -1338,7 +1353,7 @@
           else if (!quiet() && again>=0) paint(again);
           // What he holds stays up while he talks about it.
           else if (!quiet() && lip!==undefined && speaks(name)) paint(0);
-          else if (name==='bird' && !act && !quiet()) finishBird(id);
+          else if (name==='bird' && !onward && !quiet()) finishBird(id);
           else if (onward && !quiet()) {
             const [next,...more]=onward.names;
             onward=more.length ? {after:next,names:more} : null;
@@ -1352,7 +1367,7 @@
       }
       paint(quiet()?0:first);
     }
-    function react(name) {
+    function react(name,options) {
       if (Object.hasOwn(visitorFallback,name) && !quiet() && !slow() && !disposed && !drag && !moving && live() && waiting()) {
         // Arrival and early search can precede the 8 s idle download by several seconds.
         // play records the latest request; loadFigure replays just that one.
@@ -1362,6 +1377,8 @@
       }
       if (Object.hasOwn(visitorFallback, name) && (!puppet || quiet() || slow() || !joints.supports(name))) name = visitorFallback[name];
       if (disposed || !(name==='turned' || Object.hasOwn(clips,name) || typeof name==='string' && namedPose.test(name) || living(name))) return;
+      const previous=narration;
+      narration=options?.narration && speaks(name) ? name : undefined;
       // Chat can update before the first intersection callback. Do not let
       // a scheduled greeting interrupt a reply or a listening gesture.
       if (inline && !visible && !open && !document.hidden) {
@@ -1370,7 +1387,7 @@
       }
       if (drag) return;
       if (moving) { after=name; return; }
-      if (live() && (name!==pose || name==='rest')) {
+      if (live() && (name!==pose || name==='rest' || previous!==narration)) {
         if (inline) { clearTimeout(greetTimer); greeted=true; }
         clearTimeout(gazeTimer); clearTimeout(trailingGaze); trailingGaze=undefined;
         gazeSlot=4;
@@ -1498,6 +1515,12 @@
       mood=Object.keys(moods).find(key=>lasting.has(key)) ?? null;
       if (mood===before || !onStage() || hold || drag || moving) return;
       if (!pose || available() || pose===before || mood==='headphones') react(mood || 'rest');
+    }
+    /** Chat can wait for the actual gesture handoff, even when the sheet arrived late. */
+    function speechReady(name) {
+      if (pendingReaction===name && !disposed && !quiet() && !document.hidden) return false;
+      if (!live() || quiet() || (!puppet && !waiting()) || (name!==pose && name!==rising)) return true;
+      return !!puppet && frame?.name===name && puppet.state().shown==='live';
     }
     /** Moves his mouth through a word that is being read. Without one he stops talking. */
     function speak(word) {
@@ -2189,7 +2212,7 @@
       if (pendingReaction) {
         const next=pendingReaction;
         pendingReaction=undefined;
-        react(next);
+        react(next,{narration:next===narration});
       } else play('rest');
       if (!greeted && !quiet() && !directed) {
         greetTimer=setTimeout(()=>{
@@ -2342,7 +2365,7 @@
       const name=replyPose(question);
       if (name) preload(name);
     }
-    const controller={react,perform,settle,speak,moveTo:next=>walkTo(next,true),side:()=>side,
+    const controller={react,perform,settle,speak,speechReady,moveTo:next=>walkTo(next,true),side:()=>side,
       prepareReply,rehearse,depart,arrive,setOpen,setAway,look:lookTo,enableMotion,disableMotion,motionStatus,markOffered,destroy};
     mounted.set(host,controller);
     if (!inline) announceMotion();

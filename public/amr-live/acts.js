@@ -332,6 +332,8 @@ export function mouths(word) {
     if (found && shapes.at(-1) !== found) shapes.push(found);
     i += size;
   }
+  // A number or an unfamiliar spelling still takes a beat to say. Punctuation stays silent.
+  if (!shapes.length && /[\p{L}\p{N}]/u.test(letters)) return ['mouth-eh', 'mouth-ah'];
   // Nobody moves his lips for every letter.
   return shapes.length > 5 ? shapes.filter((shape, i) => i % 2 === 0 || shape === 'mouth-m') : shapes;
 }
