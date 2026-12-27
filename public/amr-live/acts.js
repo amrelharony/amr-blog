@@ -182,8 +182,8 @@ acts.say = {
   open: ['900 soft smile', '1400 open front roll:2', '1200 soft to', '1300 open smile roll:-2', '900 low front', '1300 soft to roll:2', '1200 open front'],
   point: ['1000 chat to', '1400 . front roll:2', '1200 offer to', '1300 chat smile', '1200 soft front roll:-2', '1300 chat to'],
   up: ['1100 finger front', '1300 . grin roll:-2', '1100 count to', '1200 finger front roll:3', '1300 soft smile'],
-  two: ['1100 count front', '1200 finger smile roll:-2', '1200 open to', '1300 soft front'],
-  three: ['1100 finger front', '1200 count smile roll:2', '1200 open front', '1300 soft to'],
+  two: ['1100 soft front', '1200 open smile roll:-2', '1200 open to', '1300 soft front'],
+  three: ['1100 open front', '1200 soft smile roll:2', '1200 open front', '1300 soft to'],
   small: ['1200 join eye-down', '1300 . front roll:3', '1300 soft smile'],
   grow: ['900 low front', '1300 open grin', '1200 soft to', '1400 open front roll:-3'],
   care: ['1200 open worry-to', '1300 join front roll:3', '1300 heart front', '1200 fold to'],
@@ -192,7 +192,7 @@ acts.say = {
   calm: ['1300 fold front', '1400 . closed roll:3', '1300 join to', '1300 fold smile'],
   firm: ['1000 fist front', '1100 thumb front', '1200 soft to', '1300 fist front roll:-2'],
   jacket: ['1200 belly front', '1300 heart smile', '1300 soft to'],
-  clap: ['1000 join grin', '1100 fold front', '1200 open grin', '1200 soft to'],
+  clap: ['1000 open grin', '1100 soft front', '1200 open grin', '1200 soft to'],
   easy: ['1500 shift front', '1400 . to', '1500 fold smile', '1400 lean front'],
   down: ['1100 offer down-to', '1300 . front', '1200 chat to', '1300 soft front']
 };

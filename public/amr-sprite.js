@@ -177,7 +177,8 @@
   // and he waits this many milliseconds for one before he does something alike with what is here.
   const sheets = ['listen','wave','approve','tell'];
   // And those for someone he talks to, in the order in which he will probably need them.
-  const speech = ['say-open','say-point','with-card','say-up','say-heart','say-ask','say-firm','say-calm'];
+  const drawnSpeech = ['say-point','say-two','say-three','say-clap'];
+  const speech = ['say-open',...drawnSpeech,'with-card','say-up','say-heart','say-ask','say-firm','say-calm'];
   const PATIENCE = 260;
   const whenIdle = work => window.requestIdleCallback ? requestIdleCallback(work,{timeout:6000}) : setTimeout(work,2500);
   // Drawn toward the page from the right side of the screen.
@@ -839,7 +840,7 @@
     // Let a fresh glance replace that greeting, never an intentional gesture.
     let greetingSequence = -1;
     const canLook = () => available() && pose!==mood || sequence===greetingSequence;
-    const url = file => new URL(file+'.webp?v='+(file==='../amr-live/poster'?'fb-portrait-10':'portrait-279'),folder).href;
+    const url = file => new URL(file+'.webp?v='+(['../amr-live/poster',film+'carry','life/errands'].includes(file)?'fb-portrait-11':'portrait-279'),folder).href;
     function load(file) {
       if (!cache.has(file)) {
         const image = new Image();
@@ -871,7 +872,7 @@
     async function loadFigure() {
       if (quiet() || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=fb-portrait-10',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=fb-portrait-11',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || quiet()) return;
@@ -1007,7 +1008,8 @@
       sprite.dataset.frame = key;
       sprite.dataset.pose = figure.dataset.pose = name;
       // Of his sheets those that look at the page are drawn for the right side. His own body turns to it by itself.
-      const mirror = name==='walk' ? heading<0 && !puppet : side==='left' && (puppet ? sided.has(name) && (file!=='live' || !!state.take) : inline || sided.has(name));
+      const onSheet = file!=='live' || (state.take && (!drawnSpeech.includes(name) || (name==='say-point' && joints.drawnBeat(name,slot))));
+      const mirror = name==='walk' ? heading<0 && !puppet : side==='left' && (puppet ? sided.has(name) && onSheet : inline || sided.has(name));
       if (puppet && facing!==(mirror?-1:1)) puppet.flip();
       sprite.style.transform = 'translateX(-50%)'+(mirror?' scaleX(-1)':'');
       present(name,mirror,slot);
@@ -1178,7 +1180,7 @@
       }
       if (puppet && !quiet() && joints.played(name) && !joints.ready(name)) {
         // His drawn sheet for this is still on its way. Without it he does something alike with what is here.
-        await Promise.race([joints.prepare(name),new Promise(done=>setTimeout(done,visitor?2400:PATIENCE))]);
+        await Promise.race([joints.prepare(name),new Promise(done=>setTimeout(done,visitor || drawnSpeech.includes(name) ? 2400 : PATIENCE))]);
         if (id!==sequence || !live()) return;
         // Avoid switching his face while waiting for a slow or unavailable sheet.
         if (visitor && !joints.ready(name)) {

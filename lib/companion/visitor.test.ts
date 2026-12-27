@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { takes, cue } from "../../public/amr-live/takes.js";
+import { takes, cue, again, keeps, whole } from "../../public/amr-live/takes.js";
 import { createDirector } from "./director";
 import { visitorReaction, withVisitorTarget } from "./visitor";
 
@@ -25,12 +25,39 @@ test("every visitor reaction uses each of its 24 drawings once, without blending
   expect(entries).toHaveLength(64);
   for (const [key, beats] of entries) {
     expect(data[key].cells).toHaveLength(24);
-    expect(beats).toHaveLength(24);
-    for (const [i, line] of beats.entries()) {
+    const pocket = ["fb-point-right", "fb-point-up-right", "fb-point-down-right", "fb-present-right", "fb-ready", "fb-reflect"].includes(key);
+    const core = pocket ? beats.slice(5, -5) : beats;
+    if (pocket) {
+      const lead = beats.slice(0, 5).concat(beats.slice(-5)).map(cue);
+      expect(lead.map(frame => frame.cell + 1)).toEqual([1, 2, 4, 5, 7, 8, 6, 4, 3, 1]);
+      expect(lead.every(frame => frame.sheet === "pocket" && frame.move === 0 && frame.time >= 50)).toBe(true);
+    }
+    expect(core).toHaveLength(24);
+    for (const [i, line] of core.entries()) {
       const frame = cue(line);
       expect([frame.sheet, frame.cell, frame.move]).toEqual([key, i, 0]);
       expect(frame.time).toBeGreaterThanOrEqual(50);
     }
+  }
+});
+
+test("the long pause lands before the fingers curl or the arm retracts", () => {
+  for (const [key, number] of [["fb-two", 13], ["fb-point-down-right", 14]] as const) {
+    const frames = takes[key].map(cue).filter(frame => frame.sheet === key);
+    expect(frames[number - 1].time).toBe(160);
+    expect(frames[16].time).toBeLessThan(70);
+  }
+});
+
+test("spoken gestures show the intended drawing once and loop only the talking poses", () => {
+  const poses = { "say-two": "voice#1", "say-three": "voice#3", "say-clap": "voice#7", "say-point": "fb-point-left#14" };
+  for (const [key, pose] of Object.entries(poses)) {
+    const lines = (takes as Record<string, string[]>)[key];
+    const loop = (again as Record<string, number>)[key];
+    expect(lines[(keeps as Record<string, number>)[key]].split(" ")[0]).toBe(pose);
+    expect(lines.slice(0, loop).every(line => whole(line) && cue(line).move === 0)).toBe(true);
+    expect(lines.slice(loop).length).toBeGreaterThan(0);
+    expect(lines.slice(loop).some(whole)).toBe(false);
   }
 });
 

@@ -3,8 +3,8 @@
 // is a picture of its own that lies on it and turns, speaks and blinks by itself.
 // amr-sprite.js decides what he does and when, acts.js which pictures that takes, and this file shows them.
 // Measures are units of the 192 × 256 stage. Left and right are those of the screen.
-import { takes, keeps, again, cue, whole as drawnWhole, sheet as drawn, known as movement, has, ready as sheetsReady, prepare as fetchTake } from './takes.js?v=fb-portrait-10';
-import { acts, alias, beat, bodyFor, find, free, gallery, headFor, holds, loops, mouthOf, mouths } from './acts.js?v=fb-portrait-10';
+import { takes, keeps, again, cue, whole as drawnWhole, sheet as drawn, known as movement, has, ready as sheetsReady, prepare as fetchTake } from './takes.js?v=fb-portrait-11';
+import { acts, alias, beat, bodyFor, find, free, gallery, headFor, holds, loops, mouthOf, mouths } from './acts.js?v=fb-portrait-11';
 export * from './wind.js';
 export { acts, alias, beat, gallery, mouths };
 /** Where he holds on to an edge while he climbs, as a share of the height of his stage. And where these files are. */
@@ -65,6 +65,9 @@ function read(data) {
   figure = { ...data, faces: heads, rows };
 }
 
+// The complete drawings include hand and face transitions. A crossfade would show two poses at once.
+const completeDrawing = name => name.startsWith('fb-') || name === 'voice' || name === 'pocket' || name === 'applause';
+export const drawnBeat = (name, index) => has(name) && drawnWhole(takes[name][index] ?? '');
 const bodyFile = clip => `body-${clip}`;
 const HEAD_FILES = { turnr: 'turns', turnl: 'turns', eyes: 'face', smile: 'face', nod: 'face', talk: 'talk', talkr: 'talk', talkl: 'talk', talkd: 'talk-down', talkdl: 'talk-down', talkdr: 'talk-down', lookr: 'feel', lookl: 'feel', think: 'think', upl: 'think' };
 /** The files that a movement needs, and what it would like to have for his face. */
@@ -169,6 +172,7 @@ export function create(canvas, feel = () => null) {
   let want = ['', 0], wag = '', wagged = 0, nods = 0, nodding = 0, hopping = 0, blinking = -1, blinkAt = clock + 1.5;
   let look = null, lookUntil = 0, wander = null, glanceAt = clock + 3, shiftAt = clock + 5, lip = null, stress = 0, faceless = false;
   let steps = 0, pace = 0, portrait = null, take = null;
+  let activeSheets = null;
 
   /** As many pixels as the 256 units of his height get. */
   function size(pixels) { if (fine !== pixels) { fine = pixels; fit(stage, true); if (started) paint(); } }
@@ -182,7 +186,7 @@ export function create(canvas, feel = () => null) {
   }
   /** Keeps what he looks like now, which gives way to what comes next. */
   function keep(time) {
-    if (shown === 'take' && take?.sheet.name.startsWith('fb-')) { fade = 1; ghostStage = null; return; }
+    if (shown === 'take' && completeDrawing(take?.sheet.name ?? '')) { fade = 1; ghostStage = null; return; }
     if (still || !started || !canvas.width) return;
     clear(ghost, canvas.width, canvas.height);
     if (flipped) { ghost.pen.translate(canvas.width, 0); ghost.pen.scale(-1, 1); }
@@ -214,6 +218,7 @@ export function create(canvas, feel = () => null) {
     if (cell !== take.cell) { take.cell = cell; paint(); }
   }
   function show(next, index = 0, options = {}) {
+    if (name !== next || options.take === false) activeSheets = null;
     if (next === 'walk') { name = next; fetchFile('walk'); walk(STRIDE); flipped = false; return true; }
     still = !!options.still;
     if (['rest', 'gaze', 'blink', 'follow'].includes(next) && sheetsReady('attention')) {
@@ -228,10 +233,16 @@ export function create(canvas, feel = () => null) {
       paint();
       return true;
     }
-    // A different visible player may have filled the four-sheet cache.
-    // Finish the current reaction from the decoded sheet that's already on screen.
-    const continuing = shown === 'take' && next.startsWith('fb-') && take.sheet.name === next;
-    const mixed = (continuing || drawnReady(next)) && options.take !== false;
+    // A second player can fill the shared cache during a lead-in. Keep this player's
+    // drawings until the action ends, including sheets needed after a transition.
+    const mixed = options.take !== false && (activeSheets !== null || drawnReady(next));
+    if (mixed && !activeSheets) {
+      activeSheets = new Map();
+      for (const line of takes[movement(next)]) if (drawnWhole(line)) {
+        const key = cue(line).sheet;
+        if (!activeSheets.has(key)) activeSheets.set(key, drawn(key));
+      }
+    }
     const act = mixed ? takes[movement(next)] : find(next);
     if (!act) return false;
     if (mixed && drawnWhole(act[Math.min(index, act.length - 1)])) { playTake(next, act[Math.min(index, act.length - 1)]); flipped = false; return true; }
@@ -276,11 +287,11 @@ export function create(canvas, feel = () => null) {
   }
   function playTake(next, picture) {
     const line = cue(picture);
-    const sheet = drawn(line.sheet) ?? (take?.sheet.name === line.sheet ? take.sheet : null);
+    const sheet = activeSheets.get(line.sheet);
     const same = shown === 'take' && take.sheet === sheet;
     if (same && take.cell === line.cell && !flipped) { name = next; return; }
     // The visitor sheets already include the in-between drawings. Blending can double hands and expressions.
-    const complete = line.sheet.startsWith('fb-');
+    const complete = completeDrawing(line.sheet);
     if (complete) { fade = 1; ghostStage = null; }
     else keep(same ? clamp(line.move / 1000 * .4, .03, .08) : .06);
     // His weight comes down with him.
@@ -291,6 +302,7 @@ export function create(canvas, feel = () => null) {
   }
   /** Walks at a speed in units a second, or puts him at a place of his stride, for a page that moves him. */
   function walk(speed, at) {
+    activeSheets = null;
     const first = shown !== 'walk';
     if (first) { keep(.12); shown = 'walk'; started = true; portrait = take = null; steps = STRIDE * OFF; }
     pace = speed;
@@ -327,7 +339,7 @@ export function create(canvas, feel = () => null) {
     clock += dt;
     if (shown === 'attention') { attention(); return; }
     // A whole visitor frame is already painted by show(). Don't repaint a static image at 60 Hz.
-    if (shown === 'take' && take.sheet.name.startsWith('fb-')) return;
+    if (shown === 'take' && completeDrawing(take.sheet.name)) return;
     tilt = feel();
     if (fade < 1) fade = Math.min(1, fade + dt / fadeTime);
     if (shown === 'walk') steps += pace * dt;
@@ -461,7 +473,7 @@ export function create(canvas, feel = () => null) {
     } else if (shown === 'take' || shown === 'attention') {
       const { image, cells, stage: [left, top] } = take.sheet, [x, y, w, h, dx, dy] = cells[take.cell];
       // Keep the exported shoe baseline and embedded facial motion intact.
-      if (take.sheet.name.startsWith('fb-')) {
+      if (completeDrawing(take.sheet.name)) {
         pen.drawImage(image, x, y, w, h, left + dx / 2, top + dy / 2, w / 2, h / 2);
         return;
       }
