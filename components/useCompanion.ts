@@ -259,6 +259,11 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
     }, passive);
 
     // The links and forms of the page that no component of ours stands behind.
+    // Outside players don't report completion. Only react to opening the exercise.
+    document.addEventListener("toggle", (event) => {
+      if (location.pathname === "/podcast" && event.target instanceof HTMLDetailsElement &&
+        event.target.id === "data-quality" && event.target.open) tell({ type: "podcast-exercise" });
+    }, { capture: true, signal });
     document.addEventListener("click", (event) => {
       const target = event.target as Element, link = target.closest?.<HTMLAnchorElement>("a[href]");
       if (target.closest?.("a.lb-share-icon")) tell({ type: "shared" });

@@ -3,8 +3,8 @@
 // is a picture of its own that lies on it and turns, speaks and blinks by itself.
 // amr-sprite.js decides what he does and when, acts.js which pictures that takes, and this file shows them.
 // Measures are units of the 192 × 256 stage. Left and right are those of the screen.
-import { takes, keeps, again, cue, whole as drawnWhole, sheet as drawn, known as movement, has, ready as sheetsReady, prepare as fetchTake } from './takes.js';
-import { acts, alias, beat, bodyFor, find, free, gallery, headFor, holds, loops, mouthOf, mouths } from './acts.js';
+import { takes, keeps, again, cue, whole as drawnWhole, sheet as drawn, known as movement, has, ready as sheetsReady, prepare as fetchTake } from './takes.js?v=fb-portrait-10';
+import { acts, alias, beat, bodyFor, find, free, gallery, headFor, holds, loops, mouthOf, mouths } from './acts.js?v=fb-portrait-10';
 export * from './wind.js';
 export { acts, alias, beat, gallery, mouths };
 /** Where he holds on to an edge while he climbs, as a share of the height of his stage. And where these files are. */
@@ -48,6 +48,8 @@ export function open() {
     const [data, ...first] = await Promise.all([fetch(new URL('figure.json', HERE).href).then(answer => answer.ok ? answer.json() : Promise.reject(Error('figure'))), ...FIRST.map(fetchFile)]);
     if (!first.every(Boolean) || !document.createElement('canvas').getContext('2d')) return false;
     read(data);
+    // The small poster stays visible while his matching full-body gaze sheet loads.
+    if (!navigator.connection?.saveData && !/2g|3g/.test(navigator.connection?.effectiveType ?? '')) await fetchTake('attention');
     // On a slow connection the rest comes when it is needed.
     if (!/2g|3g/.test(navigator.connection?.effectiveType ?? '')) Promise.all(SOON.map(fetchFile));
     return true;
@@ -169,7 +171,7 @@ export function create(canvas, feel = () => null) {
   let steps = 0, pace = 0, portrait = null, take = null;
 
   /** As many pixels as the 256 units of his height get. */
-  function size(pixels) { if (fine !== pixels) { fine = pixels; fit(stage, true); } }
+  function size(pixels) { if (fine !== pixels) { fine = pixels; fit(stage, true); if (started) paint(); } }
   /** Shows more of what is around him, or only him again. */
   function fit(next, anew) {
     if (!anew && next.every((v, i) => v === stage[i])) return;
@@ -188,10 +190,49 @@ export function create(canvas, feel = () => null) {
     ghostStage = flipped ? [2 * MIDDLE - stage[0] - stage[2] + 4, stage[1], stage[2], stage[3]] : stage; fade = 0; fadeTime = time;
   }
 
+  // Each row contains complete photographs. Move through adjacent poses and
+  // come back to the common forward pose before turning in another direction.
+  let gazeRow = 0, gazeStep = 0, nextCell = 0;
+  function attention() {
+    if (clock < nextCell || still) return;
+    if (clock >= lookUntil) look = null;
+    const { x, y } = look ?? { x: 0, y: 0 };
+    const down = y > .23 && y > Math.abs(x) * .8;
+    const row = down ? 3 : x < -.12 ? 1 : x > .12 ? 2 : 0;
+    const goal = down ? Math.min(5, Math.ceil(y * 5)) :
+      row ? (y < -.45 ? 5 : Math.min(3, Math.ceil(Math.abs(x) * 3))) : 0;
+    if (!gazeStep) gazeRow = row;
+    if (gazeRow) {
+      gazeStep += Math.sign((row === gazeRow ? goal : 0) - gazeStep);
+      nextCell = clock + .054;
+    } else if (gazeStep || clock >= blinkAt) {
+      gazeStep = (gazeStep + 1) % 6;
+      nextCell = clock + .034;
+      blinkAt = clock + between(3.5, 7);
+    }
+    const cell = gazeStep ? gazeRow * 6 + gazeStep : 0;
+    if (cell !== take.cell) { take.cell = cell; paint(); }
+  }
   function show(next, index = 0, options = {}) {
     if (next === 'walk') { name = next; fetchFile('walk'); walk(STRIDE); flipped = false; return true; }
     still = !!options.still;
-    const mixed = drawnReady(next) && options.take !== false, act = mixed ? takes[movement(next)] : find(next);
+    if (['rest', 'gaze', 'blink', 'follow'].includes(next) && sheetsReady('attention')) {
+      if (shown !== 'attention' || still) {
+        gazeRow = gazeStep = nextCell = 0;
+        take = { sheet: drawn('fb-attention'), cell: 0 };
+        shown = 'attention'; started = true; portrait = null; look = null;
+        ghostStage = null; fade = 1; flipped = false; blinkAt = clock + between(2, 5);
+      }
+      name = next;
+      if (next === 'blink') blinkAt = clock;
+      paint();
+      return true;
+    }
+    // A different visible player may have filled the four-sheet cache.
+    // Finish the current reaction from the decoded sheet that's already on screen.
+    const continuing = shown === 'take' && next.startsWith('fb-') && take.sheet.name === next;
+    const mixed = (continuing || drawnReady(next)) && options.take !== false;
+    const act = mixed ? takes[movement(next)] : find(next);
     if (!act) return false;
     if (mixed && drawnWhole(act[Math.min(index, act.length - 1)])) { playTake(next, act[Math.min(index, act.length - 1)]); flipped = false; return true; }
     // After a drawing he goes on from the body that is most like it, and not from the start.
@@ -234,7 +275,9 @@ export function create(canvas, feel = () => null) {
     air.x = air.v = hopping = 0; fade = 1; blinking = -1; look = wander = null; nods = 0;
   }
   function playTake(next, picture) {
-    const line = cue(picture), sheet = drawn(line.sheet), same = shown === 'take' && take.sheet === sheet;
+    const line = cue(picture);
+    const sheet = drawn(line.sheet) ?? (take?.sheet.name === line.sheet ? take.sheet : null);
+    const same = shown === 'take' && take.sheet === sheet;
     if (same && take.cell === line.cell && !flipped) { name = next; return; }
     // The visitor sheets already include the in-between drawings. Blending can double hands and expressions.
     const complete = line.sheet.startsWith('fb-');
@@ -282,6 +325,9 @@ export function create(canvas, feel = () => null) {
     // Nobody sees him: the page has hidden him, or he is on his way out.
     if (now > lookedAt + 400 && (lookedAt = now, hiddenNow = canvas.checkVisibility ? !canvas.checkVisibility({ visibilityProperty: true }) : false) || hiddenNow) return;
     clock += dt;
+    if (shown === 'attention') { attention(); return; }
+    // A whole visitor frame is already painted by show(). Don't repaint a static image at 60 Hz.
+    if (shown === 'take' && take.sheet.name.startsWith('fb-')) return;
     tilt = feel();
     if (fade < 1) fade = Math.min(1, fade + dt / fadeTime);
     if (shown === 'walk') steps += pace * dt;
@@ -412,7 +458,7 @@ export function create(canvas, feel = () => null) {
       const { image, cell } = portrait, over = swing.x * 9 * rad;
       pen.translate(MIDDLE, 60); pen.rotate(over); pen.translate(-MIDDLE, -60);
       pen.drawImage(image, ...cell, 0, 0, 192, 256);
-    } else if (shown === 'take') {
+    } else if (shown === 'take' || shown === 'attention') {
       const { image, cells, stage: [left, top] } = take.sheet, [x, y, w, h, dx, dy] = cells[take.cell];
       // Keep the exported shoe baseline and embedded facial motion intact.
       if (take.sheet.name.startsWith('fb-')) {
@@ -537,7 +583,7 @@ export function create(canvas, feel = () => null) {
     },
     /** Where the pointer is from his eyes, from -1 to 1. His head follows it. */
     look(x, y, time = 1.6) {
-      if (!free.has(name) && !name.startsWith('say-') && !name.startsWith('with-') || !Number.isFinite(x + y)) return;
+      if (shown !== 'attention' && !free.has(name) && !name.startsWith('say-') && !name.startsWith('with-') || !Number.isFinite(x + y)) return;
       const jump = !look || Math.hypot(look.x - x, look.y - y) > .9;
       look = { x: clamp(x, -1, 1), y: clamp(y, -1, 1) }; lookUntil = clock + time; wander = null;
       if (jump && Math.random() < .35 && blinking < 0) blinking = 0;
@@ -555,7 +601,7 @@ export function create(canvas, feel = () => null) {
     run(on) { run(live, on); },
     /** For tests: moves his time on without waiting for it, and tells where he is. */
     advance(ms) { for (let rest = ms; rest > 0; rest -= 16) live(0, Math.min(16, rest) / 1000); },
-    state: () => ({ name, shown, clip: body.clip, at: body.x, head: head.shown?.key, rail: head.rail, turn: head.x }),
+    state: () => ({ name, shown, sheet: take?.sheet.name, cell: take?.cell, clip: body.clip, at: body.x, head: head.shown?.key, rail: head.rail, turn: head.x }),
     destroy() { run(live, false); }
   };
 }

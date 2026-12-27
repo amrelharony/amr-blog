@@ -25,6 +25,7 @@ export type Signal =
   | { type: "selecting" }
   | { type: "highlighted" }
   | { type: "listening"; on: boolean }
+  | { type: "podcast-exercise" }
   /** Someone settled down to read, or stopped. */
   | { type: "reading"; on: boolean }
   | { type: "term"; name: string }

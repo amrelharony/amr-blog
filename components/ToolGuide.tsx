@@ -40,6 +40,7 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
   const box = useRef<HTMLSpanElement>(null);
   const host = useRef<HTMLSpanElement>(null);
   const amr = useRef<AmrController | null>(null);
+  const inScene = useRef(false);
   const [here, setHere] = useState(false);
   const [say, setSay] = useState("");
   const director = useMemo(() => createDirector(), []);
@@ -78,7 +79,8 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
     if (fit !== "scene") return goInside();
     let leave: (() => void) | null = null;
     const watch = new IntersectionObserver(([entry]) => {
-      if (entry.intersectionRatio >= 0.5) leave ??= goInside();
+      inScene.current = entry.intersectionRatio >= 0.5;
+      if (inScene.current) leave ??= goInside();
       else {
         leave?.();
         leave = null;
@@ -87,6 +89,7 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
     watch.observe(box.current);
     return () => {
       watch.disconnect();
+      inScene.current = false;
       leave?.();
     };
   }, [here, fit]);
@@ -113,12 +116,12 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
   useEffect(() => {
     if (!here) return;
     return onTellFirst((signal) => {
-      if (LASTING.has(signal.type)) return false;
+      if ((fit === "scene" && !inScene.current) || LASTING.has(signal.type)) return false;
       const reply = director.decide(signal, performance.now(), false);
       if (reply?.direct) amr.current?.react(reply.thrown ? reply.pose : visitorReaction(signal, reply.pose, host.current));
       return !!reply?.direct;
     });
-  }, [here, director]);
+  }, [here, director, fit]);
 
   if (!here) return null;
   return (

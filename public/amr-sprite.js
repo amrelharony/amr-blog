@@ -182,7 +182,21 @@
   const whenIdle = work => window.requestIdleCallback ? requestIdleCallback(work,{timeout:6000}) : setTimeout(work,2500);
   // Drawn toward the page from the right side of the screen.
   const visitorFallback = {"fb-hello":"wave","fb-welcome-back":"thanks","fb-come-in":"meet","fb-ready":"attentive","fb-glance":"glance","fb-coffee":"coffee","fb-easy":"tell","fb-eyes-up":"glance","fb-present-left":"present","fb-point-up-left":"aim","fb-point-down-left":"pointdown","fb-point-left":"aim","fb-present-right":"present","fb-point-up-right":"aim","fb-point-down-right":"pointdown","fb-point-right":"aim","fb-search":"lens","fb-no-results":"ponder","fb-compare":"balance","fb-clue":"idea","fb-detail":"highlight","fb-two":"explain","fb-map":"present","fb-reflect":"think","fb-read":"read","fb-hush":"hush","fb-halfway":"nod","fb-reread":"glasses","fb-save":"pickup-book","fb-library":"pickup-book","fb-resume":"read","fb-finished":"approve","fb-host":"tell","fb-guest":"present","fb-listen":"listen","fb-tune":"listen","fb-immersed":"listen","fb-pause":"attentive","fb-outro":"approve","fb-question":"attentive","fb-note":"note","fb-highlight":"pen","fb-quote":"quote","fb-pdf":"read","fb-writing":"write","fb-sent":"approve","fb-subscribed":"thanks","fb-confirmed":"approve","fb-payments":"explain","fb-receipt":"read","fb-bank":"present","fb-savings":"present","fb-chart":"explain","fb-access":"idea","fb-patience":"attentive","fb-think":"think","fb-thanks":"thanks","fb-cheer":"approve","fb-love":"thanks","fb-duck":"play","fb-laugh":"chuckle","fb-approve":"approve","fb-grow":"present","fb-wait":"caution"};
-  const sided = new Set(["fb-glance","fb-guest",'point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek','aim','tiptoe','kneel','push','haul','let-go','let-go-haul','paper-plane','listen','ponder','idea','tell','told',...Object.keys(clips).filter(speaks)]);
+  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek','aim','tiptoe','kneel','push','haul','let-go','let-go-haul','paper-plane','listen','ponder','idea','tell','told',...Object.keys(clips).filter(speaks)]);
+  // Choose whole, matching drawings for the common legacy names too. Leave
+  // physical interactions, speech, sensor feedback and moving objects independent.
+  const visitorArt = {
+    wave:'hello', meet:'come-in', thanks:'thanks', approve:'approve', nod:'halfway',
+    attentive:'ready', ponder:'reflect', think:'think', idea:'clue', puzzled:'no-results',
+    coffee:'coffee', read:'read', glasses:'reread', 'pickup-book':'library',
+    write:'writing', typing:'writing', note:'note', memo:'note', noted:'confirmed',
+    highlight:'highlight', quote:'quote', search:'search', lens:'detail', sign:'library',
+    compare:'compare', balance:'compare', hush:'hush', easy:'easy', microphone:'host',
+    shrug:'no-results', laugh:'laugh', love:'love', sent:'sent', cheer:'cheer',
+    celebrate:'cheer', applaud:'finished', eureka:'clue', watch:'wait', count:'two',
+    lean:'ready', folded:'ready', 'look-around':'glance', glance:'glance', 'turned-to':'glance',
+    company:'read', headphones:'immersed', host:'host', unplug:'pause',
+  };
   const sideKey = 'amr-side-v1';
   // What he goes on with after these, if nothing else happens.
   const afterwards = {touchdown:'lapels',tell:'told',climb:'climb-down'};
@@ -825,7 +839,7 @@
     // Let a fresh glance replace that greeting, never an intentional gesture.
     let greetingSequence = -1;
     const canLook = () => available() && pose!==mood || sequence===greetingSequence;
-    const url = file => new URL(file+'.webp?v=portrait-279',folder).href;
+    const url = file => new URL(file+'.webp?v='+(file==='../amr-live/poster'?'fb-portrait-10':'portrait-279'),folder).href;
     function load(file) {
       if (!cache.has(file)) {
         const image = new Image();
@@ -855,12 +869,12 @@
     }
     // All figures on the page share the pictures and one drawing surface.
     async function loadFigure() {
-      if (navigator.connection?.saveData || !live()) return;
+      if (quiet() || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=live-8-fb-6504bf3423',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=fb-portrait-10',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
-      if (disposed || puppet || navigator.connection?.saveData) return;
+      if (disposed || puppet || quiet()) return;
       if (!engine) await loadPortrait();
       else {
         joints=engine;
@@ -883,9 +897,14 @@
     const living = name => !!puppet && (name==='walk' || !filmed(name) && joints.supports(name));
     // He stands there from the first moment, in one small picture, until he can move.
     async function wait() {
-      if (sprite.firstChild) return;
+      if (sprite.firstChild && (!quiet() || sprite.dataset.art==='poster')) return;
       const image=await load('../amr-live/poster');
-      if (image && !disposed && !puppet && !sprite.firstChild) {
+      if (image && !disposed && (quiet() || (!puppet && !sprite.firstChild))) {
+        if (quiet()) {
+          sprite.replaceChildren();
+          sprite.style.transform='translateX(-50%)';
+          sprite.dataset.pose=figure.dataset.pose='rest';
+        }
         drawStill(image,0,1,1);
         sprite.dataset.art='poster';
       }
@@ -1133,7 +1152,13 @@
       const id = ++sequence;
       clearDetail();
       pose = name;
-      if (waiting() || navigator.connection?.saveData) { wait(); return; }
+      if (waiting() || quiet()) { wait(); return; }
+      // Preserve the logical mood (pose) so listening and reading can be stopped.
+      const ongoing = name===mood && ['headphones','host','company'].includes(name);
+      if (puppet && !slow() && !hold && !moving && !onward && slotOverride===undefined &&
+          Object.hasOwn(visitorArt,name)) name='fb-'+visitorArt[name];
+      const visitor=Object.hasOwn(visitorFallback,name);
+      if (visitor && !puppet) return play(visitorFallback[name]);
       if (!puppet && Object.hasOwn(alike,name)) return play(alike[name]);
       if (name==='rest' && directed && puppet && !stocked && !quiet() && !/2g|3g/.test(navigator.connection?.effectiveType) && onStage()) {
         stocked=true;
@@ -1153,13 +1178,25 @@
       }
       if (puppet && !quiet() && joints.played(name) && !joints.ready(name)) {
         // His drawn sheet for this is still on its way. Without it he does something alike with what is here.
-        await Promise.race([joints.prepare(name),new Promise(done=>setTimeout(done,PATIENCE))]);
+        await Promise.race([joints.prepare(name),new Promise(done=>setTimeout(done,visitor?2400:PATIENCE))]);
         if (id!==sequence || !live()) return;
+        // Avoid switching his face while waiting for a slow or unavailable sheet.
+        if (visitor && !joints.ready(name)) {
+          if (ongoing) return play('gaze');
+          return play('rest');
+        }
       }
       const act = living(name) ? joints.timing(name) : null;
       if (act) {
         file='live'; timing=act.times; order=timing.map((_,i)=>i); still=act.hold;
         if (resumed) first=Math.max(0,act.loop);
+        if (visitor && ongoing) {
+          // Keep the book, microphone or headphones in place between replies.
+          timing=timing.slice(0,16);
+          order=order.slice(0,16);
+          timing[15]=2400;
+          act.loop=10;
+        }
         // Someone who stood up in between sits down again, and someone who sits does not.
         if (act.take && name==='company') first=seated.has(frame?.name) ? act.loop : 0;
       } else if (puppet && name==='carried') { order='02'; timing=[420,2000]; } // The rest is his weight.
@@ -1311,6 +1348,13 @@
       paint(quiet()?0:first);
     }
     function react(name) {
+      if (Object.hasOwn(visitorFallback,name) && !quiet() && !slow() && !disposed && !drag && !moving && live() && waiting()) {
+        // Arrival and early search can precede the 8 s idle download by several seconds.
+        // play records the latest request; loadFigure replays just that one.
+        play(name);
+        wakeFigure();
+        return;
+      }
       if (Object.hasOwn(visitorFallback, name) && (!puppet || quiet() || slow() || !joints.supports(name))) name = visitorFallback[name];
       if (disposed || !(name==='turned' || Object.hasOwn(clips,name) || typeof name==='string' && namedPose.test(name) || living(name))) return;
       // Chat can update before the first intersection callback. Do not let
@@ -1767,14 +1811,22 @@
       if (away<8) return;
       pointed=target;
       clearTimeout(greetTimer); greeted=true;
-      // For what is far up he stands on his toes, and for what is low he kneels.
+      // The direction is physical, independent of language or the launcher's side.
+      if (!slow()) {
+        const dx=x-r.left-r.width*.5, dy=y-r.top-r.height*.42, span=Math.abs(dx);
+        if (span < 28 || span < Math.abs(dy)*.32) { lookAt(x,y); return; }
+        const vertical=dy < -span*.45 ? 'up-' : dy > span*.45 ? 'down-' : '';
+        react('fb-point-'+vertical+(dx<0?'left':'right'));
+        return;
+      }
+      // Slow connections use the light rig.
       const reach=y<Math.min(innerHeight*.17,r.top-150) ? 'tiptoe' : y>r.top+r.height*.82 && away<innerWidth*.6 ? 'kneel' : '';
       if (reach && now>=nextReach) {
         if (joints.ready(reach)) { nextReach=now+16000; react(reach); return; }
         if (!slow()) joints.prepare(reach);
       }
-      aimAt(x,y);
       react('aim');
+      aimAt(x,y);
     }
     function feelTarget(event) {
       if (!puppet || event.pointerType!=='mouse') return;

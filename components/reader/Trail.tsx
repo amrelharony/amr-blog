@@ -28,7 +28,12 @@ interface Engine {
   create(canvas: HTMLCanvasElement, feel: () => null): Puppet;
   STRIDE: number;
 }
-const ENGINE = "/amr-live/live.js?v=live-8", POSTER = "/amr-live/poster.webp?v=live-8";
+const ENGINE = "/amr-live/live.js?v=fb-portrait-10", POSTER = "/amr-live/poster.webp?v=fb-portrait-10";
+const drawings: Record<string, string> = {
+  wave: "fb-hello", approve: "fb-approve", think: "fb-think", headphones: "fb-immersed",
+  lens: "fb-detail", highlight: "fb-highlight", note: "fb-note", noted: "fb-confirmed",
+  quote: "fb-quote", nod: "fb-halfway", cheer: "fb-cheer", explain: "fb-detail",
+};
 
 /** What he does with the text, by what is done with it. */
 const ANSWERS: Record<string, string> = { term: "lens", highlighted: "highlight", noting: "note", noted: "noted", quoting: "quote", copied: "nod", shared: "cheer" };
@@ -96,22 +101,28 @@ export default function Trail({ ref, inText, section, items, parts, points, list
     window.clearTimeout(timers.current.clip);
     const { engine, figure } = puppet.current ?? {}, { current: his } = state;
     his.does = name;
-    if (!engine || !figure) return;
+    if (!engine || !figure || his.still) return;
+    const connection = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
+    const clip = /2g|3g/.test(connection?.effectiveType ?? "") ? name : drawings[name] ?? name;
     const start = () => {
-      const act = engine.timing(name);
+      const ready = engine.ready(clip);
+      const displayed = clip !== name && !ready ? "rest" : clip;
+      const act = engine.timing(displayed);
       if (!act) return;
       (function next(beat: number) {
-        figure.show(name, his.still ? act.hold : beat, { still: his.still, take: act.take });
-        const after = beat + 1 < act.times.length ? beat + 1 : act.loop;
+        figure.show(displayed, beat, { still: false, take: act.take });
+        if (displayed === "rest" || displayed === "follow") return;
+        const holding = displayed === "fb-immersed" && beat === 15;
+        const after = holding ? 10 : beat + 1 < act.times.length ? beat + 1 : act.loop;
         timers.current.clip = window.setTimeout(() => {
           if (after >= 0 && !his.still) next(after);
           else if (name !== rest.current) play(rest.current);
-        }, his.still ? 1800 : act.times[beat]);
+        }, holding ? 2400 : act.times[beat]);
       })(0);
     };
     // What he does all the time is mostly out of sight, so it is not worth a download on a phone.
-    if (name === rest.current || his.still || !engine.played(name) || engine.ready(name)) start();
-    else void Promise.race([engine.prepare(name), new Promise((done) => setTimeout(done, PATIENCE))]).then(() => {
+    if (clip === "follow" || !engine.played(clip) || engine.ready(clip)) start();
+    else void Promise.race([engine.prepare(clip), new Promise((done) => setTimeout(done, clip === name ? PATIENCE : 2400))]).then(() => {
       if (his.does === name && !his.moving && puppet.current?.figure === figure) start();
     });
   }, []);
@@ -125,7 +136,7 @@ export default function Trail({ ref, inText, section, items, parts, points, list
   // One small picture of him until he can move, or for good where the browser can't do it.
   useEffect(() => {
     const box = picture.current;
-    if (!here || !inText || !box) return;
+    if (!here || !inText || !box || state.current.still) return;
     let gone = false;
     const canvas = document.createElement("canvas");
     void (import(/* webpackIgnore: true */ /* turbopackIgnore: true */ ENGINE) as Promise<Engine>).then(async (engine) => {
@@ -136,6 +147,7 @@ export default function Trail({ ref, inText, section, items, parts, points, list
       const figure = engine.create(canvas, () => null);
       puppet.current = { engine, figure };
       figure.run(!state.current.still);
+      figure.show("rest", 0, { still: false });
       box.replaceChildren(canvas);
       box.dataset.live = "";
       play(state.current.does || rest.current);

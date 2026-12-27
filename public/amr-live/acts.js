@@ -210,6 +210,7 @@ export const loops = { aim: 1, follow: 0, company: 0, lookup: 0, gust: 0, headph
 /** He can look at the visitor or the pointer while he does these. */
 export const free = new Set(['rest', 'gaze', 'blink', 'wave', 'easy', 'approve', 'talk', 'inform', 'present', 'memo', 'sign', 'aim', 'listen', 'told', 'turned-to']);
 export const alias = {
+  attention: 'rest',
   "fb-hello": "wave",
   "fb-welcome-back": "thanks",
   "fb-come-in": "meet",

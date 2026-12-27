@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { takes, cue } from "../../public/amr-live/takes.js";
+import { createDirector } from "./director";
 import { visitorReaction, withVisitorTarget } from "./visitor";
 
 const link = (left: number, top: number) => ({
@@ -58,5 +59,30 @@ test("data saving, reduced motion and slow connections retain the original respo
   for (const args of [[true, false, "4g"], [false, true, "4g"], [false, false, "3g"]] as const) {
     browser(args[0], args[1], args[2]);
     expect(visitorReaction({ type: "searched", hits: 0, query: "test" }, "puzzled")).toBe("puzzled");
+  }
+});
+
+test("the podcast exercise gets its own reply without assuming an external player ended", () => {
+  const event = { type: "podcast-exercise" } as const;
+  const reply = createDirector().decide(event, 5000);
+  expect(reply?.direct).toBe(true);
+  expect(visitorReaction(event, reply!.pose)).toBe("fb-outro");
+  browser(true);
+  expect(visitorReaction(event, reply!.pose)).toBe("approve");
+});
+
+test("the four gaze rows have complete poses and wide gestures have space on the left", () => {
+  const data = JSON.parse(readFileSync(new URL("../../public/amr-live/takes/sheets.json", import.meta.url), "utf8"));
+  expect(takes.attention.map(cue).map(({ sheet, cell, move }) => [sheet, cell, move]))
+    .toEqual(Array.from({ length: 24 }, (_, i) => ["fb-attention", i, 0]));
+  expect(data["fb-attention"].cells).toHaveLength(24);
+  for (const key of ["fb-guest", "fb-present-left"]) {
+    const { stage: [left, top, width, height], cells } = data[key];
+    expect(left).toBeLessThan(0);
+    expect([top, width, height]).toEqual([0, 192, 256]);
+    for (const [, , w, , dx] of cells) {
+      expect(dx).toBeGreaterThan(0);
+      expect(dx + w).toBeLessThan(384);
+    }
   }
 });

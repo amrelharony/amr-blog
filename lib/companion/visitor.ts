@@ -118,7 +118,8 @@ export function visitorReaction(signal: Signal, pose: Reaction, host: Element | 
 
   switch (signal.type) {
     case "arrived":
-      if (signal.first && signal.holiday) return pose;
+      if (signal.first && signal.holiday === "festive") return "fb-cheer";
+      if (signal.first && signal.holiday === "islamic") return pose;
       if (signal.first && signal.unfinished && signal.path === "/") return "fb-resume";
       if (signal.path.startsWith("/podcast")) return "fb-host";
       if (signal.first) return signal.path === "/" ? "fb-hello" : "fb-come-in";
@@ -127,7 +128,9 @@ export function visitorReaction(signal: Signal, pose: Reaction, host: Element | 
       if (pose === "sign") return "fb-library";
       if (pose === "search") return "fb-search";
       if (pose === "memo") return "fb-note";
+      if (signal.path === "/" && pose === "night") return "fb-welcome-back";
       break;
+    case "podcast-exercise": return "fb-outro";
     case "returned":
       if (signal.away >= 60_000) return "fb-welcome-back";
       break;

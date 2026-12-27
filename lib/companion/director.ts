@@ -160,6 +160,7 @@ export function createDirector(memory: Memory = fresh()) {
       case "selecting": return ambient("glance");
       case "highlighted": return direct("highlight");
       case "listening": return direct(signal.on ? "headphones" : "unplug");
+      case "podcast-exercise": return direct("approve");
       case "reading":
         seated = signal.on;
         return direct(seated ? "company" : "standup");

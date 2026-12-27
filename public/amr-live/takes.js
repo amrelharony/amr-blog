@@ -6,6 +6,8 @@
 // One that begins with its milliseconds is a beat of his own body, as in acts.js. Only words that are the same for
 // both sides can stand there, because the whole movement is turned round for a page on his other side.
 export const takes = {
+  // Four independent rows: blink, left, right, down. The viewer selects the row.
+  attention: Array.from({ length: 24 }, (_, i) => `fb-attention#${i + 1} 55 0`),
   "fb-hello": ["fb-hello#1 90 0","fb-hello#2 63 0","fb-hello#3 55 0","fb-hello#4 55 0","fb-hello#5 55 0","fb-hello#6 55 0","fb-hello#7 55 0","fb-hello#8 55 0","fb-hello#9 55 0","fb-hello#10 55 0","fb-hello#11 55 0","fb-hello#12 55 0","fb-hello#13 55 0","fb-hello#14 55 0","fb-hello#15 55 0","fb-hello#16 55 0","fb-hello#17 55 0","fb-hello#18 55 0","fb-hello#19 55 0","fb-hello#20 55 0","fb-hello#21 55 0","fb-hello#22 55 0","fb-hello#23 70 0","fb-hello#24 120 0"],
   "fb-welcome-back": ["fb-welcome-back#1 90 0","fb-welcome-back#2 72 0","fb-welcome-back#3 64 0","fb-welcome-back#4 64 0","fb-welcome-back#5 64 0","fb-welcome-back#6 64 0","fb-welcome-back#7 64 0","fb-welcome-back#8 64 0","fb-welcome-back#9 64 0","fb-welcome-back#10 64 0","fb-welcome-back#11 64 0","fb-welcome-back#12 64 0","fb-welcome-back#13 64 0","fb-welcome-back#14 64 0","fb-welcome-back#15 64 0","fb-welcome-back#16 64 0","fb-welcome-back#17 64 0","fb-welcome-back#18 64 0","fb-welcome-back#19 64 0","fb-welcome-back#20 64 0","fb-welcome-back#21 64 0","fb-welcome-back#22 64 0","fb-welcome-back#23 79 0","fb-welcome-back#24 120 0"],
   "fb-come-in": ["fb-come-in#1 90 0","fb-come-in#2 72 0","fb-come-in#3 64 0","fb-come-in#4 64 0","fb-come-in#5 64 0","fb-come-in#6 64 0","fb-come-in#7 64 0","fb-come-in#8 64 0","fb-come-in#9 64 0","fb-come-in#10 64 0","fb-come-in#11 64 0","fb-come-in#12 64 0","fb-come-in#13 64 0","fb-come-in#14 64 0","fb-come-in#15 64 0","fb-come-in#16 64 0","fb-come-in#17 64 0","fb-come-in#18 64 0","fb-come-in#19 64 0","fb-come-in#20 64 0","fb-come-in#21 64 0","fb-come-in#22 64 0","fb-come-in#23 79 0","fb-come-in#24 120 0"],
@@ -198,7 +200,7 @@ let places;
 // Limit new decoded images on long visits. Keep the latest visible take warm.
 const recentVisitor = new Set();
 function touchVisitor(name) {
-  if (!name.startsWith('fb-') || !sheets.has(name)) return;
+  if (name === 'fb-attention' || !name.startsWith('fb-') || !sheets.has(name)) return;
   recentVisitor.delete(name); recentVisitor.add(name);
   if (recentVisitor.size > 4) {
     const first = recentVisitor.values().next().value;
@@ -214,9 +216,10 @@ export const ready = name => has(name) && needs(name).every(name => sheets.has(n
 function fetchSheet(name) {
   if (!asked.has(name)) asked.set(name, (async () => {
     const at = file => new URL(`takes/${file}`, import.meta.url).href, image = new Image();
-    image.decoding = 'async'; image.src = at(name + '.webp');
+    const revised = ['fb-hello', 'fb-approve', 'fb-halfway', 'fb-pause', 'fb-tune', 'fb-compare', 'fb-two', 'fb-attention'];
+    image.decoding = 'async'; image.src = at(name + '.webp' + (revised.includes(name) ? '?v=fb-portrait-10' : ''));
     // Where every picture of every sheet is, and where it stands: [x, y, width, height, left, top], two pixels to a unit.
-    places ??= fetch(at('sheets.json?v=fb-6504bf3423')).then(answer => answer.ok ? answer.json() : Promise.reject(Error('sheets'))).catch(problem => { places = undefined; throw problem; });
+    places ??= fetch(at('sheets.json?v=fb-portrait-10')).then(answer => answer.ok ? answer.json() : Promise.reject(Error('sheets'))).catch(problem => { places = undefined; throw problem; });
     const [data] = await Promise.all([places, image.decode()]);
     if (name.startsWith('fb-') && !data[name]?.cells) throw Error('Missing visitor sheet');
     sheets.set(name, { name, image, stage: [0, 0, 192, 256], ...data[name] });
