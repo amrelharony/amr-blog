@@ -1587,8 +1587,8 @@
       if (scene) scene.swift=true;
       begins(name,{n:2,swift:true});
       // Whatever becomes of him, the page gets its colours.
-      const late=setTimeout(()=>lamp?.now(),900);
-      lamp={name,now(){ clearTimeout(late); lamp=undefined; change(); }};
+      const mine={name,now(){ clearTimeout(late); if (lamp===mine) lamp=undefined; change(); }}, late=setTimeout(mine.now,900);
+      lamp=mine;
       return true;
     }
 
@@ -2044,9 +2044,9 @@
     /** A press on an empty place close to him: he hops over there, and back again after a while. */
     let visitTimer;
     function comeOver(event) {
-      if (event.detail>1 && !aside) clearTimeout(visitTimer);
+      if (event.detail>1 && !aside && !moving) clearTimeout(visitTimer);
       const now=performance.now(), him=host.getBoundingClientRect(), way=event.clientX-him.left-him.width/2;
-      if (!puppet || event.button!==0 || event.detail>1 || aside || now<nextHop || !(available() || idles()) || !calm() || host.contains(event.target) ||
+      if (!puppet || event.button!==0 || event.detail>1 || aside || now<nextHop || tied() || !(available() || idles()) || !calm() || host.contains(event.target) ||
         event.target.closest(PRESSED+',canvas,img,.amr-bubble,.lb-content')) return;
       // Words are pressed to be read or copied.
       if ([...event.target.childNodes].some(node=>node.nodeType===3 && node.data.trim())) return;
@@ -2058,7 +2058,7 @@
       // A second press, or words that are chosen, were not meant for him.
       clearTimeout(visitTimer);
       visitTimer=setTimeout(()=>{
-        if (aside || drag || moving || !(available() || idles()) || !calm() || !document.getSelection()?.isCollapsed || !sidle(way)) return;
+        if (aside || drag || moving || tied() || !(available() || idles()) || !calm() || !document.getSelection()?.isCollapsed || !sidle(way)) return;
         nextHop=performance.now()+9000;
         visitTimer=setTimeout(function back() {
           if (!aside || !live()) return;
