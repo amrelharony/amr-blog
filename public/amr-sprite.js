@@ -166,13 +166,13 @@
   const filmed = name => Object.hasOwn(clips,name) && clips[name][0].startsWith(film);
   // These go on until something ends them, from the beat given here.
   const looping = new Map([['doze',0],['gust',0],['carried',1],['walk',0],['headphones',0],
-    ['follow',0],['company',0],['host',0],['lookup',0],...Object.keys(clips).filter(name=>name.startsWith('say-')).map(name=>[name,0])]);
+    ['follow',0],['company',0],['host',0],['lookup',0],['offline',0],...Object.keys(clips).filter(name=>name.startsWith('say-')).map(name=>[name,0])]);
   // What he does for as long as something lasts, the more important first, and what ends it.
-  const moods = {headphones:'unplug',company:'standup',host:'',follow:''};
+  const moods = {offline:'online',headphones:'unplug',company:'standup',host:'',follow:''};
   // He sits while he does these, and gets up before anything else.
   const seated = new Set(['company','turn','chuckle']);
   // What cannot wait for that.
-  const urgent = new Set(['fb-hush','standup','walk','carried','tumble','land','dangle','dropped','landed','startle','hush']);
+  const urgent = new Set(['am-lifted','am-caught','am-walk','am-leap','skate-right','skate-left','fb-hush','standup','walk','carried','tumble','land','dangle','dropped','landed','startle','hush']);
   // The drawn sheets he always needs. They come once the page has nothing else to do. The others come when he is asked for them,
   // and he waits this many milliseconds for one before he does something alike with what is here.
   const sheets = ['listen','wave','approve','tell'];
@@ -182,27 +182,40 @@
   const PATIENCE = 260;
   const whenIdle = work => window.requestIdleCallback ? requestIdleCallback(work,{timeout:6000}) : setTimeout(work,2500);
   // Drawn toward the page from the right side of the screen.
-  const visitorFallback = {"fb-hello":"wave","fb-welcome-back":"thanks","fb-come-in":"meet","fb-ready":"attentive","fb-glance":"glance","fb-coffee":"coffee","fb-easy":"tell","fb-eyes-up":"glance","fb-present-left":"present","fb-point-up-left":"aim","fb-point-down-left":"pointdown","fb-point-left":"aim","fb-present-right":"present","fb-point-up-right":"aim","fb-point-down-right":"pointdown","fb-point-right":"aim","fb-search":"lens","fb-no-results":"ponder","fb-compare":"balance","fb-clue":"idea","fb-detail":"highlight","fb-two":"explain","fb-map":"present","fb-reflect":"think","fb-read":"read","fb-hush":"hush","fb-halfway":"nod","fb-reread":"glasses","fb-save":"pickup-book","fb-library":"pickup-book","fb-resume":"read","fb-finished":"approve","fb-host":"tell","fb-guest":"present","fb-listen":"listen","fb-tune":"listen","fb-immersed":"listen","fb-pause":"attentive","fb-outro":"approve","fb-question":"attentive","fb-note":"note","fb-highlight":"pen","fb-quote":"quote","fb-pdf":"read","fb-writing":"write","fb-sent":"approve","fb-subscribed":"thanks","fb-confirmed":"approve","fb-payments":"explain","fb-receipt":"read","fb-bank":"present","fb-savings":"present","fb-chart":"explain","fb-access":"idea","fb-patience":"attentive","fb-think":"think","fb-thanks":"thanks","fb-cheer":"approve","fb-love":"thanks","fb-duck":"play","fb-laugh":"chuckle","fb-approve":"approve","fb-grow":"present","fb-wait":"caution"};
-  const sided = new Set(['point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek','aim','tiptoe','kneel','push','haul','let-go','let-go-haul','paper-plane','listen','ponder','idea','tell','told',...Object.keys(clips).filter(speaks)]);
+  const visitorFallback = {"fb-hello":"wave","fb-welcome-back":"thanks","fb-come-in":"meet","fb-ready":"attentive","fb-glance":"glance","fb-coffee":"coffee","fb-easy":"tell","fb-eyes-up":"glance","fb-present-left":"present","fb-point-up-left":"aim","fb-point-down-left":"pointdown","fb-point-left":"aim","fb-present-right":"present","fb-point-up-right":"aim","fb-point-down-right":"pointdown","fb-point-right":"aim","fb-search":"lens","fb-no-results":"ponder","fb-compare":"balance","fb-clue":"idea","fb-detail":"highlight","fb-two":"explain","fb-map":"present","fb-reflect":"think","fb-read":"read","fb-hush":"hush","fb-halfway":"nod","fb-reread":"glasses","fb-save":"pickup-book","fb-library":"pickup-book","fb-resume":"read","fb-finished":"approve","fb-host":"tell","fb-guest":"present","fb-listen":"listen","fb-tune":"listen","fb-immersed":"listen","fb-pause":"attentive","fb-outro":"approve","fb-question":"attentive","fb-note":"note","fb-highlight":"pen","fb-quote":"quote","fb-pdf":"read","fb-writing":"write","fb-sent":"approve","fb-subscribed":"thanks","fb-confirmed":"approve","fb-payments":"explain","fb-receipt":"read","fb-bank":"present","fb-savings":"present","fb-chart":"explain","fb-access":"idea","fb-patience":"attentive","fb-think":"think","fb-thanks":"thanks","fb-cheer":"approve","fb-love":"thanks","fb-duck":"play","fb-laugh":"chuckle","fb-approve":"approve","fb-grow":"present","fb-wait":"caution","am-look-around":"glance","am-shift":"easy","am-catch":"catch","am-high-five":"high-five","am-talk":"talk","am-walk":"easy","am-lifted":"startle","am-fall":"balance","am-knock":"attentive","am-caught":"startle","am-lamp-on":"idea","am-lamp-off":"easy","am-read":"read","am-music":"listen","am-type":"write","am-thumb":"approve","am-fist":"approve","am-thumbs":"approve","am-gust":"balance","am-ledge":"easy","am-leave":"wave","am-sleep":"doze","am-tickle":"chuckle","am-handshake":"wave","am-hair":"pat","am-bow":"thanks","am-heels":"approve","am-dizzy":"balance","am-tear":"papers","am-throw":"approve","am-pay":"explain","am-plant":"present","am-sprout":"present","am-sapling":"present","am-peek":"attentive","am-rock":"easy","am-yawn":"easy","am-tap":"glance","am-tap-right":"glance","am-leap":"easy","am-cable":"caution","am-coin":"play","am-scroll":"papers","am-robot":"present"};
+  const sided = new Set(['am-gust','am-throw','am-ledge','am-talk','point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek','aim','tiptoe','kneel','push','haul','let-go','let-go-haul','paper-plane','listen','ponder','idea','tell','told',...Object.keys(clips).filter(speaks)]);
   // Choose whole, matching drawings for the common legacy names too. Leave
   // physical interactions, speech, sensor feedback and moving objects independent.
   const visitorArt = {
-    wave:'hello', meet:'come-in', thanks:'thanks', approve:'approve', nod:'halfway',
-    attentive:'ready', ponder:'reflect', think:'think', idea:'clue', puzzled:'no-results',
-    coffee:'coffee', read:'read', glasses:'reread', 'pickup-book':'library',
-    write:'writing', typing:'writing', note:'note', memo:'note', noted:'confirmed',
-    highlight:'highlight', quote:'quote', search:'search', lens:'detail', sign:'library',
-    compare:'compare', balance:'compare', hush:'hush', easy:'easy', microphone:'host',
-    shrug:'no-results', laugh:'laugh', love:'love', sent:'sent', cheer:'cheer',
-    celebrate:'cheer', applaud:'finished', eureka:'clue', watch:'wait', count:'two',
-    lean:'ready', folded:'ready', 'look-around':'glance', glance:'glance', 'turned-to':'glance',
-    company:'read', headphones:'immersed', host:'host', unplug:'pause',
+    wave:'fb-hello', meet:'fb-come-in', thanks:'fb-thanks', approve:['am-thumb','am-fist','am-thumbs'], nod:'fb-halfway',
+    attentive:'fb-ready', ponder:'fb-reflect', think:'fb-think', idea:'fb-clue', puzzled:'fb-no-results',
+    coffee:'fb-coffee', read:'fb-read', glasses:'fb-reread', 'pickup-book':'fb-library',
+    write:'fb-writing', typing:'fb-writing', note:'fb-note', memo:'fb-note', noted:'fb-confirmed',
+    highlight:'fb-highlight', quote:'fb-quote', search:'fb-search', lens:'fb-detail', sign:'fb-library',
+    compare:'fb-compare', balance:'fb-compare', hush:'fb-hush', easy:'fb-easy', microphone:'fb-host',
+    shrug:'fb-no-results', laugh:'fb-laugh', love:'fb-love', sent:'fb-sent', cheer:'fb-cheer',
+    celebrate:'fb-cheer', applaud:'fb-finished', eureka:'fb-clue', watch:'fb-wait', count:'fb-two',
+    lean:'fb-ready', folded:'fb-ready', 'look-around':'fb-glance', glance:'fb-glance', 'turned-to':'fb-glance',
+    company:'am-read', headphones:'am-music', host:'fb-host', unplug:'fb-pause', offline:'am-cable',
+    talk:'am-talk', dizzy:'am-dizzy', yawn:'am-yawn', 'paper-plane':'am-throw', goodbye:'am-leave',
   };
+  /** The drawing for a common name. Where there are several he takes them in turn. */
+  const turns = {};
+  function artFor(name) {
+    const art=visitorArt[name];
+    if (!Array.isArray(art)) return art;
+    turns[name]=((turns[name] ?? -1)+1)%art.length;
+    return art[turns[name]];
+  }
   const sideKey = 'amr-side-v1';
   // What he goes on with after these, if nothing else happens.
   const afterwards = {touchdown:'lapels',tell:'told',climb:'climb-down'};
   // The sheets for the wind of the page, in the order in which they are worth their download.
-  const stores = [['fall','touchdown'],['glide','soar'],['fly','rocket'],['run','run-back','breathless']];
+  const stores = [['am-fall'],['am-gust'],['glide','soar'],['fly','rocket'],['run','run-back','breathless']];
+  // What he needs at once when a hand comes close to him, and when he stands about for a while.
+  const touches = ['am-lifted','am-high-five','am-tickle','am-tap','am-hair','am-catch'], waits = ['am-shift','am-look-around'];
+  // These hold him in the wind of the page. They end by themselves when it stops.
+  const windy = new Set(['am-fall','am-gust']);
   const slow = () => navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType);
   // What a finger can point at, and what can be dragged about.
   const targets = 'a[href],button,summary,label,select,[role=button],[role=tab],input:not([type=range])';
@@ -221,7 +234,7 @@
   const sequences = {
     pat: ['pat','bashful','hair'],
     attentive: ['attentive','call','mini'],
-    'high-five': ['high-five','play','bird','gift'],
+    'high-five': ['am-high-five','play','bird','gift'],
     jacket: ['lapels','watch','selfie'],
     balance: ['balance','pen','catch','papers'],
     label: ['bird','gift','mini','sign']
@@ -834,14 +847,14 @@
         .some(el=>el.getClientRects().length && getComputedStyle(el).visibility==='visible') &&
       (document.activeElement===allowedField || !document.activeElement?.matches('input,textarea,select,[contenteditable=true]'));
     const available = () => !pose || pose==='rest' || pose==='gaze' || pose==='blink' || pose==='aim' ||
-      pose===mood && mood!=='headphones';
+      pose===mood && mood!=='headphones' && mood!=='offline';
     const balancing = () => !inline && !!stopSensors && !quiet();
     const tracking = () => figure.amrGyro && performance.now()-figure.amrGyro.at<450;
     // The greeting may still be downloading when the visitor looks around.
     // Let a fresh glance replace that greeting, never an intentional gesture.
     let greetingSequence = -1;
     const canLook = () => available() && pose!==mood || sequence===greetingSequence;
-    const url = file => new URL(file+'.webp?v='+(['../amr-live/poster',film+'carry','life/errands'].includes(file)?'fb-portrait-13':'portrait-279'),folder).href;
+    const url = file => new URL(file+'.webp?v='+(['../amr-live/poster',film+'carry','life/errands'].includes(file)?'fb-portrait-14':'portrait-279'),folder).href;
     function load(file) {
       if (!cache.has(file)) {
         const image = new Image();
@@ -873,7 +886,7 @@
     async function loadFigure() {
       if (quiet() || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=fb-portrait-13',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=fb-portrait-14',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || quiet()) return;
@@ -1010,7 +1023,8 @@
       sprite.dataset.pose = figure.dataset.pose = name;
       // Of his sheets those that look at the page are drawn for the right side. His own body turns to it by itself.
       const onSheet = file!=='live' || (state.take && !drawnSpeech.includes(name));
-      const mirror = name==='walk' ? heading<0 && !puppet : side==='left' && (puppet ? sided.has(name) && onSheet : inline || sided.has(name));
+      // He walks and hops to the left in the drawings, and he speaks to the right.
+      const mirror = name==='walk' ? heading<0 && !puppet : ['am-walk','am-leap'].includes(name) ? heading>0 : name==='am-talk' ? side!=='left' : side==='left' && (puppet ? sided.has(name) && onSheet : inline || sided.has(name));
       if (puppet && facing!==(mirror?-1:1)) puppet.flip();
       sprite.style.transform = 'translateX(-50%)'+(mirror?' scaleX(-1)':'');
       if (file!=='live') present(name,mirror,slot);
@@ -1129,8 +1143,58 @@
     }
     /** What he does once he is on his feet, and whether the sheets he always needs were asked for. */
     let rising='', stocked=false, eloquent=false;
+    // What he does now with drawings that follow one another, how far he is, and what waits for its end (moves.js).
+    let scene=null, opening;
+    /** What he does only because nothing happens. It gives way to whatever happens. */
+    const idling=new Set(['am-shift','am-rock','am-yawn']), idles = () => !!scene && !scene.then && idling.has(scene.name);
+    /** Whether he is in the middle of something that he does not leave for what nobody asked for. */
+    const tied = () => !!scene && joints.busy(scene.name) && !windy.has(scene.name);
+    /** He is about to go somewhere. Whatever he does he brings to its end first, which takes less than half a second. */
+    function thenGo(go) {
+      if (!scene || scene.id!==sequence || !frame || drag || quiet() || !live()) return false;
+      moving=true;
+      Object.assign(scene,{over:true,hurry:true,then:null,done:()=>{ moving=false; go(); }});
+      scene.go();
+      return true;
+    }
+    /** Begins a movement at another picture than the first, or with something that is known about it already. */
+    function begins(name,more) { opening=more; play(name); }
+    /**
+     * Something else shall begin. He gets out of what he does through its own pictures, so that he never jumps from
+     * one pose into another, and only what is urgent cuts it short. Tells whether the other can begin now.
+     */
+    function givesWay(name,slotOverride) {
+      if (!scene || scene.id!==sequence || !frame || quiet() || hold || drag || urgent.has(name)) return true;
+      if (scene.name===name || scene.pose===name || visitorArt[name]===scene.name) {
+        if (!scene.sent) scene.over=scene.hurry=false;
+        // Something else may have waited for its end already.
+        pose=scene.pose;
+        scene.again=true;
+        scene.then=null;
+        return false;
+      }
+      // Without a connection there is nothing else for him to do.
+      if (['gaze','blink','wink'].includes(name) || scene.pose==='offline' && !scene.over && lasting.has('offline')) return false;
+      if (scene.name==='am-fall' && name==='am-gust') { opening={n:4}; return true; }
+      scene.over=true;
+      // At rest he has time to end it. Anything else is waiting for him.
+      if (name!=='rest' || !joints.busy(scene.name)) {
+        scene.hurry=true;
+        scene.then=name==='rest' ? null : {name,slotOverride,opening};
+        if (scene.then) pose=name;
+        opening=undefined;
+        scene.go();
+      }
+      return false;
+    }
     async function play(name,slotOverride) {
-      if (!live()) return;
+      if (!live() || !givesWay(name,slotOverride)) return;
+      const opens=opening, left=scene;
+      opening=undefined; scene=null;
+      // Nobody else would tell that he is not on his way any more.
+      if (left?.done && moving) stopWalking();
+      game?.give(); game=undefined;
+      if (lamp?.name!==name) lamp?.now();
       let first=0, resumed=false;
       if (name==='rest' && mood && !quiet()) {
         name=mood;
@@ -1147,7 +1211,7 @@
       if (name==='turned') name='turned-to';
       if (onward?.after!==name) onward=null;
       if (!onward && puppet && (name==='tell' || name==='climb')) onward={after:name,names:[afterwards[name]]};
-      if (name!=='climb') raise(wind?.doing()===name ? joints.HEIGHTS[name] : 0);
+      if (name!=='climb') raise(wind?.doing()===name ? joints.HEIGHTS[name] ?? 0 : 0);
       // He looks up from where he sits.
       if (name==='gaze' && puppet && seated.has(frame?.name)) return;
       // These two are for someone who sits.
@@ -1165,9 +1229,9 @@
       pose = name;
       if (waiting() || quiet()) { wait(); return; }
       // Preserve the logical mood (pose) so listening and reading can be stopped.
-      const ongoing = name===mood && ['headphones','host','company'].includes(name);
+      const ongoing = name===mood && ['headphones','host','company','offline'].includes(name);
       if (puppet && !slow() && !hold && !moving && !onward && slotOverride===undefined &&
-          Object.hasOwn(visitorArt,name)) name='fb-'+visitorArt[name];
+          Object.hasOwn(visitorArt,name)) name=artFor(name);
       const visitor=Object.hasOwn(visitorFallback,name);
       if (visitor && !puppet) return play(visitorFallback[name]);
       if (!puppet && Object.hasOwn(alike,name)) return play(alike[name]);
@@ -1179,7 +1243,14 @@
           if (onStage()) whenIdle(async()=>{ if (disposed) return; await joints.turnHeads(); if (disposed) return;
             // In the chat he will soon have something to say.
             if (inline && !slow()) { eloquent=true; await joints.turnFaces(); if (!disposed) joints.fetchAhead([...speech.map(speechMotion),...sheets]); }
-            else { joints.fetchAhead(sheets); if (!slow()) joints.turnFaces(); } });
+            else {
+              joints.fetchAhead(sheets);
+              if (slow()) return;
+              joints.turnFaces();
+              // What he does while nothing happens, and what cannot be asked for once the connection is gone.
+              joints.fetchAhead(matchMedia('(hover: hover)').matches ? waits : waits.slice(0,1));
+              if (innerWidth>=760) setTimeout(function cable() { whenIdle(async()=>{ if (!disposed && !slow() && !await joints.prepare('am-cable')) setTimeout(cable,30000); }); },28000);
+            } });
           else stocked=false;
         },innerWidth<600?6000:0);
       }
@@ -1203,11 +1274,13 @@
           return play('rest');
         }
       }
+      // The address was written while he fetched his hands. Nobody would tell him to look again.
+      if (name==='am-peek' && !document.activeElement?.matches?.(ADDRESS)) return play('rest');
       const act = living(name) ? joints.timing(motion,{take:!clocked}) : null;
       if (act) {
         file='live'; timing=act.times; order=timing.map((_,i)=>i); still=act.hold;
         if (resumed) first=Math.max(0,act.loop);
-        if (visitor && ongoing) {
+        if (visitor && ongoing && name.startsWith('fb-')) {
           // Keep the book, microphone or headphones in place between replies.
           timing=timing.slice(0,16);
           order=order.slice(0,16);
@@ -1216,6 +1289,11 @@
         }
         // Someone who stood up in between sits down again, and someone who sits does not.
         if (act.take && name==='company') first=seated.has(frame?.name) ? act.loop : 0;
+        // Drawings that follow one another go on by the rules of moves.js, always from their beginning.
+        if (act.take && slotOverride===undefined && /^(?:am|fb)-/.test(name)) {
+          scene=joints.begin(name,{last:order.length,key:lastKey,...opens,id,pose,go:()=>{}});
+          first=scene.n-1;
+        }
       } else if (puppet && name==='carried') { order='02'; timing=[420,2000]; } // The rest is his weight.
       else if (puppet && name==='land') { order='56'; timing=[170,230]; }
       const again = act ? act.loop : looping.has(name) ? looping.get(name) : -1;
@@ -1334,7 +1412,10 @@
         if (act?.take && name==='climb' && beat===1) raise(perch,true);
         if (act?.take && name==='paper-plane' && beat===6 && !quiet()) launch();
         const rotation=name.startsWith('gyro-');
-        if (!rotation || !beat) {
+        // The letters of his sleep rise while he breathes out.
+        if (scene?.name==='am-sleep' && scene.n>18 && scene.n<25) {
+          if (scene.n===19) { clearDetail(); detail=drawDetail(figure,'doze',2,0,1290); }
+        } else if (!rotation || !beat) {
           clearDetail();
           if (!quiet() && !figure.hasAttribute('data-scrolling') && (!act || name==='bird' || name==='doze')) {
             detail=drawDetail(figure,name,slot,beat,rotation?timing.reduce((a,b)=>a+b,0):timing[beat]);
@@ -1342,12 +1423,15 @@
         }
         upgrade();
         if (name==='rest' || name==='gaze') {idle();return;}
+        if (scene) staged(scene);
         if (hold?.active && hold.name===name && slot===hold.freeze && beat+1<order.length) {
           hold.resume=()=>paint(beat+1);
+          if (scene) scene.n=beat+1;
           return;
         }
         beatTimer=setTimeout(() => {
           if (id!==sequence || !live()) return;
+          if (scene && !quiet()) { follow(); return; }
           if (!quiet() && beat+1<order.length) paint(beat+1);
           else if (!quiet() && again>=0 && !act?.take && puppet && joints.ready(motion)) play(name);
           else if (!quiet() && again>=0) paint(again);
@@ -1363,8 +1447,27 @@
           else if (name==='land' && puppet && !quiet()) play('lapels');
           else if (name==='standup' && rising) play(rising);
           else play('rest');
-        }, quiet()?1600:timing[beat]);
+        }, quiet()?1600:scene ? joints.lasting(scene,timing[beat]) : timing[beat]);
       }
+      /** The next picture of a scene, or what comes after it. */
+      function follow() {
+        if (id!==sequence || !live() || !scene) return;
+        clearTimeout(beatTimer);
+        const next=joints.onward(scene);
+        if (next===joints.WAIT) { beatTimer=setTimeout(follow,80); return; }
+        if (next!==joints.OVER) { paint(next-1); return; }
+        if (again>=0 && name.startsWith('fb-') && !scene.over) { scene.n=again+1; paint(again); return; }
+        const {then,done}=scene;
+        scene=null;
+        if (then) { opening=then.opening; pose=undefined; play(then.name,then.slotOverride); }
+        else if (done) done();
+        else if (onward) {
+          const [after,...more]=onward.names;
+          onward=more.length ? {after,names:more} : null;
+          play(after);
+        } else play('rest');
+      }
+      if (scene) scene.go=follow;
       paint(quiet()?0:first);
     }
     function react(name,options) {
@@ -1409,14 +1512,28 @@
         const doing=pose===ended;
         if (!lasting.delete(ended)) return false;
         mood=Object.keys(moods).find(key=>lasting.has(key)) ?? null;
+        // He puts away what he has in his hands, or takes it off, in his own time.
+        if (scene?.pose===ended) { scene.over=true; return true; }
+        if (ended==='offline') {
+          // To be back is always worth a movement, whatever he did in between.
+          if (!onStage() || hold || drag || moving || !joints?.ready('am-cable')) return false;
+          begins('am-cable',{n:16,over:true});
+          return true;
+        }
         // Nothing to take off or put away if something else came between.
         if (!doing || !onStage()) return false;
-        react(Object.hasOwn(clips,name)?name:'rest');
+        react(Object.hasOwn(clips,name) && (name!=='standup' || seated.has(frame?.name))?name:'rest');
         return true;
       }
       if (name==='wake' && pose!=='doze') return false;
+      // The page he reads is turned when a new part of the article begins.
+      if (scene?.name==='am-read' && ['turn','chuckle'].includes(name)) { scene.page=name==='turn'; return true; }
+      // The comment is on its way: one firm key, and he shuts his laptop.
+      if (scene?.name==='am-type' && ['sent','fb-sent'].includes(name)) { scene.sent=true; return true; }
       if (!onStage() || hold || drag || moving) return false;
-      if (!direct && (!available() || !calm(document.activeElement))) return false;
+      // What a title is about may take the place of his finger that points to it. Nobody asked for the rest.
+      const instead=name.startsWith('am-') && /^fb-(?:point|present)/.test(pose ?? '');
+      if (!direct && (!(available() || instead || idles() && !idling.has(name)) || !calm(document.activeElement))) return false;
       if (direct) asked=performance.now();
       if (thrown && toss(thrown)) return true;
       if (name==='climb' && !(puppet && joints.ready('climb') && !quiet() && (perch=ledge())>0)) {
@@ -1426,6 +1543,55 @@
       react(name);
       return true;
     }
+    /** A place of his stage on the page, and how many pixels a unit has there. */
+    function spot(u,v) {
+      const r=sprite.getBoundingClientRect(),k=r.height/256;
+      return [r.left+r.width/2+(u-96)*k*facing,r.top+v*k,k];
+    }
+    // What the site adds in the moment in which one of these pictures is seen.
+    let game, lamp, nextTickle=0;
+    function staged({name,n}) {
+      scene.step?.(n);
+      const {magic}=joints, at=(u,v,size,strong)=>{ const [x,y,k]=spot(u,v); magic.ring(x,y,size*k,strong); };
+      switch (name+' '+n) {
+        case 'am-high-five 10': at(55,80,62); break;
+        case 'am-knock 13': case 'am-knock 15': at(59,106,26,.7); break;
+        case 'am-knock 17': at(54,118,38); break;
+        case 'am-tap 2': at(60,100,24,.6); break;
+        case 'am-tap-right 7': at(132,100,24,.6); break;
+        case 'am-pay 15': at(109,126,40,.8); break;
+        case 'am-heels 12': { const [x,y,k]=spot(146,166); magic.confetti(x,y,230*k,spot(96,250)[1]); break; }
+        case 'am-bow 18': { const [x,y,k]=spot(72,98); magic.heart(x,y,26*k); break; }
+        case 'am-tear 18': { const [x,y,k]=spot(57,92); magic.sheet([x,y],dart.at ? [dart.x,dart.y] : [innerWidth/2,innerHeight/2],42*k); break; }
+        case 'am-throw 19': launch([-14,78]); break;
+        case 'am-catch 10': { const [x,y]=spot(95,106); game=magic.snatch(()=>dart); game.into(x,y); break; }
+        case 'am-catch 21': { const [x,y]=spot(95,112); game?.out(x,y); game=undefined; break; }
+        case 'am-lamp-on 7': case 'am-lamp-off 6': lamp?.now(); break;
+        case 'am-ledge 6': raise(perch,true); break;
+        case 'am-ledge 23': if (!sits()) scene.over=true; break;
+        case 'am-ledge 28': raise(0,true); break;
+        // After five rounds he needs a rest from it.
+        case 'am-tickle 19': if (!scene.over) nextTickle=performance.now()+10000; break;
+      }
+      if (name==='am-ledge' && n<6 && height) raise(0,true);
+    }
+    /**
+     * The page is about to become light or dark, and he has a lamp for that. Tells whether he uses it now:
+     * then `change` is called in the picture in which he clicks, and in any case within a second.
+     */
+    function light(on,change) {
+      const name=on ? 'am-lamp-on' : 'am-lamp-off';
+      if (disposed || !puppet || quiet() || !onStage() || hold || drag || moving || seated.has(frame?.name) || !(scene ? !scene.then && scene.pose!=='offline' : available())) return false;
+      if (!joints.ready(name)) { if (!slow()) joints.prepare(name); return false; }
+      asked=performance.now();
+      if (scene) scene.swift=true;
+      begins(name,{n:2,swift:true});
+      // Whatever becomes of him, the page gets its colours.
+      const mine={name,now(){ clearTimeout(late); if (lamp===mine) lamp=undefined; change(); }}, late=setTimeout(mine.now,900);
+      lamp=mine;
+      return true;
+    }
+
     /** How far he is above the ground, in hundredths of his height. */
     let height=0, floating, perch=0, nextClimb=0;
     function raise(next,firm=false) {
@@ -1434,6 +1600,7 @@
       height=next;
       sprite.style.transition=firm?'translate .26s .1s cubic-bezier(.2,.7,.3,1)':up?'translate .55s cubic-bezier(.2,.75,.3,1)':'translate .2s cubic-bezier(.5,0,.9,.6)';
       sprite.style.translate=next?'0 -'+next+'%':'';
+      host.style.setProperty('--amr-up',(next/100*sprite.offsetHeight).toFixed(0)+'px');
       shadow.style.transition='opacity .3s, scale .3s';
       shadow.style.opacity=next?.45:'';
       shadow.style.scale=next?'.7 1':'';
@@ -1443,11 +1610,26 @@
     }
     /** How far he has to go up, in hundredths of his height, to hold on to the upper edge of what is behind him. 0 if there is nothing. */
     function ledge() {
-      const r=sprite.getBoundingClientRect(), middle=r.left+r.width/2, reach=r.top+r.height*joints.LEDGE;
-      let best=0, least=Infinity;
+      const r=sprite.getBoundingClientRect();
+      return edge(r,r.top+r.height*joints.LEDGE,.06,.6,.14);
+    }
+    /** And how far to sit on such an edge beside him, or -1 if there is none at the height of a seat. */
+    function seat() {
+      const r=sprite.getBoundingClientRect();
+      return edge(r,r.top+r.height*joints.SEAT/256,0,.3,.36,-1);
+    }
+    /** Whether there still is an edge under him while he sits. */
+    function sits() {
+      const r=sprite.getBoundingClientRect();
+      return !Number.isNaN(edge(r,r.top+r.height*joints.SEAT/256,-.05,.05,.36,NaN));
+    }
+    /** The nearest upper edge that can be seen behind him, between these shares of his height above a line, and so wide. */
+    function edge(r,reach,low,high,wide,best=0) {
+      const middle=r.left+r.width/2;
+      let least=Infinity;
       for (const it of document.querySelectorAll(ledges)) {
         const box=it.getBoundingClientRect(), up=reach-box.top;
-        if (up<r.height*.06 || up>r.height*.6 || up>=least || box.top<8 || box.height<70 || box.left>middle-r.width*.14 || box.right<middle+r.width*.14) continue;
+        if (up<r.height*low || up>r.height*high || up>=least || box.top<8 || box.height<70 || box.left>middle-r.width*wide || box.right<middle+r.width*wide) continue;
         if (host.contains(it) || it.closest('dialog,[role=dialog]')) continue;
         // Only an edge that can be seen: of a picture, of a frame, or of a ground of its own.
         const look=getComputedStyle(it), above=it.parentElement && getComputedStyle(it.parentElement).backgroundColor;
@@ -1468,9 +1650,20 @@
       nextClimb=now+70000;
       react('climb');
     }
+    /** The page rests, and an edge beside him is as high as a seat. */
+    function trySit() {
+      const now=performance.now();
+      if (!puppet || now<nextClimb || innerWidth<760 || quiet() || slow() || reading() || !available() || pose===mood || !calm(document.activeElement) || hold || drag || moving || !onStage()) return;
+      const up=seat();
+      if (up<0) return;
+      if (!joints.ready('am-ledge')) { joints.prepare('am-ledge').then(ready=>{ if (ready && !disposed) climbTimer=setTimeout(trySit,400); }); return; }
+      perch=up;
+      nextClimb=now+70000;
+      react('am-ledge');
+    }
     /** The paper plane has left his hand and flies on over the page. */
-    function launch() {
-      const r=sprite.getBoundingClientRect(), k=r.width/192, wide=38*k, way=facing<0?1:-1, at=[r.left+(facing<0?192-1.5:1.5)*k-wide/2,r.top+36.6*k-wide*.2];
+    function launch([u,v]=[1.5,36.6]) {
+      const r=sprite.getBoundingClientRect(), k=r.width/192, wide=38*k, way=facing<0?1:-1, at=[r.left+(facing<0?192-u:u)*k-wide/2,r.top+v*k-wide*.2];
       const plane=document.createElement('img');
       plane.src=new URL('plane.webp',joints.HERE).href; plane.alt=''; plane.setAttribute('aria-hidden','true');
       plane.style.cssText='position:fixed;left:0;top:0;z-index:1006;pointer-events:none;width:'+wide+'px;height:auto;filter:drop-shadow(0 6px 5px #0a1c1c33)';
@@ -1541,10 +1734,50 @@
       })();
     }
 
-    let heading=1;
+    let heading=1, aside=0, nextHop=0;
+    /** Up to where he hops, and up to where he strolls, in heights of the man. Further he hurries. */
+    const HOP=.8, STROLL=5;
+    const tall=() => sprite.getBoundingClientRect().height*joints.HIGH/256;
+    /** From one place to another, in pixels from where he belongs. He is in the air in pictures 5 to 8. */
+    function hop(from,to,done) {
+      heading=to<from?-1:1;
+      const put=x=>{ host.style.translate=x ? x.toFixed(1)+'px 0' : ''; };
+      put(from);
+      begins('am-leap',{done:()=>{ put(to); done(); },step:n=>{
+        if (n!==5 || !host.animate) return;
+        const high=-Math.max(0,Math.abs(to-from)-tall()*.35)*.22;
+        put(to);
+        host.animate([{translate:from+'px 0',easing:'cubic-bezier(.3,.5,.6,1)'},{translate:(from+to)/2+'px '+high+'px',easing:'cubic-bezier(.4,0,.7,.5)'},{translate:to+'px 0'}],{duration:245});
+      }});
+    }
+    /** Makes room by a hop, or comes back from it. */
+    function sidle(to) {
+      if (!puppet || drag || moving || hold || !live() || to===aside) return false;
+      if (quiet() || slow() || !joints.ready('am-leap')) {
+        if (to) return false;
+        // Home he gets in any case, and without his leap he glides there.
+        const from=aside;
+        stopWalking();
+        host.dispatchEvent(new CustomEvent('amr:moved'));
+        if (!quiet()) host.animate?.([{translate:from+'px 0'},{translate:'0 0'}],{duration:280,easing:'ease-out'});
+        return true;
+      }
+      if (thenGo(()=>sidle(to))) return true;
+      clearTimeout(greetTimer); greeted=true;
+      const id=++trip, from=aside;
+      moving=true; aside=to;
+      host.dispatchEvent(new CustomEvent('amr:moved'));
+      hop(from,to,()=>{
+        if (id!==trip) return;
+        moving=false;
+        const then=after; after=null;
+        react(then || 'rest');
+      });
+      return true;
+    }
     /** Walks to a side of the window. `keep` remembers it as the visitor's choice. */
     function walkTo(next,keep) {
-      if (disposed || inline || !directed) return;
+      if (disposed || inline || !directed || !moving && thenGo(()=>walkTo(next,keep))) return;
       const from=host.getBoundingClientRect().left;
       stopWalking();
       side=next;
@@ -1564,6 +1797,17 @@
       clearTimeout(gazeTimer); clearTimeout(trailingGaze); trailingGaze=undefined;
       moving=true;
       host.dispatchEvent(new CustomEvent('amr:moved'));
+      const far=Math.abs(gap)/tall();
+      // A step or two is a hop. A way that he can walk he walks, picture by picture, and no shoe slides.
+      if (puppet && far<HOP && joints.ready('am-leap')) { hop(gap,0,()=>{ if (id===trip) arrive(); }); return; }
+      if (puppet && far>=HOP && far<=STROLL && joints.ready('am-walk')) {
+        const {left,scale}=joints.strides(far), size=tall()*scale;
+        let gone=0;
+        host.style.translate=gap+'px 0';
+        begins('am-walk',{left,done:()=>{ if (id===trip) { host.style.translate=''; arrive(); } },
+          step:n=>{ gone+=joints.WAY[n-1]*size; host.style.translate=(gap<0?Math.min(0,gap+gone):Math.max(0,gap-gone)).toFixed(1)+'px 0'; }});
+        return;
+      }
       if (puppet) {
         // At his own pace, and each foot stays where he puts it. Over a long way he hurries.
         // Someone who sits gets up first. Then he turns to where he goes, and at the end to the front again.
@@ -1613,12 +1857,15 @@
       ++trip;
       stride?.forEach(animation=>animation.cancel());
       stride=undefined; moving=false;
+      if (scene && ['am-walk','am-leap'].includes(scene.name)) scene=null;
+      if (!drag) host.style.translate='';
+      aside=0;
       clearTimeout(gone?.timer);
       gone=null;
     }
     /** Another page is opened, and he leaves this one on his skateboard. */
     function depart() {
-      if (!puppet || !directed || quiet() || !onStage() || hold || drag || moving || seated.has(frame?.name)) return false;
+      if (!puppet || !directed || quiet() || !onStage() || hold || drag || moving || aside || tied() || seated.has(frame?.name)) return false;
       const name=side==='right'?'skate-right':'skate-left';
       if (!joints.ready(name)) { if (!slow()) joints.prepare(name); return false; }
       const r=host.getBoundingClientRect(), way=side==='right' ? innerWidth-r.left+r.width*.3 : -r.right-r.width*.3;
@@ -1655,8 +1902,9 @@
       },420);
     }
     function lift(down) {
-      const r=host.getBoundingClientRect();
+      const off=aside;
       stopWalking(); clearHover(); clearTimeout(homeTimer);
+      const r=host.getBoundingClientRect();
       clearTimeout(greetTimer); greeted=true;
       clearTimeout(gazeTimer); clearTimeout(trailingGaze); trailingGaze=undefined;
       after=null;
@@ -1665,24 +1913,35 @@
       drag={listeners,x:0,y:0,at:down.clientX,swing:0};
       host.dataset.dragging='';
       host.dispatchEvent(new CustomEvent('amr:moved'));
-      figure.style.transformOrigin='50% 12%';
+      // He hangs from his collar, right under the hand.
+      const own=!!puppet && joints.ready('am-lifted');
+      if (puppet) {
+        const [x,y]=spot(96,joints.COLLAR);
+        drag.grip=own ? [down.clientX-x,down.clientY-y] : [off,0];
+      }
+      if (off) { host.style.translate=off+'px 0'; host.getBoundingClientRect(); }
+      figure.style.transformOrigin=own ? '50% '+joints.COLLAR/2.56+'%' : '50% 12%';
       figure.style.transition='rotate .16s ease-out';
+      host.style.transition=own ? 'translate .16s ease-out' : '';
+      setTimeout(()=>{ host.style.transition=''; },260);
       legs=0;
-      const held=puppet && joints.ready('dangle');
-      play(held?'dangle':'carried');
-      if (puppet && !held && !slow()) joints.prepare('dangle').then(ready=>{ if (ready && drag && pose==='carried') play('dangle'); });
+      const held=!own && puppet && joints.ready('dangle');
+      play(own?'am-lifted':held?'dangle':'carried');
+      if (puppet && !own && !slow()) joints.prepare('am-lifted').then(ready=>{ if (ready && drag && ['carried','dangle'].includes(pose)) begins('am-lifted',{n:9}); });
+      if (puppet && !slow()) joints.fetchAhead(['am-leap','am-walk']);
       if (!puppet) load(clips.walk[0]);
       else if (!slow()) joints.fetchAhead(stores[0]);
       const clampTo=(v,a,b)=>Math.min(b,Math.max(a,v));
       const hang=swing=>{
-        figure.style.rotate=(-swing*(puppet?.45:1)).toFixed(1)+'deg';
+        figure.style.rotate=(pose==='am-lifted' ? clampTo(-swing*.3,-6,6) : -swing*(puppet?.45:1)).toFixed(1)+'deg';
         puppet?.sway(swing/24);
         swingLegs(swing);
       };
       window.addEventListener('pointermove',e=>{
         if (!drag || e.pointerId!==down.pointerId) return;
-        drag.x=clampTo(e.clientX-down.clientX,4-r.left,innerWidth-r.width-4-r.left);
-        drag.y=clampTo(e.clientY-down.clientY,8-r.top,Math.max(0,innerHeight-r.height-24-r.top));
+        const [gripX,gripY]=drag.grip ?? [0,0];
+        drag.x=clampTo(e.clientX-down.clientX+gripX,4-r.left,innerWidth-r.width-4-r.left);
+        drag.y=clampTo(e.clientY-down.clientY+gripY,8-r.top,Math.max(0,innerHeight-r.height-24-r.top));
         // He trails behind the hand that carries him.
         drag.swing=.7*drag.swing+.3*clampTo((drag.at-e.clientX)*1.6,-24,24);
         drag.at=e.clientX;
@@ -1712,7 +1971,7 @@
       drag?.listeners.abort();
       drag=null;
       delete host.dataset.dragging;
-      host.style.translate='';
+      host.style.translate=host.style.transition='';
       figure.style.rotate='';
     }
     // He falls back to the floor, finds his feet and walks to the nearer side.
@@ -1727,6 +1986,14 @@
       const fall=host.animate([{translate:x+'px '+y+'px'},{translate:x+'px 0'}],
         {duration:Math.min(430,Math.max(80,Math.sqrt(Math.abs(y))*19)),easing:'cubic-bezier(.45,0,.9,.55)',fill:'forwards'});
       stride=[fall];
+      if (scene?.name==='am-lifted') {
+        // He swings upright, falls, and is on his feet again before he walks.
+        const mine=scene;
+        mine.over=true;
+        mine.done=()=>{ if (id===trip) walkTo(next,true); };
+        fall.onfinish=()=>{ if (id===trip && scene===mine) { mine.landed=true; mine.go(); } };
+        return;
+      }
       // From high up he goes down on his hands, and from low down only on his knees.
       const deep=!!puppet && joints.ready('dropped') && (y<-60 || !joints.ready('touchdown')), soft=deep || !!puppet && joints.ready('fall') && joints.ready('touchdown');
       if (y<-24) play(deep?'dropped':soft?'fall':'tumble');
@@ -1737,19 +2004,68 @@
         setTimeout(()=>{ if (id===trip) walkTo(next,true); },y<-60?(puppet?1300:620):260);
       };
     }
+    /** Whether he would stand in front of what is written in, or was reached with the keyboard, if he stood at `left`. */
+    function covers(field,left) {
+      if (!field || host.contains(field) || field.closest?.('dialog,.amr-bubble') ||
+        !field.matches?.('input,textarea,select,[contenteditable=true],a:focus-visible,button:focus-visible')) return false;
+      const him=host.getBoundingClientRect(),it=field.getBoundingClientRect();
+      return it.width>0 && left<it.right && left+him.width>it.left && him.top<it.bottom && him.bottom>it.top;
+    }
     // Someone who types or tabs to something behind him gets it back.
     function stepAside(event) {
       const field=event.target;
+      if (host.contains(field)) return;
       clearTimeout(homeTimer);
-      if (!live() || drag || moving || host.contains(field) || field.closest?.('dialog,.amr-bubble') ||
-        !field.matches?.('input,textarea,select,[contenteditable=true],a:focus-visible,button:focus-visible')) return;
-      const him=host.getBoundingClientRect(),it=field.getBoundingClientRect();
-      const over=left=>it.width && left<it.right && left+him.width>it.left && him.top<it.bottom && him.bottom>it.top;
-      if (over(him.left) && !over(innerWidth-him.right)) walkTo(side==='left'?'right':'left',false);
+      if (!live() || drag || moving) return;
+      const him=host.getBoundingClientRect(),it=field.getBoundingClientRect(), over=left=>covers(field,left);
+      if (!over(him.left)) return;
+      clearTimeout(visitTimer);
+      // Only as far as he has to, if a hop is enough. Otherwise he goes over to the other side.
+      const near=side==='left' ? it.right-him.left+10 : it.left-him.right-10, place=him.left+near;
+      if (!joints?.ready('am-leap') && puppet && !slow()) joints.fetchAhead(['am-leap','am-walk']);
+      if (puppet && !aside && Math.abs(near)<tall()*1.1 && place>4 && place+him.width<innerWidth-4 && sidle(near)) return;
+      if (!over(innerWidth-him.right)) walkTo(side==='left'?'right':'left',false);
     }
+    const resting=()=>available() || idles() || !!mood && pose===mood;
     function stepBack() {
       clearTimeout(homeTimer);
-      if (side!==home) homeTimer=setTimeout(()=>{ if (live() && side!==home && !drag && !moving) walkTo(home,false); },2600);
+      if (aside) homeTimer=setTimeout(()=>{ if (live() && !(resting() && sidle(0))) stepBack(); },1200);
+      else if (side!==home) homeTimer=setTimeout(()=>{ if (!live() || side===home || drag || moving) return; if (hold) stepBack(); else walkTo(home,false); },2600);
+    }
+    const PRESSED='a,button,input,textarea,select,label,summary,video,audio,iframe,dialog,[role=dialog],[role=button]';
+    /** Whether nothing that can be pressed is behind him if he stands at `left`. */
+    function bare(left) {
+      const {top,width,height}=host.getBoundingClientRect();
+      for (let y=top+4;y<top+height+30;y+=14) for (let x=left;x<=left+width;x+=width/5) {
+        if (document.elementsFromPoint(x,y).find(e=>!host.contains(e))?.closest(PRESSED)) return false;
+      }
+      return true;
+    }
+    /** A press on an empty place close to him: he hops over there, and back again after a while. */
+    let visitTimer;
+    function comeOver(event) {
+      if (event.detail>1 && !aside && !moving) clearTimeout(visitTimer);
+      const now=performance.now(), him=host.getBoundingClientRect(), way=event.clientX-him.left-him.width/2;
+      if (!puppet || event.button!==0 || event.detail>1 || aside || now<nextHop || tied() || !(available() || idles()) || !calm() || host.contains(event.target) ||
+        event.target.closest(PRESSED+',canvas,img,.amr-bubble,.lb-content')) return;
+      // Words are pressed to be read or copied.
+      if ([...event.target.childNodes].some(node=>node.nodeType===3 && node.data.trim())) return;
+      if (Math.abs(way)<him.width*.8 || Math.abs(way)>him.width*2.4 || event.clientY<him.top || event.clientY>him.bottom+20) return;
+      const place=him.left+way;
+      if (place<4 || place+him.width>innerWidth-4) return;
+      if (!joints.ready('am-leap')) { if (!slow()) joints.prepare('am-leap'); return; }
+      if (!bare(place)) return;
+      // A second press, or words that are chosen, were not meant for him.
+      clearTimeout(visitTimer);
+      visitTimer=setTimeout(()=>{
+        if (aside || drag || moving || tied() || !(available() || idles()) || !calm() || !document.getSelection()?.isCollapsed || !sidle(way)) return;
+        nextHop=performance.now()+9000;
+        visitTimer=setTimeout(function back() {
+          if (!aside || !live()) return;
+          const {left}=host.getBoundingClientRect();
+          if (covers(document.activeElement,left-aside) || !(resting() && sidle(0))) visitTimer=setTimeout(back,900);
+        },3200);
+      },300);
     }
     // The page is the wind he stands in (amr-live/wind.js).
     let stored=0;
@@ -1762,7 +2078,7 @@
       if (quiet()) return;
       wind ||= joints.createWind();
       if (!stored) store();
-      const free=()=>onStage() && !hold && !drag && !moving && !seated.has(pose) && pose!=='headphones' && !speaks(pose) && now-asked>1400;
+      const free=()=>onStage() && !hold && !drag && !moving && !tied() && !seated.has(pose) && !['headphones','offline'].includes(pose) && !speaks(pose) && now-asked>1400;
       const next=wind.feel(window.scrollY,now,{high:innerHeight,reading:reading(),can:name=>joints.ready(name) && free()});
       clearTimeout(windTimer);
       windTimer=setTimeout(calmDown,joints.CALM);
@@ -1774,6 +2090,13 @@
     }
     function calmDown() {
       const was=wind.doing(), names=wind.stop(performance.now()).filter(name=>!joints.played(name) || joints.ready(name));
+      // Out of these he lands by himself. If he was only about to fly, he stays on the ground.
+      if (scene && windy.has(scene.name)) scene.over=true;
+      if (was && scene?.then?.name===was) { scene.then=null; pose=scene.pose; onward=null; return; }
+      if (windy.has(was)) {
+        if (scene?.name!==was && pose===was) react('rest');
+        return;
+      }
       if (!was || pose!==was || !live()) return;
       if (!names.length) { react('rest'); return; }
       if (names.at(-1)==='touchdown' && Math.random()<.4) names.push(afterwards.touchdown);
@@ -1786,7 +2109,10 @@
     function feelScroll(now) {
       if (puppet) feelWind(now);
       clearTimeout(climbTimer);
-      climbTimer=setTimeout(tryClimb,1100);
+      climbTimer=setTimeout(()=>{ tryClimb(); climbTimer=setTimeout(trySit,1500); },1100);
+      // The edge goes away from under him, and a bow that has hardly begun is for nobody.
+      if (scene?.name==='am-ledge' && !scene.over && Math.abs(window.scrollY-gustY)>1) { scene.over=true; scene.go(); }
+      if (scene?.name==='am-bow') scene.over=true;
       const y=window.scrollY,gap=now-gustAt,speed=gap>0?Math.abs(y-gustY)/gap:0;
       if (puppet && !quiet() && gap<120 && speed>.25) puppet.look(0,y>gustY?.9:-.9,.45);
       // What he holds on to goes away from under his hands.
@@ -1811,6 +2137,96 @@
       const speed=gap>120?0:Math.hypot(event.clientX-dart.x,event.clientY-dart.y)/gap;
       dart={x:event.clientX,y:event.clientY,at:now,speed:.5*dart.speed+.5*speed};
     }
+    // A hand that rubs his belly, strokes his hair or shakes about beside him, and two quick taps on his shoulder.
+    let rubs, rubTimer, rubbed=-Infinity, nextCatch=0, tapped;
+    /** Where a pointer is on his stage. */
+    function onHim(event) {
+      const r=sprite.getBoundingClientRect(),k=r.height/256;
+      return [96+(event.clientX-r.left-r.width/2)/k*facing,(event.clientY-r.top)/k];
+    }
+    const touchable=() => (!hold || hold.rubbed) && !drag && !moving && !tied() && !quiet() && !slow() && onStage();
+    /** He does this for as long as the hand goes on, and ends it when it stops. */
+    function enjoy(name,rest) {
+      if (scene?.name===name) scene.over=false;
+      else if (!touchable()) return;
+      else if (!joints.ready(name)) { joints.prepare(name); return; }
+      else { clearHover(); clearTimeout(greetTimer); greeted=true; react(name); }
+      clearTimeout(rubTimer);
+      rubTimer=setTimeout(()=>{ if (scene?.name===name) scene.over=true; },rest);
+    }
+    function feelRub(event) {
+      if (!puppet || event.pointerType==='mouse' && event.buttons || drag) return;
+      const [x,y]=onHim(event), now=performance.now();
+      if (scene?.name==='am-catch') {
+        scene.near=Math.hypot(x-95,y-106)<70;
+        if (game && (x<-160 || x>350 || y<-90 || y>330)) { game.give(); game=undefined; }
+      }
+      // One of his widths around him.
+      if (x<-60 || x>252 || y<-40 || y>300) return;
+      // The palm that he waves with wants to be met.
+      if (scene?.name==='fb-hello' && !scene.over && event.pointerType==='mouse' && touchable()) {
+        if (!joints.ready('am-high-five')) joints.prepare('am-high-five');
+        else if (scene.n>7 && scene.n<17 && joints.within(joints.PALM,x,y)) { clearHover(); clearTimeout(greetTimer); greeted=true; react('am-high-five'); return; }
+      }
+      rubs ||= {hair:joints.createRub(1000),belly:joints.createRub(1200),beside:joints.createRub(2500,8)};
+      const {TOUCH,within}=joints, on=within(TOUCH.hair,x,y) ? 'hair' : within(TOUCH.belly,x,y) ? 'belly' : 'beside';
+      const times=rubs[on](event.clientX,event.clientY,now);
+      if (times>1) rubbed=now;
+      if (on==='belly' && (times>3 && now>nextTickle || times && scene?.name==='am-tickle')) enjoy('am-tickle',300);
+      else if (on==='hair' && (times>2 || times && scene?.name==='am-hair')) enjoy('am-hair',400);
+      else if (on==='beside' && times>7 && event.pointerType==='mouse' && now>nextCatch && touchable()) {
+        if (!joints.ready('am-catch')) { joints.prepare('am-catch'); return; }
+        nextCatch=now+60000;
+        clearHover();
+        react('am-catch');
+      }
+      if (scene?.name==='am-tickle') scene.quick=times>7;
+    }
+    /** The shoulder that was tapped, on the left or on the right of the picture. */
+    function shoulderAt(event) {
+      const [x,y]=onHim(event), {TOUCH,within}=joints;
+      return within(TOUCH.left,x,y) ? 'am-tap' : within(TOUCH.right,x,y) ? 'am-tap-right' : '';
+    }
+    /** Two quick taps are for him. One opens the conversation, a moment later than anywhere else on him. */
+    function feelTap(event) {
+      if (!puppet || !event.isTrusted || !event.detail || !joints.ready('am-tap') || !touchable()) return;
+      const name=shoulderAt(event);
+      if (!name) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      const twice=tapped;
+      clearTimeout(tapped?.timer); tapped=undefined;
+      if (twice) { react(name); return; }
+      tapped={timer:setTimeout(()=>{ tapped=undefined; host.click(); },280)};
+    }
+    /** The visitor has done something. Whoever slept, whistled or yawned because nothing happened notices it at once. */
+    const surprised=new Set(['am-sleep','am-rock','am-yawn','am-knock']);
+    function stir(event) {
+      if (event.type==='pointermove' && !(event.movementX || event.movementY)) return;
+      // On a slow connection he sleeps in an older way, which has no scene.
+      if (pose==='doze') { perform('wake',true); return; }
+      if (!scene) return;
+      if (scene.name==='am-leave' && event.type==='pointermove') scene.over=true;
+      if (scene.moved || !surprised.has(scene.name)) return;
+      scene.moved=true;
+      if (scene.name==='am-sleep') scene.over=true;
+      if (scene.name==='am-sleep' || scene.name==='am-rock' && scene.n>7) scene.go();
+    }
+    // He types along for as long as the visitor writes a comment, and covers his eyes for an address.
+    const COMMENT='.lb-comment-textarea,.lb-comment-reply-input', ADDRESS='input[type=email]';
+    let lastKey=-Infinity;
+    function feelTyping(event) {
+      if (!event.target.matches?.(COMMENT)) return;
+      lastKey=performance.now();
+      if (scene?.name==='am-type') scene.key=lastKey;
+    }
+    function feelField(event) {
+      const on=event.type==='focusin';
+      if (on && puppet && !quiet() && !slow()) {
+        if (event.target.matches?.(COMMENT)) joints.prepare('am-type');
+        else if (event.target.matches?.(ADDRESS)) joints.prepare('am-peek');
+      }
+      if (!on && scene?.name==='am-peek') scene.over=true;
+    }
     function fright(event) {
       const now=performance.now();
       if (event.pointerType!=='mouse' || dart.speed<3.2 || now<nextFright) return;
@@ -1834,7 +2250,7 @@
     }
     function pointAt(x,y) {
       pointTimer=undefined;
-      if (!target || target===pointed || !target.isConnected || quiet() || hold || drag || moving || !available() || seated.has(frame?.name) || performance.now()-lastScroll<300 || !onStage()) return;
+      if (!target || target===pointed || !target.isConnected || quiet() || hold || drag || moving || !(available() || idles()) || seated.has(frame?.name) || performance.now()-lastScroll<300 || !onStage()) return;
       const now=performance.now(),r=host.getBoundingClientRect(),away=side==='left' ? x-r.right : r.left-x;
       if (away<8) return;
       pointed=target;
@@ -1913,6 +2329,7 @@
     function feelSize() {
       clearTimeout(resizeTimer);
       const now=performance.now();
+      if (scene?.name==='am-ledge' && scene.n>12 && !scene.over && !sits()) { scene.over=true; scene.go(); }
       if (Math.abs(innerWidth-wideness)>130 && matchMedia('(hover: hover)').matches && now>nextSlip) {
         wideness=innerWidth; nextSlip=now+15000;
         perform('slip',false);
@@ -1925,7 +2342,8 @@
       trailingGaze=undefined;
       if (puppet) {
         nextGaze=performance.now()+40;
-        if (live() && !quiet()) lookAt(pendingPoint.x,pendingPoint.y);
+        // He keeps his eyes on a pointer that rests, but not forever.
+        if (live() && !quiet()) lookAt(pendingPoint.x,pendingPoint.y,3.4);
         return;
       }
       if (!canLook() || !calm()) return;
@@ -1942,7 +2360,9 @@
     function lookAt(x,y,time) {
       looked={x,y,at:performance.now()};
       const r=sprite.getBoundingClientRect();
-      puppet?.look(facing*(x-r.left-r.width/2)/Math.max(190,innerWidth*.3),(y-r.top-r.height*.2)/Math.max(170,innerHeight*.36),time);
+      const across=facing*(x-r.left-r.width/2), down=y-r.top-r.height*.2;
+      // Close to his face there is only his nose to look at.
+      puppet?.look(across/Math.max(190,innerWidth*.3),down/Math.max(170,innerHeight*.36),time,{angle:Math.atan2(down,across),nose:Math.hypot(across,down-r.height*.03)<r.height*.13});
     }
     function gaze(event) {
       if (!puppet && (inline || !canLook()) || hold || quiet() || !live() ||
@@ -1969,6 +2389,8 @@
       hoverZone=zone;
       if (puppet && !slow()) joints.prepare('lean-in');
       hoverTimer=setTimeout(()=>{
+        // On his face he looks at his own nose, and a hand that rubs him is no visit.
+        if (zone==='pat' && puppet && joints.ready('am-look-around') || performance.now()-rubbed<900) return;
         if (host.matches(':hover') && available() && calm() && performance.now()>=nextHover) {
           nextHover=performance.now()+3500;
           // Now and then he bends down to whoever comes this close.
@@ -1985,7 +2407,7 @@
       clearTimeout(contact.preload);
       clearTimeout(contact.glance);
       contact.listeners.abort();
-      if (contact.active || cancel) releaseUntil=performance.now()+580;
+      if (contact.active || contact.rubbed || cancel) releaseUntil=performance.now()+580;
       if (!contact.active) {
         if (pose==='gaze') react('rest');
         return;
@@ -2003,9 +2425,11 @@
       releaseUntil=0;
       if (!live() || quiet() || inline || moving) return;
       clearHover();
+      // Whoever sits on an edge comes down.
+      if (scene?.name==='am-ledge') { scene.over=true; scene.go(); }
       // He may be picked up next.
       if (directed) {
-        if (puppet && !slow()) joints.prepare('dangle');
+        if (puppet && !slow() && event.pointerType!=='touch') joints.prepare('am-lifted');
         if (!puppet || !joints.ready('dangle')) load(clips.carried[0]);
       }
       const zone=targetAt(event);
@@ -2030,15 +2454,26 @@
         preload:setTimeout(()=>preload(name),240),
         timer:setTimeout(()=>{
           if (!hold || !live()) return;
+          // He has set off meanwhile.
+          if (moving) { endHold(true); return; }
           hold.active=true;
           clearTimeout(gazeTimer);
           gazeSlot=4;
           play(name);
         },400)
       };
+      let furthest=0, rubbing=false;
       window.addEventListener('pointermove',e=>{
         const x=e.clientX-event.clientX,y=e.clientY-event.clientY;
         if (e.pointerId!==event.pointerId || Math.hypot(x,y)<=12) return;
+        // Most fingers only open the conversation. This one may pick him up.
+        if (directed && puppet && !slow() && e.pointerType==='touch') joints.prepare('am-lifted');
+        // A finger that goes back and forth rubs him. One that goes on in one direction carries him.
+        if (directed && puppet && !slow() && e.pointerType==='touch' && !hold?.active) {
+          furthest=Math.max(furthest,Math.abs(x));
+          rubbing ||= Math.abs(x)<furthest-8;
+          if (rubbing || Math.abs(x)<host.offsetWidth*.5) { clearTimeout(hold?.timer); if (hold) hold.rubbed=true; return; }
+        }
         endHold(true);
         if (directed && (e.pointerType==='mouse' || Math.abs(x)>Math.abs(y))) lift(event);
       },options);
@@ -2082,7 +2517,7 @@
       if (inline) {
         if (!saved('sessionStorage','amr-chat-hello')) {
           remember('sessionStorage','amr-chat-hello','1');
-          react('wave');
+          react(puppet && !slow() ? 'am-handshake' : 'wave');
         }
         return;
       }
@@ -2191,12 +2626,13 @@
       clearTimeout(searchTimer);clearTimeout(gustTimer);clearTimeout(windTimer);clearTimeout(climbTimer);
       clearTimeout(pointTimer?.id);clearTimeout(dropTimer);pointTimer=undefined;target=null;
       wind?.leave();onward=null;raise(0);
+      scene=null;opening=undefined;game?.give();game=undefined;clearTimeout(rubTimer);clearTimeout(tapped?.timer);tapped=undefined;
       clearTimeout(scrollTimer);delete figure.dataset.scrolling;
       clearTimeout(sleepTimer);clearTimeout(greetTimer);clearTimeout(weatherTimer);
       endHold(true);
       clearTimeout(homeTimer);
       if (drag) release();
-      if (moving) stopWalking();
+      if (moving || aside) stopWalking();
       after=null;
       pose=undefined;
       puppet?.run(false);
@@ -2213,7 +2649,7 @@
         const next=pendingReaction;
         pendingReaction=undefined;
         react(next,{narration:next===narration});
-      } else play('rest');
+      } else play(isCaught() ? 'am-caught' : 'rest');
       if (!greeted && !quiet() && !directed) {
         greetTimer=setTimeout(()=>{
           greeted=true;
@@ -2300,7 +2736,17 @@
         document.addEventListener('focusin',stepAside,opts);
         document.addEventListener('focusout',stepBack,opts);
         document.addEventListener('pointermove',feelPointer,opts);
+        document.addEventListener('pointermove',feelRub,opts);
         document.addEventListener('pointermove',feelTarget,opts);
+        for (const type of ['pointermove','pointerdown','keydown','wheel','touchmove']) window.addEventListener(type,stir,opts);
+        host.addEventListener('pointerenter',approach,opts);
+        host.addEventListener('click',feelTap,{capture:true,signal:abort.signal});
+        document.addEventListener('input',feelTyping,opts);
+        document.addEventListener('focusin',feelField,opts);
+        document.addEventListener('focusout',feelField,opts);
+        document.addEventListener('submit',feelField,opts);
+        document.addEventListener('click',comeOver,opts);
+        document.documentElement.addEventListener('pointerenter',()=>{ if (scene?.name==='am-leave') scene.over=true; },opts);
         document.documentElement.addEventListener('pointerleave',letGo,opts);
         document.addEventListener('focusin',feelFocus,opts);
         document.addEventListener('pointerdown',feelPointer,opts);
@@ -2340,8 +2786,18 @@
         clearTimeout(scrollTimer);
         scrollTimer=setTimeout(()=>delete figure.dataset.scrolling,480);
       },opts);
-      window.addEventListener('offline',()=>{offline=true;cue('offline',3500);},opts);
-      window.addEventListener('online',()=>{if(offline){offline=false;if(!frame)reset();else cue('online');}},opts);
+      window.addEventListener('offline',()=>{
+        offline=true;
+        // The cable comes only from sheets that are here already.
+        if (directed && puppet && joints.ready('am-cable')) perform('offline',true);
+        else cue('caution',3500);
+      },opts);
+      window.addEventListener('online',()=>{if(offline){offline=false;if(!frame)reset();else if(!perform('online',true)) cue('online');}},opts);
+    }
+    // In the chat his hand can be held.
+    if (inline) {
+      host.addEventListener('pointerdown',()=>{ if (scene?.name==='am-handshake') scene.held=true; },opts);
+      for (const type of ['pointerup','pointercancel','blur']) window.addEventListener(type,()=>{ if (scene) scene.held=false; },opts);
     }
     if (helps) document.addEventListener('pointerdown',help,opts);
     document.addEventListener('pointermove',gaze,opts);
@@ -2352,13 +2808,39 @@
       const r=e.target.getBoundingClientRect?.();
       if (r?.width) lookAt(r.left+Math.min(r.width,40+(e.target.value?.length ?? 0)*8),r.top+r.height/2,2.4);
     },opts);
-    document.addEventListener('visibilitychange',reset,opts);
+    // He may dance while nobody is there. The page shows its first picture until the visitor is back.
+    let hiddenAt=0;
+    const danced='amr-caught-v1';
+    document.addEventListener('visibilitychange',()=>{
+      const dances=directed && !!puppet && !quiet() && !slow() && !open && !away && !mood && getComputedStyle(host).visibility!=='hidden' && !saved('sessionStorage',danced);
+      if (document.hidden) hiddenAt=dances ? Date.now() : 0;
+      reset();
+      if (document.hidden && dances) joints.prepare('am-caught').then(ready=>{ if (ready && document.hidden && !disposed) puppet.show('am-caught',0,{take:true}); });
+    },opts);
+    /** The visitor was in another tab for a while, and finds him dancing. Once in a visit. */
+    function isCaught() {
+      const long=hiddenAt && Date.now()-hiddenAt>=15000;
+      hiddenAt=0;
+      if (!long || !puppet || mood || !joints.ready('am-caught')) return false;
+      remember('sessionStorage',danced,'1');
+      greeted=true;
+      return true;
+    }
     window.addEventListener('amr:tilt',syncMotion,opts);
     reduced.addEventListener?.('change',reset,opts);
     window.addEventListener('amr:data-mode',reset,opts);
+    /** The sheets for what a hand can do to him, once a hand is close. */
+    async function approach(event) {
+      // A finger that comes opens the conversation, and needs none of them.
+      if (!puppet || quiet() || slow() || event.pointerType==='touch') return;
+      for (const name of touches) {
+        if (!live()) return;
+        await joints.prepare(name);
+      }
+    }
     /** What he will probably be asked for next. */
     function rehearse(names) {
-      if (live() && !quiet() && puppet && !navigator.connection?.saveData) joints.fetchAhead(names.map(speechMotion).filter(joints.played));
+      if (live() && !quiet() && puppet && !slow()) joints.fetchAhead(names.map(speechMotion).filter(joints.played));
     }
     function prepareReply(question) {
       if (!inline || !live() || quiet()) return;
@@ -2366,7 +2848,7 @@
       if (name) preload(name);
     }
     const controller={react,perform,settle,speak,speechReady,moveTo:next=>walkTo(next,true),side:()=>side,
-      prepareReply,rehearse,depart,arrive,setOpen,setAway,look:lookTo,enableMotion,disableMotion,motionStatus,markOffered,destroy};
+      prepareReply,rehearse,depart,arrive,light,setOpen,setAway,look:lookTo,enableMotion,disableMotion,motionStatus,markOffered,destroy};
     mounted.set(host,controller);
     if (!inline) announceMotion();
     if(observer) observer.observe(host);

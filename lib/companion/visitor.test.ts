@@ -123,3 +123,52 @@ test("the four gaze rows have complete poses and wide gestures have space on the
     }
   }
 });
+
+test("he looks away from an address and types along with a comment", () => {
+  expect(visitorReaction({ type: "commenting", field: "email" }, "typing")).toBe("am-peek");
+  expect(visitorReaction({ type: "commenting" }, "typing")).toBe("am-type");
+});
+
+test("his lamp is the answer to another theme", () => {
+  expect(visitorReaction({ type: "theme", light: true }, "sun")).toBe("am-lamp-on");
+  expect(visitorReaction({ type: "theme", light: false }, "night")).toBe("am-lamp-off");
+});
+
+test("his little tree grows with what was read, and the end of a series is a jump for joy", () => {
+  const finished = { type: "finished", slug: "a", pace: 1, parts: 3, streak: 1 } as const;
+  const pose = (completed: number, more = {}) => visitorReaction({ ...finished, completed, ...more }, "cheer");
+  expect([pose(1), pose(3), pose(5), pose(10), pose(7, { streak: 3 })]).toEqual(["am-sprout", "am-sapling", "am-plant", "am-plant", "am-plant"]);
+  // It never gets smaller again, whatever else someone has reached.
+  const sizes = ["am-sprout", "am-sapling", "am-plant"];
+  const grown = [1, 2, 3, 4, 5, 6].map((completed) => sizes.indexOf(pose(completed, { streak: 4, slug: "tree" }))).filter((size) => size >= 0);
+  expect(grown).toEqual(grown.toSorted());
+  expect(pose(5, { ends: true })).toBe("am-heels");
+  expect([pose(2), pose(2), pose(2, { slug: "b" })]).toEqual(["am-bow", "fb-finished", "am-bow"]);
+  expect(visitorReaction({ ...finished, completed: 2 }, "tell")).toBe("tell");
+});
+
+test("he tears off a sheet for a copied text, and the next one flies to him", () => {
+  expect(visitorReaction({ type: "copied" }, "catch")).toBe("am-tear");
+  expect(visitorReaction({ type: "copied" }, "catch")).toBe("catch");
+  expect(visitorReaction({ type: "copied", what: "link" }, "catch")).toBe("catch");
+});
+
+test("what an article is about gives him something to hold", () => {
+  const pose = (title: string, minutes?: number) => visitorReaction({ type: "arrived", path: "/p/x", title, hour: 12, first: false, minutes }, "read");
+  expect(pose("What the PSD3 directive changes")).toBe("am-scroll");
+  expect(pose("The compliance function of a bank")).toBe("am-scroll");
+  expect(pose("Cash is not dead")).toBe("am-coin");
+  expect(pose("How AI agents answer customers")).toBe("am-robot");
+  // His small colleague comes once.
+  expect(pose("How AI agents answer customers")).not.toBe("am-robot");
+  expect(pose("A quiet title", 5)).toBe("fb-read");
+  expect(pose("A quiet title", 14)).toBe("am-scroll");
+});
+
+test("every movement that he is asked for is one of his", () => {
+  const source = ["visitor.ts", "director.ts", "../../components/useCompanion.ts", "../../components/reader/Trail.tsx"]
+    .map((path) => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
+  const names = [...source.matchAll(/"(am-[a-z-]+)"/g)].map(([, name]) => name);
+  expect(names.length).toBeGreaterThan(30);
+  for (const name of names) expect(name in takes, name).toBe(true);
+});

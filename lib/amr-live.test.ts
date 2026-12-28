@@ -161,15 +161,20 @@ describe("the drawn sheets", () => {
     for (const [name, { cells, stage: [, , wide, high] = [0, 0, 192, 256] }] of Object.entries(sheets)) {
       const size = sizeOf(`takes/${name}.webp`);
       expect(cells.length, name).toBeGreaterThanOrEqual(8);
-      for (const [x, y, w, h, left, top] of cells) expect(inside(size, [x, y, w, h]) && left >= 0 && top >= 0 && left + w <= wide * 2 && top + h <= high * 2, name).toBe(true);
+      for (const [x, y, w, h, left, top, large = 1] of cells) {
+        expect(inside(size, [x, y, w, h]) && left >= 0 && top >= 0 && left + w * large <= wide * 2 + 1 && top + h * large <= high * 2 + 1, name).toBe(true);
+        // Every one is as large as his resting picture, give or take what the drawing needed.
+        expect(large > .7 && large < 1.45, `${name}: ${large}`).toBe(true);
+      }
     }
   });
 
   test("every beat shows a picture that there is, for long enough to see it", () => {
     for (const [name, lines] of Object.entries(drawn)) for (const line of lines.filter(whole)) {
       const { sheet, cell, time, move } = cue(line);
-      expect(sheets[sheet].cells[cell], `${name}: ${line}`).toBeDefined();
-      expect(time >= 50 && move <= time, `${name}: ${line}`).toBe(true);
+      expect(sheets[sheet as string].cells[cell as number], `${name}: ${line}`).toBeDefined();
+      // The small steps of moves.js melt into nothing, so they can be shorter.
+      expect(time >= (name.startsWith("am-") ? 40 : 50) && move <= time, `${name}: ${line}`).toBe(true);
     }
   });
 
@@ -186,7 +191,7 @@ describe("the drawn sheets", () => {
   });
 
   test("a long press and what lasts find their beat", () => {
-    for (const [name, beat] of [...Object.entries(keeps), ...Object.entries(again)]) expect(drawn[name]?.[beat], name).toBeDefined();
+    for (const [name, beat] of [...Object.entries(keeps), ...Object.entries(again)]) expect(drawn[name]?.[beat as number], name).toBeDefined();
   });
 
   test("he does something alike with his own body for as long as they are not here", () => {
@@ -216,7 +221,7 @@ describe("the wind of a page", () => {
     const wind = createWind(), page = start();
     expect(scroll(wind, page, 0.4, 3_000)).toEqual([]);
     page.at += 1_000;
-    expect(scroll(wind, page, 1.4, 900)).toEqual(["fall"]);
+    expect(scroll(wind, page, 1.4, 900, { can: (name) => name !== "am-fall" })).toEqual(["fall"]);
     expect(wind.stop(page.at + CALM)).toEqual(["touchdown"]);
     page.at += 1_000;
     expect(scroll(wind, page, -1.4, 900)).toEqual(["duck"]);
@@ -231,21 +236,30 @@ describe("the wind of a page", () => {
       landings.push(...wind.stop(page.at));
       page.at += 1_000;
     }
-    expect(rides).toEqual(["glide", "soar", "fly", "rocket"]);
-    expect(landings).toEqual(["close-umbrella", "wave-off", "step-off", "cool-down"]);
+    // The first one of a visit has his pole. He gets back on his feet by himself after that.
+    expect(rides).toEqual(["am-gust", "soar", "glide", "rocket"]);
+    expect(landings).toEqual(["wave-off", "close-umbrella", "cool-down"]);
     expect(scroll(createWind(), start(), 3.5, 1_500, { can: (name) => name === "fall" })).toEqual(["fall"]);
     expect(scroll(createWind(), start(), 3.5, 1_500, { can: () => false })).toEqual([]);
   });
 
   test("he runs after a page that will not stop, brakes, and is out of breath", () => {
     const wind = createWind(), page = start();
-    expect(scroll(wind, page, 7, 2_800).at(-1)).toBe("run");
+    expect(scroll(wind, page, 7, 2_800, { can: (name) => name !== "am-gust" }).at(-1)).toBe("run");
     expect(wind.stop(page.at)).toEqual(["skid", "breathless"]);
+  });
+
+  test("whoever holds on to his pole stays there, whatever the storm does", () => {
+    const wind = createWind(), page = start();
+    expect(scroll(wind, page, 3.5, 900)).toEqual(["am-gust"]);
+    expect([...scroll(wind, page, 7, 2_000), ...scroll(wind, page, -4, 2_000)]).toEqual([]);
+    expect(wind.stop(page.at)).toEqual([]);
+    expect(wind.doing()).toBe("");
   });
 
   test("turning round turns him round", () => {
     const wind = createWind(), page = start();
-    expect(scroll(wind, page, 1.4, 900)).toEqual(["fall"]);
+    expect(scroll(wind, page, 1.4, 900)).toEqual(["am-fall"]);
     expect(scroll(wind, page, -1.4, 1_200)).toEqual(["duck"]);
   });
 
@@ -262,7 +276,7 @@ describe("the wind of a page", () => {
   });
 
   test("whatever it does to him is one of his movements", () => {
-    for (const name of ["fall", "glide", "fly", "duck", "soar", "rocket", "run", "run-back"]) expect(blown(name) && name in takes, name).toBe(true);
+    for (const name of ["am-fall", "am-gust", "fall", "glide", "fly", "duck", "soar", "rocket", "run", "run-back"]) expect(blown(name) && name in takes, name).toBe(true);
     for (const name of [...Object.keys(HEIGHTS), "touchdown", "close-umbrella", "wave-off", "step-off", "cool-down", "skid", "breathless"]) expect(name in takes, name).toBe(true);
     expect(blown("wave")).toBe(false);
   });

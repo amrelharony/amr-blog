@@ -70,9 +70,19 @@ describe("what Amr does", () => {
   test("finds something else to do each time nothing happens", () => {
     const director = createDirector();
     const pose = (stage: number, now: number) => director.decide({ type: "idle", stage }, now)?.pose;
-    expect(IDLE.map((_, i) => pose(i + 1, i * 30_000))).toEqual(["turned", "lean", "climb", "stretch", "coffee", "floor", "doze"]);
-    expect(IDLE.map((_, i) => pose(i + 1, 900_000 + i * 30_000))).toEqual(["turned", "folded", "look-around", "sneeze", "coffee", "floor", "doze"]);
+    expect(IDLE.map((_, i) => pose(i + 1, i * 30_000))).toEqual(["am-shift", "am-rock", "am-knock", "am-yawn", "am-shift", "coffee", "am-shift", "am-sleep", undefined]);
+    expect(IDLE.map((_, i) => pose(i + 1, 900_000 + i * 30_000))).toEqual(["am-shift", "lean", "climb", "sneeze", "am-shift", "coffee", "am-shift", "am-sleep", undefined]);
     expect(IDLE.every(({ after }, i) => !i || after > IDLE[i - 1].after)).toBe(true);
+  });
+
+  test("knocks at the glass once in a visit, and is tired late in the evening", () => {
+    const memory = fresh();
+    const pose = (stage: number, now: number, hour?: number) => createDirector(memory).decide({ type: "idle", stage, hour }, now)?.pose;
+    expect([pose(3, 0), pose(3, 100_000)]).toEqual(["am-knock", "climb"]);
+    expect([pose(2, 200_000, 23), pose(4, 300_000, 2), pose(4, 400_000, 9)]).toEqual(["am-yawn", "am-sleep", "am-yawn"]);
+    // Nobody saw it, because he had something else to do.
+    createDirector(memory).missed("am-knock");
+    expect(pose(3, 500_000)).toBe("am-knock");
   });
 
   test("dresses for the weather once in a visit", () => {
@@ -160,12 +170,12 @@ test("he keeps a reader company, and asks once whether a hard paragraph needs ex
 test("beside a reader he stays seated: he turns a page, and laughs about one now and then", () => {
   const director = createDirector();
   const pose = (signal: Signal, now: number) => director.decide(signal, now)?.pose;
-  expect(pose({ type: "idle", stage: 3 }, 0)).toBe("climb");
+  expect(pose({ type: "idle", stage: 3 }, 0)).toBe("am-knock");
   director.decide({ type: "reading", on: true }, 10_000);
   expect(IDLE.map((_, i) => pose({ type: "idle", stage: i + 1 }, 20_000 + i * 30_000)).filter(Boolean)).toEqual(["turn", "chuckle", "doze"]);
-  expect([4, 5, 6, 7].map((minute) => pose({ type: "section" }, minute * 60_000))).toEqual(["turn", "turn", "chuckle", "turn"]);
-  director.decide({ type: "reading", on: false }, 480_000);
-  expect(pose({ type: "idle", stage: 5 }, 540_000)).toBe("coffee");
+  expect([5, 6, 7, 8].map((minute) => pose({ type: "section" }, minute * 60_000))).toEqual(["turn", "turn", "chuckle", "turn"]);
+  director.decide({ type: "reading", on: false }, 540_000);
+  expect(pose({ type: "idle", stage: 6 }, 600_000)).toBe("coffee");
 });
 
 test("he types along with a comment, and is done when it is sent", () => {

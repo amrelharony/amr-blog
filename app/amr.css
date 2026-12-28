@@ -42,6 +42,8 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
+/* When he sits on something or hangs from it, he can be pressed up there. */
+.amr-launcher::before { content: ""; position: absolute; inset: calc(-1 * var(--amr-up, 0px)) 0 100% }
 .amr-label {
   position: absolute;
   left: 50%;

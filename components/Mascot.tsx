@@ -38,7 +38,11 @@ export type Reaction = "fb-hello" | "fb-welcome-back" | "fb-come-in" | "fb-ready
   | "catch" | "lean-in" | "turned" | "lean" | "folded" | "stretch" | "sneeze" | "floor" | "dizzy" | "ears" | "slip" | "dance" | "goodbye" | "yawn"
   | "paper-plane" | "climb" | "ponder" | "idea" | "tell" | "told"
   | "weigh-left" | "weigh-right" | "pull-left" | "pull-right" | "typing" | "sent"
-  | `say-${Gesture}` | `with-${Thing}`;
+  | `say-${Gesture}` | `with-${Thing}` | `am-${Movement}`;
+/** The movements of public/amr-live/moves.js. */
+type Movement = "look-around" | "shift" | "catch" | "high-five" | "talk" | "walk" | "lifted" | "fall" | "knock" | "caught" | "lamp-on" | "lamp-off"
+  | "read" | "music" | "type" | "thumb" | "fist" | "thumbs" | "gust" | "ledge" | "leave" | "sleep" | "tickle" | "handshake" | "hair" | "bow" | "heels"
+  | "dizzy" | "tear" | "throw" | "pay" | "plant" | "sprout" | "sapling" | "peek" | "rock" | "yawn" | "tap" | "tap-right" | "leap" | "cable" | "coin" | "scroll" | "robot";
 /** What can fly into his hands. */
 export type Thrown = "paper" | "link" | "book";
 export type Side = "left" | "right";
@@ -63,6 +67,8 @@ export interface AmrController {
   /** Turns his eyes to something on the page. */
   look?(element: Element | null): void;
   prepareReply?(question: string): void;
+  /** The page is about to get light or dark. If he switches his lamp for it, `change` is called as he clicks and this tells so. */
+  light?(on: boolean, change: () => void): boolean;
   /** What he will probably be asked for next, so that it is there in time. */
   rehearse?(reactions: Reaction[]): void;
   enableMotion(): Promise<boolean>;
@@ -163,7 +169,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=fb-portrait-13" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
+      <Script src="/amr-sprite.js?v=fb-portrait-14" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
       <button
         lang="en" dir="ltr"
         className="amr-launcher"

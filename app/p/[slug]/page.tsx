@@ -164,7 +164,7 @@ export default async function ArticlePage({ params }: Params) {
 
       <ArticleCounts key={a.id} articleId={a.id}>
       <Reader key={a.slug} articleId={a.id} slug={a.slug} title={a.title} url={url} items={items} minutes={Math.max(1, Math.ceil(words / 200))}
-        figures={figures(html, a.slug)} points={points} next={upcoming && { slug: upcoming.slug, title: upcoming.title }} recording={recording}>
+        figures={figures(html, a.slug)} points={points} next={upcoming && { slug: upcoming.slug, title: upcoming.title }} ends={showSeries && !seriesNext} recording={recording}>
       <div id="lbArticle">
         <article
           className="lb-article"

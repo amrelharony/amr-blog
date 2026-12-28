@@ -152,7 +152,7 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
  * bar of tools, listening, highlights and settings. The text itself is `children` and
  * never renders again.
  */
-export default function Reader({ articleId, slug, title, url, minutes, items, figures, points, next, recording, children }: {
+export default function Reader({ articleId, slug, title, url, minutes, items, figures, points, next, ends, recording, children }: {
   articleId: string;
   slug: string;
   title: string;
@@ -164,6 +164,8 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   /** The key takeaways, one sentence each. */
   points: string[];
   next: Upcoming | null;
+  /** It is the last part of a series. */
+  ends?: boolean;
   /** The article read aloud ahead of time, if it has been. */
   recording: ArticleRecording | null;
   children: ReactNode;
@@ -380,7 +382,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
         try { mine = !!JSON.parse(localStorage.getItem(READER_KEYS.history) || "{}")[articleId]?.completed; } catch {}
         const { completed, streak } = getReaderStats();
         tell({ type: "finished", slug, pace, parts, completed: completed + (mine ? 0 : 1), streak,
-          next: nextSlug && nextTitle ? { slug: nextSlug, title: nextTitle } : undefined });
+          next: nextSlug && nextTitle ? { slug: nextSlug, title: nextTitle } : undefined, ends });
       }
       before = share;
     }, 1000);
@@ -388,7 +390,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
       window.clearInterval(timer);
       company.leave();
     };
-  }, [articleId, slug, minutes, parts, nextSlug, nextTitle]);
+  }, [articleId, slug, minutes, parts, nextSlug, nextTitle, ends]);
   useEffect(() => {
     const open = () => walk(false);
     window.addEventListener(WALK, open);
