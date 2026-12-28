@@ -485,13 +485,15 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
       radial-gradient(50% calc(var(--high) * .58) at 50% calc(100% - var(--high) * .56), #bfe5da4d, transparent);
   }
   .amr-start .amr-tile::before { display: none }
+  /* His hands are on the window (public/amr-live/jobs/chat.js). */
+  .amr-tile:has([data-amr-work]) { z-index: 2 }
   .amr-host, .amr-start .amr-host { inset: auto auto 6px 50%; width: calc(var(--high) * .75); height: var(--high); translate: -50%; pointer-events: auto }
 }
 @media (prefers-reduced-motion: reduce) {
   .amr-figure { transition: none !important }
 }
 @media print {
-  .amr-chat, .amr-launcher, .amr-bubble { display: none !important }
+  .amr-chat, .amr-launcher, .amr-bubble, [data-amr-work] { display: none !important }
 }
 
 /* While he is in a tool only the way to him is left in the corner. */
@@ -505,6 +507,7 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
 .amr-guide-window { position: relative; display: block; width: 100%; height: 100%; pointer-events: auto }
 .amr-guide-window[data-ask] { cursor: pointer }
 .amr-guide-host { position: absolute; display: block; inset: 0 }
+.amr-guide-host[data-out] { visibility: hidden }
 .amr-guide .amr-figure canvas { cursor: inherit; touch-action: inherit }
 /* In a picture he stands on its lower edge, large enough to see what he looks at. */
 .amr-guide[data-fit=scene] { --high: clamp(96px, 36%, 172px); position: absolute; z-index: 2; bottom: 8px; left: 14px; height: var(--high); aspect-ratio: 3/4; animation: amr-guide-in .4s cubic-bezier(.2, .9, .3, 1.2) }
@@ -538,6 +541,10 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
 .amr-guide[data-fit=tile] .amr-guide-host { inset: 4px auto auto 4px; width: 94px; height: 125px; transform-origin: 50% 0; transition: scale .4s cubic-bezier(.3, .1, .3, 1) }
 /* Close to his face while he waits, and further off when he does something, so that his hands are in the picture. */
 .amr-guide[data-fit=tile] .amr-guide-host:has(.amr-figure[data-pose]:not([data-pose=rest], [data-pose=gaze], [data-pose=blink])) { scale: .74 }
+/* The ribbon that he hangs on an article that was saved (public/amr-live/jobs/keepsakes.js). Its upper end is the edge of the card. */
+.lb-article-footer[data-ribbon] { position: relative }
+.lb-article-footer[data-ribbon]::after { content: ""; position: absolute; left: var(--ribbon, 57%); top: -1px; width: 14px; height: 38px; margin-left: -6px; pointer-events: none; transform-origin: 50% 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 38'%3E%3ClinearGradient id='g'%3E%3Cstop stop-color='%23e0a322'/%3E%3Cstop offset='.35' stop-color='%23f8ce4c'/%3E%3Cstop offset='.7' stop-color='%23f2bb35'/%3E%3Cstop offset='1' stop-color='%23d99a1f'/%3E%3C/linearGradient%3E%3Cpath d='M2.4 0h10.4v34.5l-5.2-5.8-5.2 5.8Z' fill='%23241912' opacity='.18'/%3E%3Cpath d='M1 0h10.4v33L6.2 27 1 33Z' fill='url(%23g)'/%3E%3C/svg%3E") }
+@media print { .lb-article-footer[data-ribbon]::after { display: none } }
 @keyframes amr-guide-in { from { opacity: 0; translate: 0 18% } }
 @keyframes amr-guide-up { from { translate: 0 60%; opacity: 0 } }
 @media (max-width: 600px) {

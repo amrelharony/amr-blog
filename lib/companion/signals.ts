@@ -15,9 +15,11 @@ export type Signal =
   | { type: "liked" }
   /** Writing a comment, or an address for the newsletter. */
   | { type: "commenting"; field?: "email" }
-  | { type: "commented" }
+  /** `id` is that of the comment on the page (data-cid). */
+  | { type: "commented"; id?: string }
   | { type: "subscribed" }
-  | { type: "refused" }
+  /** `field` is what the server did not take. Without it something else went wrong. */
+  | { type: "refused"; field?: "email" }
   /** Copied to the clipboard: words of the page, or its address. */
   | { type: "copied"; what?: "link" }
   /** A file was taken along. */

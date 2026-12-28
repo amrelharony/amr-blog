@@ -224,7 +224,12 @@ const sheets = new Map(), asked = new Map();
 let places;
 // Limit new decoded images on long visits. Keep the latest visible takes warm, and what his head needs all the time.
 const KEPT = [{ of: 'fb-', most: 4, names: new Set() }, { of: 'am-', most: globalThis.innerWidth < 760 ? 12 : 24, names: new Set() }];
-const ALWAYS = /^(?:fb-attention|am-(?:look-around|cable)-\d)$/;
+const ALWAYS = /^(?:fb-attention|am-(?:look-around|cable|leap)-\d)$/;
+/** The sheets of what he is out for. They stay, whatever else is loaded on his way. */
+let retained = [];
+export const retain = names => { retained = names.filter(has).flatMap(needs); };
+/** What will be asked for soon is not the first to go. */
+export const freshen = name => { if (has(name)) needs(name).forEach(touchVisitor); };
 function touchVisitor(name) {
   const kept = KEPT.find(({ of }) => name.startsWith(of));
   if (!kept || ALWAYS.test(name) || !sheets.has(name)) return;
@@ -233,8 +238,8 @@ function touchVisitor(name) {
   const together = [...kept.names].filter(other => other !== name && movement !== name && other.startsWith(movement));
   for (const one of [...together, name]) { kept.names.delete(one); kept.names.add(one); }
   if (kept.names.size > kept.most) {
-    const [first] = kept.names;
-    kept.names.delete(first); sheets.delete(first); asked.delete(first);
+    const first = [...kept.names].find(other => !retained.includes(other));
+    if (first) { kept.names.delete(first); sheets.delete(first); asked.delete(first); }
   }
 }
 export const sheet = name => { touchVisitor(name); return sheets.get(name); };

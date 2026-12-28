@@ -9,7 +9,8 @@ function put(style, inside = '', tag = 'span') {
   thing.dataset.amrMagic = '';
   thing.style.cssText = above + style;
   thing.innerHTML = inside;
-  document.body.append(thing);
+  // An open window lies over the whole page, so it has to be in there.
+  (document.querySelector('dialog:modal') ?? document.body).append(thing);
   return thing;
 }
 /** It is gone when its last movement ends, and in any case after a while. */
@@ -24,6 +25,15 @@ function away(thing, animation, most = 5000) {
 export function ring(x, y, size, strong = 1) {
   const thing = put(`width:${size}px;height:${size}px;border-radius:50%;border:${Math.max(1.5, size * .05)}px solid rgb(255 206 92 / ${.85 * strong});box-shadow:0 0 ${size * .3}px rgb(255 206 92 / ${.5 * strong});translate:${x - size / 2}px ${y - size / 2}px`);
   away(thing, thing.animate([{ scale: .35, opacity: 1 }, { scale: 1.25, opacity: .7, offset: .45 }, { scale: 1.7, opacity: 0 }], { duration: 420, easing: 'cubic-bezier(.1,.7,.4,1)', fill: 'forwards' }));
+}
+
+/** Dust that his soles push away to both sides when he comes down, or jumps off. */
+export function dust(x, y, size, strong = 1) {
+  for (const side of [-1, 1]) for (const [far, high, large] of [[1, .1, .5], [.66, .3, .36], [.36, .16, .26]]) {
+    const wide = size * large, at = (share, scale) => ({ translate: `${x + side * size * (.2 + far * share) - wide / 2}px ${y - size * high * share - wide * .4}px`, scale });
+    const thing = put(`width:${wide}px;height:${wide * .8}px;border-radius:50%;background:radial-gradient(closest-side,var(--sub,#8a95a8),transparent);opacity:0`);
+    away(thing, thing.animate([{ ...at(0, .4), opacity: .5 * strong }, { ...at(.75, 1), opacity: .34 * strong, offset: .5 }, { ...at(1, 1.35), opacity: 0 }], { duration: 460, easing: 'cubic-bezier(.1,.7,.4,1)' }));
+  }
 }
 
 /** The kiss he blows: one small heart that comes towards the reader. */

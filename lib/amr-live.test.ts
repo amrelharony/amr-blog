@@ -157,7 +157,7 @@ describe("the drawn sheets", () => {
   test("each has its figures inside a transparent picture, and none is left over", () => {
     const used = [...new Set(Object.values(drawn).flat().filter(whole).map((line) => cue(line).sheet))].sort();
     expect(Object.keys(sheets).sort()).toEqual(used);
-    expect(readdirSync(new URL("../public/amr-live/takes/", import.meta.url)).sort()).toEqual([...used.map((name) => `${name}.webp`), "sheets.json"].sort());
+    expect(readdirSync(new URL("../public/amr-live/takes/", import.meta.url)).sort()).toEqual([...used.map((name) => `${name}.webp`), "pieces.json", "sheets.json"].sort());
     for (const [name, { cells, stage: [, , wide, high] = [0, 0, 192, 256] }] of Object.entries(sheets)) {
       const size = sizeOf(`takes/${name}.webp`);
       expect(cells.length, name).toBeGreaterThanOrEqual(8);

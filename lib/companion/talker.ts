@@ -33,12 +33,15 @@ type Speaker = Pick<AmrController, "react" | "speechReady" | "speak">;
 const WORD_MS = 210;
 const MAX_WAIT_MS = 5500;
 
-/** The answer is already visible. Hold its first word until the gesture gives way to the speaking face. */
-export function animateReply(talker: Talker, current: () => Speaker | null, finish: () => void) {
+/**
+ * The answer is already visible. Hold its first word until the gesture gives way to the speaking face. That is an idea,
+ * unless he is at the question itself (`begun`).
+ */
+export function animateReply(talker: Talker, current: () => Speaker | null, finish: () => void, begun = false) {
   let gesture: Gesture | undefined, thing: Thing | null = null, line = 0;
   let speaker = current(), cue: Reaction = "say-open";
   let deadline = 0;
-  speaker?.react("idea");
+  if (!begun) speaker?.react("idea");
   let timer = setTimeout(next, 4 * WORD_MS);
 
   function next() {

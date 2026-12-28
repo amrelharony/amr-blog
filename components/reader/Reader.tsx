@@ -409,7 +409,7 @@ export default function Reader({ articleId, slug, title, url, minutes, items, fi
   const panel = open && (
     <div className="rd-panel" id="rd-panel" role="region" aria-labelledby="rd-panel-title">
       <div className="rd-panel-head">
-        {open.panel === "settings" && <ToolGuide />}
+        {open.panel === "settings" && <ToolGuide leaves />}
         <h2 id="rd-panel-title">{{ contents: "In this article", settings: "Reading settings", highlights: "Your highlights" }[open.panel]}</h2>
         <button type="button" aria-label="Close" onClick={shut}><Icon name="close" /></button>
       </div>

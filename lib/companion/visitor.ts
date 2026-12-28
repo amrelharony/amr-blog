@@ -9,6 +9,8 @@ export function withVisitorTarget(signal: Signal, target: Element): Signal {
   targets.set(signal, target);
   return signal;
 }
+/** The element that something was told about. */
+export const targetOf = (signal: Signal): Element | undefined => targets.get(signal);
 
 /** An article of so many minutes is a long one, and he unrolls it. */
 const LONG = 12;

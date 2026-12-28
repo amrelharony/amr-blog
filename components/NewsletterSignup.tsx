@@ -15,6 +15,7 @@ export default function NewsletterSignup() {
     e.preventDefault();
     setBusy(true);
     setStatus(null);
+    let wrong = false;
     try {
       const res = await fetch("/api/newsletter/confirm", {
         method: "POST",
@@ -22,6 +23,7 @@ export default function NewsletterSignup() {
         body: JSON.stringify({ email, frequency }),
       });
       const answer = await res.json().catch(() => null);
+      wrong = res.status === 400;
       if (!res.ok) throw new Error(answer?.error || "Subscription failed. Please try again in a moment.");
       if (answer?.subscribed) {
         setStatus({ t: "You're already subscribed. 🎉", err: false });
@@ -33,7 +35,7 @@ export default function NewsletterSignup() {
       setEmail("");
     } catch (err) {
       setStatus({ t: (err as Error).message || "Subscription failed.", err: true });
-      tell({ type: "refused" });
+      tell({ type: "refused", field: wrong ? "email" : undefined });
     } finally {
       setBusy(false);
     }

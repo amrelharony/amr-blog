@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { Signal } from "./signals";
 
 // Where Amr is. He is on the page once: when a tool has him (components/ToolGuide.tsx),
 // his usual place in the corner is empty until he comes back.
@@ -28,6 +29,15 @@ export function goInside(): () => void {
 function watch(watcher: () => void) {
   watchers.add(watcher);
   return () => { watchers.delete(watcher); };
+}
+/** Sends him out of a tool to something that he can work at there. It tells whether he goes. */
+type Out = (signal: Signal, from: Element) => boolean;
+let out: Out | null = null;
+export const goOut: Out = (signal, from) => !!out?.(signal, from);
+/** For components/useCompanion.ts, which knows what he can do on the page. */
+export function onGoOut(next: Out): () => void {
+  out = next;
+  return () => { if (out === next) out = null; };
 }
 export const isInside = () => tools > 0;
 export const useInside = () => useSyncExternalStore(watch, isInside, () => false);

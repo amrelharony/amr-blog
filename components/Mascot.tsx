@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import CompanionBubble from "./CompanionBubble";
 import MascotChat from "./MascotChat";
 import type { Gesture } from "@/lib/companion/gestures";
+import type { Errand, ErrandOptions, Job } from "@/lib/companion/errands";
 import type { Thing } from "@/lib/companion/things";
 import type { Topic } from "@/lib/companion/topics";
 import { HIDDEN, READY, useInside } from "@/lib/companion/place";
@@ -38,7 +39,7 @@ export type Reaction = "fb-hello" | "fb-welcome-back" | "fb-come-in" | "fb-ready
   | "catch" | "lean-in" | "turned" | "lean" | "folded" | "stretch" | "sneeze" | "floor" | "dizzy" | "ears" | "slip" | "dance" | "goodbye" | "yawn"
   | "paper-plane" | "climb" | "ponder" | "idea" | "tell" | "told"
   | "weigh-left" | "weigh-right" | "pull-left" | "pull-right" | "typing" | "sent"
-  | `say-${Gesture}` | `with-${Thing}` | `am-${Movement}`;
+  | `say-${Gesture}` | `with-${Thing}` | `am-${Movement | Job}`;
 /** The movements of public/amr-live/moves.js. */
 type Movement = "look-around" | "shift" | "catch" | "high-five" | "talk" | "walk" | "lifted" | "fall" | "knock" | "caught" | "lamp-on" | "lamp-off"
   | "read" | "music" | "type" | "thumb" | "fist" | "thumbs" | "gust" | "ledge" | "leave" | "sleep" | "tickle" | "handshake" | "hair" | "bow" | "heels"
@@ -69,6 +70,10 @@ export interface AmrController {
   prepareReply?(question: string): void;
   /** The page is about to get light or dark. If he switches his lamp for it, `change` is called as he clicks and this tells so. */
   light?(on: boolean, change: () => void): boolean;
+  /** Sends him to something on the page, where he works at it (public/amr-live/work.js). Null if he does not go. */
+  work?(name: Job, element: Element, options?: ErrandOptions): Errand | null;
+  /** Loads what such a thing takes. True if it is here already. */
+  equip?(name: Job): boolean;
   /** What he will probably be asked for next, so that it is there in time. */
   rehearse?(reactions: Reaction[]): void;
   enableMotion(): Promise<boolean>;
@@ -148,7 +153,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   useLayoutEffect(() => { actor.current?.setAway?.(inside); }, [inside, ready]);
 
-  const { line, hush, silent, toggleSilent } = useCompanion({ ready, pathname, active: ready && !open && !hidden && !inside, launcher, actor });
+  const { line, hush, silent, toggleSilent } = useCompanion({ ready, pathname, active: ready && !open && !hidden && !inside, inside: inside && !open && !hidden, launcher, actor });
   // He takes his words along by not saying them while he walks.
   useEffect(() => {
     const host = launcher.current;

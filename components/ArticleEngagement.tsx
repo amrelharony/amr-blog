@@ -182,7 +182,8 @@ export default function ArticleEngagement({
       return { ...current, [rk]: Math.max(0, (current[rk] || 0) + (was ? -1 : 1)) };
     });
     setPickerOpen(false);
-    if (!was) tell({ type: "reacted", key: rk });
+    // The first of its kind gets a button of its own, and that is not on the page before the next frame.
+    if (!was) requestAnimationFrame(() => tell({ type: "reacted", key: rk }));
     // The client answers with an error and does not throw. An unsent reaction has to be taken
     // back: the next press would otherwise subtract one that was never counted.
     const { data, error } = await sb.rpc("update_article_reactions", {
@@ -239,7 +240,6 @@ export default function ArticleEngagement({
     }
     remember("_lb_commenter", author);
     remember("_lb_commenter_email", notifyEmail.trim());
-    tell({ type: "commented" });
     // A reply may owe the parent commenter an email — the server decides
     // (subscription check + send-once claim); fire-and-forget.
     if (parentId && typeof data === "string") {
@@ -250,6 +250,8 @@ export default function ArticleEngagement({
       }).catch(() => {});
     }
     await loadComments();
+    // Told when it stands there.
+    requestAnimationFrame(() => tell({ type: "commented", id: typeof data === "string" ? data : undefined }));
     return null;
   };
 
@@ -280,6 +282,7 @@ export default function ArticleEngagement({
           <button
             key={r.key}
             className={"lb-rx-btn" + (myRx.includes(r.key) ? " active" : "")}
+            data-rx={r.key}
             title={r.label}
             onClick={() => toggleRx(r.key)}
           >

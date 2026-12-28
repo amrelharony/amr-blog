@@ -1,4 +1,4 @@
-// The movements that Amr has a thousand pictures for (takes/am-<movement>-<sheet>.webp, sheets 82 to 173 of his
+// The movements that Amr has two thousand pictures for (takes/am-<movement>-<sheet>.webp, sheets 82 to 273 of his
 // drawings). Each picture shows the whole of him and stays as long as TIMES says. Each movement leaves his resting
 // picture and comes back to it, so he never has to melt from one pose into another.
 // This file knows how a movement goes on: which picture comes next, what he repeats for as long as something lasts,
@@ -43,7 +43,50 @@ const TIMES = {
   cable: ['90 65 110 190 130 80 110 85', '80 110 85 120 220 220 90 650', '170 120 220 200 110 140 80 80'],
   coin: ['66 80 80 110 190 120 60 60 66 80 110 70', '60 70 90 260 130 200 170 90 280 150 90 66'],
   scroll: ['66 80 110 90 190 70 60 80 90 130 320 130', '110 100 150 100 220 300 150 80 80 100 90 66'],
-  robot: ['90 75 80 75 75 110 110 150', '80 75 85 90 90 90 230 60', '50 130 420 95 110 90 75 110']
+  robot: ['90 75 80 75 75 110 110 150', '80 75 85 90 90 90 230 60', '50 130 420 95 110 90 75 110'],
+  // At the buttons, fields, cards and menus of the page itself (work.js, sheets 174 to 273).
+  press: ['90 110 75 85 190 55 60 80 60 65 240 75', '65 85 150 55 60 75 95 230 170 150 80 90'],
+  stomp: ['45 60 40 45 95 45 50 70 130 55 45 85', '85 95 110 75 70 95 80 120 240 90 75 90'],
+  land: ['60 50 45 45 110 55 70 110 110 110 95 90'],
+  hopoff: ['60 110 130 110 60 95 45 50 75 110 60 60'],
+  polish: ['90 130 95 190 110 340 90 140 95 85 75 80', '95 85 95 110 120 390 330 150 110 430 120 90'],
+  lean: ['110 140 80 85 80 130 620 130 60 55 60 85', '480 100 110 85 75 120 95 280 330 170 95 90'],
+  door: ['80 130 100 90 120 110 330 150', '260 60 80 260 200 90 340 280', '280 120 140 60 400 110 110 80'],
+  striker: ['90 100 180 70 100 70 180 80', '190 55 95 55 65 170 360 90', '65 80 130 260 110 180 80 90'],
+  letter: ['70 90 90 90 360 110 90 90 100 260 420 150', '110 150 130 110 120 160 420 300 120 110 80 90'],
+  stamp: ['70 90 90 90 110 200 130 110 170 80 300 110', '80 150 150 260 80 120 420 360 90 80 80 90'],
+  broom: ['70 110 90 80 120 190 90 160', '80 60 54 54 130 80 80 72', '110 150 130 360 80 80 90 80'],
+  missing: ['70 110 90 110 80 85 85 120', '130 100 260 170 240 100 260 240', '80 130 80 380 90 85 80 90'],
+  tick: ['70 90 110 90 190 80 90 56', '50 60 150 420 240 90 80 90'],
+  crank: ['90 120 110 260 80 140 85 80 70 60 60 85', '130 110 80 80 85 90 120 130 300 110 80 90'],
+  stuck: ['90 100 150 120 240 65 220 120', '270 90 130 210 60 120 370 180', '350 70 70 140 430 290 80 90'],
+  mend: ['90 170 90 120 250 75 290 90 260 140 160 100', '120 400 75 380 130 60 240 90 100 100 380 90'],
+  haul: ['70 130 75 110 190 150 85 70', '65 120 75 85 70 65 150 75', '190 80 70 90 130 340 95 90'],
+  blind: ['70 150 120 50 110 95 100 110 65 170 140 90', '80 120 170 130 45 100 60 340 230 140 100 90'],
+  bars: ['80 110 80 130 50 55 90 80 60 60 60 60', '60 60 60 60 60 60 60 60 60 60 60 60', '70 95 190 95 150 50 48 60 130 85 190 110'],
+  rope: ['90 110 85 95 85 85 85 85', '85 85 85 85 85 85 85 85', '75 80 120 85 300 120 190 120'],
+  over: ['90 170 190 130 120 80 170 90 290 80 90 330', '240 100 230 170 170 45 430 190 330 170 110 90'],
+  carry: ['90 120 90 80 90 75 170 260 170 55 70 110', '52 52 52 52 52 52 52 52 52 52 52 52', '80 85 80 95 60 95 230 110 70 95 190 110'],
+  marker: ['66 90 95 75 190 55 95 130', '58 58 58 58 58 58 58 58', '80 75 150 240 75 120 95 80'],
+  ribbon: ['66 90 100 75 85 85 110 85 70 100 120 190', '75 110 95 80 130 75 170 240 170 110 85 80'],
+  dj: ['66 100 120 62 90 150 170 60 120 170 70 95', '110 90 85 95 90 90 95 110 190 230 80 80'],
+  curtain: ['66 95 90 85 170 210 140 75', '72 72 72 72 72 72 72 72', '95 320 170 190 130 150 85 80'],
+  chatopen: ['60 80 60 60 90 130 320 55', '75 120 330 240 130 70 90 170', '170 90 110 200 90 420 110 90'],
+  chattap: ['40 60 50 150 110 300 120 90', '40 80 45 150 90 280 110 90', '40 75 65 150 110 130 190 90'],
+  chatdeal: ['70 150 140 110 80 80 260 120', '80 95 45 60 70 65 210 130', '45 220 150 230 360 260 90 90'],
+  chatlean: ['80 140 100 160 130 260 210 170 250 150 200 260', '230 240 150 260 160 200 190 85 190 150 130 90'],
+  push: ['70 130 120 90 120 210 95 95', '95 95 95 95 95 95 130 60', '75 140 210 110 100 95 90 90'],
+  lift: ['120 130 180 90 80 75 130 80 75 140 80 110', '75 80 140 75 140 170 190 330 230 140 95 90'],
+  pole: ['80 90 85 120 60 75 72 72 72 72 72 72', '80 130 55 120 75 150 90 190 110 170 120 110'],
+  torch: ['80 130 100 80 90 240 190 120', '110 110 110 110 110 110 110 110', '150 240 70 150 240 100 110 80'],
+  pluck: ['80 130 100 80 80 150 90 80 90 120 480 130', '60 70 220 240 260 150 170 130 110 90 80 80'],
+  corner: ['80 130 150 80 110 170 80 80 110 220 170 110', '220 330 90 420 60 140 110 110 120 170 90 80'],
+  pump: ['66 95 100 75 75 95 95 48 85 56 95 48', '85 56 130 85 150 320 300 170 190 170 80 80'],
+  slider: ['66 95 90 90 110 150 75 75', '75 75 75 75 75 75 90 85', '280 75 150 140 190 150 85 80'],
+  sling: ['66 110 130 70 150 95 80 130', '95 80 110 520 45 60 85 120', '320 150 95 150 200 95 80 80'],
+  parcel: ['66 120 75 85 65 85 90 55 230 110 160 80', '150 170 90 120 330 75 110 170 95 95 80 80'],
+  spin: ['66 100 130 95 130 70 80 80 80 80 80 80', '80 80 90 75 75 80 62 150 170 95 80 80'],
+  fold: ['66 110 85 95 140 110 75 130 130 150 95 190', '240 130 190 260 130 110 130 80 130 90 85 80']
 };
 /** Those that are only some of the pictures of a movement, or go through them in another order. */
 const PARTS = {
@@ -52,12 +95,16 @@ const PARTS = {
   // A tap on his other shoulder: he looks over that one first.
   'am-tap-right': ['tap', '1 8-12 3-7 13-24'],
   // The little tree, as far as it has grown. Its pot goes back behind him.
-  'am-sprout': ['plant', '1-11 6 5 4 3 2 1'], 'am-sapling': ['plant', '1-13 5 4 3 2 1']
+  'am-sprout': ['plant', '1-11 6 5 4 3 2 1'], 'am-sapling': ['plant', '1-13 5 4 3 2 1'],
+  // He presses a question of the chat at three heights.
+  'am-ask-high': ['chattap', '1-8'], 'am-ask-middle': ['chattap', '9-16'], 'am-ask-low': ['chattap', '17-24'],
+  // The curtain is opened again.
+  'am-curtain-off': ['curtain', '16-1']
 };
-/** '1-3 7' are the pictures 1, 2, 3 and 7. */
+/** '1-3 7' are the pictures 1, 2, 3 and 7, and '3-1' goes backwards. */
 const count = words => words.split(' ').flatMap(word => {
   const [from, to = from] = word.split('-').map(Number);
-  return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  return Array.from({ length: Math.abs(to - from) + 1 }, (_, i) => from + (to < from ? -i : i));
 });
 /** The beats of takes.js for some pictures of a movement: sheet#picture, milliseconds, and no melting. */
 function beats(movement, pictures) {
@@ -67,7 +114,7 @@ function beats(movement, pictures) {
     return `am-${movement}-${sheet + 1}#${cell + 1} ${sheets[sheet][cell]} 0`;
   });
 }
-const inParts = new Set(Object.values(PARTS).map(([movement]) => movement).filter(movement => movement === 'lamp' || movement === 'thumbs'));
+const inParts = new Set(['lamp', 'thumbs', 'chattap']);
 /** Every movement by its name, as rows of beats. */
 export const moves = {
   ...Object.fromEntries(Object.keys(TIMES).filter(movement => !inParts.has(movement)).map(movement => [`am-${movement}`, beats(movement)])),
@@ -95,10 +142,12 @@ const typed = s => now(s) - (s.key ?? -Infinity);
  * How a movement goes on where it does not simply take the next picture. `next` gets the number of the picture that he
  * shows and the scene, and returns the next one, OVER or WAIT. `time` changes how long a picture stays. `loop` are the
  * first and the last picture of what he repeats, and `out` is the first one of how he ends it. `busy` marks what he does
- * not leave for the wind of the page or for something nobody asked for. `keep` is what a long press holds.
+ * not leave for the wind of the page or for something nobody asked for. `keep` is what a long press holds. `forth` is for
+ * what he can't go back in: he came into it from the air.
  *
  * What happens around him is written into the scene: `over` (it should come to its end), `moved` (the visitor did
  * something), `held` (his hand is held), and what single movements need: near, page, sent, key, landed, again, left.
+ * `left` is how many rounds of the loop are still to come, and `pressed` tells that the button he is at was pressed.
  */
 const rules = {
   'am-shift': { next: (n, s) => s.over && n < 9 ? n - 1 : n + 1 },
@@ -213,12 +262,136 @@ const rules = {
   // Whoever moves while he whistles catches him.
   'am-rock': { loop: [8, 15], out: 18, next: (n, s) => s.moved && n > 7 && n < 18 ? 18 : n === 15 && !s.over && s.rounds < 1 ? 8 : n + 1 },
   'am-yawn': { next: (n, s) => s.moved && n > 1 && n < 5 ? 22 : n + 1 },
-  'am-leap': { busy: true },
+  // On his way to something on the page he can be in the air for longer (`air`, all four pictures of it), and `until` is
+  // the last picture before the movement there takes over in the middle of the flight.
+  'am-leap': {
+    busy: true, forth: true,
+    next: (n, s) => n === s.until ? OVER : n + 1,
+    time: (n, s, ms) => n > 4 && n < 9 && s.air ? s.air / 4 : !s.swift ? ms : n < 5 ? 38 : n > 8 ? 52 : ms
+  },
   'am-cable': { busy: true, out: 17, next: (n, s) => n === 16 && !s.over ? WAIT : n + 1 },
   // As long as it takes to see how far it has grown.
   'am-plant': { time: (n, s, ms) => n === 20 ? 1300 : ms },
   'am-sprout': { time: (n, s, ms) => n === 11 ? 1500 : n > 11 ? 50 : ms },
-  'am-sapling': { time: (n, s, ms) => n === 13 ? 1500 : n > 13 ? 50 : ms }
+  'am-sapling': { time: (n, s, ms) => n === 13 ? 1500 : n > 13 ? 50 : ms },
+
+  // At the buttons, fields, cards and menus of the page itself (work.js).
+  // For as long as the button is held down. It throws him off when it is let go. If that was before he came, he reaches out all the same.
+  'am-press': {
+    busy: true, loop: [9, 16], out: 17,
+    next: (n, s) => s.over && n < 3 && !s.seen ? n + 1 : s.over && n < 6 ? (s.seen = true, n - 1) : s.over && n < 17 ? 17 : n === 16 ? 9 : n + 1,
+    time: (n, s, ms) => n === 11 && !s.over ? 150 + 250 * dice(s) : ms
+  },
+  // His bow waits for the new cards, but not for long.
+  'am-stomp': { busy: true, forth: true, next: (n, s) => n === 21 && s.waits && now(s) - (s.since ??= now(s)) < 1000 ? WAIT : n + 1 },
+  'am-land': { busy: true, forth: true },
+  'am-hopoff': { busy: true, forth: true, next: (n, s) => s.quick && n < 4 ? 5 : n + 1 },
+  // Two rounds of the cloth, or a few more for as long as the pointer stays. A press ends it at once.
+  'am-polish': {
+    busy: true, loop: [9, 16], out: 17,
+    next: (n, s) => s.pressed && n > 5 && n < 20 ? 20 : (s.over || s.pressed) && n < 6 ? n - 1 : s.over && n > 8 && n < 17 ? 17 : n === 16 && s.rounds < (s.rubs ?? 1) ? 9 : n + 1
+  },
+  // Whoever comes back while he is still cool does not see it. Once his hand has slipped there is no way back.
+  'am-lean': {
+    busy: true, next: (n, s) => s.moved && n < 8 ? n - 1 : n + 1,
+    time: (n, s, ms) => s.moved && n < 8 ? 60 : n === 7 ? 600 + 1400 * dice(s) : n === 13 ? 400 + 250 * dice(s) : ms
+  },
+  // The door stays open for as long as the pointer rests on the card, or until the article is there.
+  'am-door': {
+    busy: true, out: 17,
+    next(n, s) {
+      if (s.pressed && n < 9) return 9;
+      if (s.over && !s.pressed && n < 17) return n < 5 ? n - 1 : 17;
+      if (n !== 16) return n + 1;
+      const been = now(s) - (s.since ??= now(s));
+      if (been > (s.pressed ? 6000 : 9000)) return 17;
+      if (been < 3000 * ((s.looks ??= 0) + 1)) return WAIT;
+      s.looks++;
+      return 15;
+    }
+  },
+  'am-striker': { busy: true },
+  'am-letter': { busy: true },
+  'am-stamp': { busy: true },
+  // One round for a short word, two for more.
+  'am-broom': { busy: true, loop: [9, 16], out: 17, next: (n, s) => s.over && n > 8 && n < 17 ? 17 : n === 16 && s.rounds < (s.many ? 1 : 0) ? 9 : n + 1 },
+  'am-missing': { busy: true, out: 20, next: (n, s) => !s.over || n > 19 ? n + 1 : n < 6 ? n - 1 : 20 },
+  'am-tick': { busy: true },
+  // Full turns until what was sent has arrived. After eight of them he gets tired.
+  'am-crank': {
+    busy: true, loop: [7, 18], out: 19,
+    next: (n, s) => s.over && n < 6 ? n - 1 : n === 18 ? s.over ? 19 : 7 : n + 1,
+    time: (n, s, ms) => n < 7 || n > 18 ? ms : s.over ? ms / 2 : s.rounds > 7 ? ms * 1.33 : ms
+  },
+  'am-stuck': { busy: true, out: 17, next: (n, s) => !s.over || n > 16 ? n + 1 : n < 4 ? n - 1 : 17 },
+  'am-mend': { busy: true, out: 18, next: (n, s) => s.pressed && n < 18 ? 18 : n + 1 },
+  'am-haul': { busy: true, loop: [7, 16], out: 17, next: (n, s) => n === 16 ? s.over ? 17 : 7 : n + 1, time: (n, s, ms) => s.over && n > 6 && n < 17 ? ms * .7 : ms },
+  // He stands beside the open menu, and rolls it up when it closes. After a while he leaves it to itself.
+  'am-blind': {
+    busy: true, forth: true, out: 13,
+    // A menu that is closed goes up at once: he lands if he still hangs on it, and pulls without a look at it first.
+    next: (n, s) => s.over && n < 12 ? n < 4 ? OVER : n < 9 ? 9 : n < 10 ? 10 : 16 : n !== 12 ? n + 1 : s.over ? 15 : now(s) - (s.since ??= now(s)) < 9000 ? WAIT : OVER,
+    time: (n, s, ms) => n < 6 ? ms / 2 : s.over && n < 17 ? ms * .6 : ms
+  },
+  'am-bars': { busy: true, loop: [9, 24], out: 25, next: (n, s) => n === 24 && !s.over && (s.left = (s.left ?? 1) - 1) > 0 ? 9 : n + 1, time: (n, s, ms) => s.quick && n > 8 && n < 25 ? 45 : ms },
+  'am-rope': { busy: true, loop: [5, 16], out: 17, next: (n, s) => n === 16 && !s.over && (s.left = (s.left ?? 1) - 1) > 0 ? 5 : n + 1, time: (n, s, ms) => s.quick && n > 4 && n < 17 ? 60 : ms },
+  // A fright takes him down at once, and then he does not come up again to look.
+  'am-over': {
+    busy: true, out: 17,
+    next: (n, s) => s.over && n < 9 ? n - 1 : s.over && n < 17 ? 17 : s.over && n === 19 ? 23 : n === 16 && s.near && !s.waved ? (s.waved = true, 14) : n + 1,
+    time: (n, s, ms) => s.over && n === 19 ? 300 : ms
+  },
+  'am-carry': {
+    busy: true, loop: [13, 24], out: 25,
+    next: (n, s) => s.over && n > 11 && n < 28 ? 28 : n === 12 && !(s.left > 0) ? 25 : n === 24 && --s.left > 0 ? 13 : n + 1,
+    time: (n, s, ms) => s.over ? 40 : s.quick && n > 12 && n < 25 ? 38 : ms
+  },
+  'am-marker': { busy: true, loop: [9, 16], out: 17, next: (n, s) => n === 16 && !s.over && (s.left = (s.left ?? 1) - 1) > 0 ? 9 : n + 1 },
+  'am-ribbon': { busy: true },
+  // Three or four beats, and then the record goes into the button.
+  'am-dj': { busy: true, loop: [13, 18], out: 19, next: (n, s) => n === 18 && !s.over && s.rounds < 2 ? 13 : n + 1 },
+  'am-curtain': { busy: true, loop: [9, 16], out: 17, next: (n, s) => n === 16 && !s.over && s.rounds < 1 ? 9 : n + 1 },
+  'am-curtain-off': { busy: true, loop: [1, 8], out: 9, next: (n, s) => n === 8 && !s.over && s.rounds < 1 ? 1 : n + 1 },
+  // He never goes back in it, because the window would leave again. While something in the window is held down, all of it keeps still.
+  'am-chatopen': { busy: true, forth: true, next: (n, s) => s.held ? WAIT : n + 1, time: (n, s, ms) => n === 22 && s.waits ? 1000 : ms },
+  'am-ask-high': { busy: true, time: (n, s, ms) => n === 6 && s.over ? 90 : ms },
+  'am-ask-middle': { busy: true, time: (n, s, ms) => n === 6 && s.over ? 90 : ms },
+  'am-ask-low': { busy: true },
+  // One round for every question but the last. He gets quicker, and before he has shown the cards he can put them away again.
+  'am-chatdeal': {
+    busy: true, loop: [9, 14], out: 15,
+    next: (n, s) => s.over && n < 6 ? n - 1 : n === 8 && !(s.left > 0) ? 15 : n === 14 && !s.over && --s.left > 0 ? 9 : n + 1,
+    time: (n, s, ms) => n > 8 && n < 15 && s.rounds ? ms * .72 : ms
+  },
+  // He breathes at the edge of the window and looks at the visitor in every second round.
+  'am-chatlean': {
+    busy: true, loop: [7, 18], out: 19,
+    next: (n, s) => s.over && n < 4 ? n - 1 : s.over && n > 5 && n < 19 ? 19 : n === 12 && (s.looks = (s.looks ?? 0) + 1) % 2 ? 7 : n === 18 ? 7 : n + 1,
+    time: (n, s, ms) => s.over ? ms / 2 : n === 8 ? 1000 + 2000 * dice(s) : ms
+  },
+  // With his hands on the card he waits for the press, and then he pushes until the next page is there.
+  'am-push': {
+    busy: true, loop: [7, 14], out: 15,
+    next: (n, s) => n < 7 && s.over && !s.pressed ? n - 1 : n === 6 && !s.pressed ? WAIT : n === 14 && !s.over && s.rounds < 1 ? 7 : n + 1
+  },
+  'am-lift': { busy: true, forth: true, loop: [11, 16], out: 17, next: (n, s) => n === 16 && s.waits && !s.over && s.rounds < 2 ? 11 : n + 1 },
+  'am-pole': { busy: true, loop: [7, 12], out: 13, next: (n, s) => n !== 12 ? n + 1 : (s.slid = (s.slid ?? 0) + 1) < 2 || !s.over && s.slid < 9 ? 7 : 13, time: (n, s, ms) => n < 7 ? 45 : ms },
+  // Pictures 9 to 16 are a dial: he goes to the one that points where `aim` says, and stays there until that changes.
+  'am-torch': {
+    busy: true, loop: [9, 16], out: 17,
+    next: (n, s) => n < 9 ? s.over && n < 6 ? n - 1 : n + 1 : n > 16 ? n + 1 : s.over ? n === 9 ? 17 : n - 1 : n === (s.aim ?? 9) ? WAIT : n + Math.sign(s.aim - n),
+    time: (n, s, ms) => n > 8 && n < 17 ? 40 : ms
+  },
+  'am-pluck': { busy: true, next: (n, s) => s.over && n < 6 ? n - 1 : n + 1 },
+  'am-corner': { busy: true, next: (n, s) => s.over && n < 5 ? n - 1 : n + 1 },
+  'am-pump': { busy: true, loop: [7, 14], out: 15, next: (n, s) => n === 14 && s.more > 0 ? (s.more--, 7) : n + 1 },
+  'am-slider': { busy: true, loop: [7, 14], out: 15, next: (n, s) => n === 14 && !s.over && (s.left = (s.left ?? 1) - 1) > 0 ? 7 : n + 1 },
+  'am-sling': { busy: true },
+  // He stands under the button until the file is there. If it does not come he goes home.
+  'am-parcel': { busy: true, next: (n, s) => n > 1 || !s.waits ? n + 1 : !s.over && now(s) - (s.since ??= now(s)) < 8000 ? WAIT : OVER },
+  // It turns on his finger for as long as the search takes.
+  'am-spin': { busy: true, loop: [7, 18], out: 19, next: (n, s) => s.over && n === 6 ? 20 : s.over && (n === 8 || n === 11 || n === 18) ? 19 : n === 18 ? 7 : n + 1 },
+  'am-fold': { busy: true }
 };
 const ruleOf = name => rules[name] ?? {};
 /** Whether he does not leave it for the wind of the page, or for something nobody asked for. */
@@ -230,8 +403,8 @@ export const keepsAt = Object.fromEntries(Object.entries(rules).filter(([, rule]
 /** Something else waits: he gets out of what he does within half a second, and still goes through its pictures. */
 const HURRY = 42, SWIFT = 28;
 function hurried(s, last) {
-  const { loop, out } = ruleOf(s.name), half = loop ? loop[0] : out ?? last / 2;
-  if (!s.rounds && s.n < half) return Math.max(OVER, s.n - 2);
+  const { loop, out, forth } = ruleOf(s.name), half = loop ? loop[0] : out ?? last / 2;
+  if (!s.rounds && s.n < half && !forth) return Math.max(OVER, s.n - 2);
   // How he ends it he shows whole, only faster.
   return out ? Math.max(out, s.n + 1) : s.n + 2;
 }

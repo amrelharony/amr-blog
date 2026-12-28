@@ -47,11 +47,13 @@ export default function CollectionsManager({
   const item = () => ({ articleId, slug, title, cover_image: coverImage, addedAt: new Date().toISOString() });
   const savedCount = lists.filter((l) => isInList(l.id, articleId)).length;
 
+  // Amr hangs his ribbon beside the word on the button, so he is told when that says Saved.
+  const kept = () => window.setTimeout(() => tell({ type: "saved" }));
   const toggle = (listId: string) => {
     if (isInList(listId, articleId)) removeFromList(listId, articleId);
     else {
       addToList(listId, item());
-      tell({ type: "saved" });
+      kept();
     }
     refresh();
   };
@@ -59,7 +61,7 @@ export default function CollectionsManager({
     if (!newName.trim()) return;
     const l = createList(newName.trim(), COLL_EMOJIS[Math.floor(Math.random() * COLL_EMOJIS.length)]);
     addToList(l.id, item());
-    tell({ type: "saved" });
+    kept();
     setNewName("");
     refresh();
   };

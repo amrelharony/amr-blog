@@ -9,6 +9,9 @@ export * from './wind.js?v=fb-portrait-14';
 export * from './moves.js?v=fb-portrait-14';
 export * from './hand.js?v=fb-portrait-14';
 export * as magic from './magic.js?v=fb-portrait-14';
+export { retain, freshen } from './takes.js?v=fb-portrait-14';
+/** What he needs to work at the page itself. It comes only when it is asked for. */
+export const workshop = () => import('./work.js?v=fb-portrait-14').then(async shop => await shop.load() && shop);
 export { acts, alias, beat, gallery, mouths };
 /** Where he holds on to an edge while he climbs, as a share of the height of his stage. And where these files are. */
 export const LEDGE = 3 / 256, HERE = import.meta.url;
