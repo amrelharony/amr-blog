@@ -361,7 +361,7 @@ const rules = {
   'am-chatdeal': {
     busy: true, loop: [9, 14], out: 15,
     next: (n, s) => s.over && n < 6 ? n - 1 : n === 8 && !(s.left > 0) ? 15 : n === 14 && !s.over && --s.left > 0 ? 9 : n + 1,
-    time: (n, s, ms) => n > 8 && n < 15 && s.rounds ? ms * .72 : ms
+    time: (n, s, ms) => n > 8 && n < 15 && s.rounds ? ms * .62 : ms
   },
   // He breathes at the edge of the window and looks at the visitor in every second round.
   'am-chatlean': {

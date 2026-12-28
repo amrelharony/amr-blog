@@ -1,7 +1,7 @@
 // In an article: the contents beside the text, the reading settings, and the words that someone marked. The words
 // themselves are never touched. What he paints, pumps up or pulls over them is a layer of its own or a ground of the
 // text, and the page is as the visitor set it as soon as he is done or called away.
-import { HIGH } from '../work.js?v=fb-portrait-14';
+import { HIGH } from '../work.js?v=fb-portrait-15';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const middle = r => r.left + r.width / 2;

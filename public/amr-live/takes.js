@@ -1,7 +1,7 @@
 // What Amr plays from sheets that show the whole of him, head and all: whatever he does sitting, climbing or
 // flying, or with something in his hands. A sheet holds eight pictures or more (takes/<sheet>.webp), and
 // takes/sheets.json says where each one is and where it stands.
-import { moves, loopsFrom, keepsAt } from './moves.js?v=fb-portrait-14';
+import { moves, loopsFrom, keepsAt } from './moves.js?v=fb-portrait-15';
 
 // Each beat: sheet#picture, milliseconds until the next beat, and how many of them it takes to melt into it.
 // One that begins with its milliseconds is a beat of his own body, as in acts.js. Only words that are the same for
@@ -257,10 +257,10 @@ function fetchSheet(name) {
     const at = file => new URL(`takes/${file}`, import.meta.url).href, image = new Image();
     const revised = ['fb-hello', 'fb-approve', 'fb-halfway', 'fb-pause', 'fb-tune', 'fb-compare', 'fb-two', 'fb-attention',
       'balloons', 'moments', 'plane', 'pocket', 'voice', 'applause', 'fb-access', 'fb-bank', 'fb-chart', 'fb-grow', 'fb-laugh', 'fb-point-right', 'fb-point-up-right', 'fb-reflect'];
-    image.decoding = 'async'; image.src = at(name + '.webp' + (revised.includes(name) ? '?v=fb-portrait-14' : ''));
+    image.decoding = 'async'; image.src = at(name + '.webp' + (revised.includes(name) ? '?v=fb-portrait-15' : ''));
     // Where every picture of every sheet is, and where it stands: [x, y, width, height, left, top], two pixels to a unit,
     // and what its width and its height are multiplied by, for sheets that came in another size.
-    places ??= fetch(at('sheets.json?v=fb-portrait-14')).then(answer => answer.ok ? answer.json() : Promise.reject(Error('sheets'))).catch(problem => { places = undefined; throw problem; });
+    places ??= fetch(at('sheets.json?v=fb-portrait-15')).then(answer => answer.ok ? answer.json() : Promise.reject(Error('sheets'))).catch(problem => { places = undefined; throw problem; });
     const [data] = await Promise.all([places, image.decode()]);
     if (!data[name]?.cells) throw Error('Missing sheet ' + name);
     sheets.set(name, { name, image, stage: [0, 0, 192, 256], ...data[name] });

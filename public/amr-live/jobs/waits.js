@@ -1,6 +1,6 @@
 // He passes the time with the visitor: he turns a crank while something is sent, spins the ring of a search, hauls up
 // the next articles, shows that a button does not move yet, and mends one that says Try again.
-import { HIGH } from '../work.js?v=fb-portrait-14';
+import { HIGH } from '../work.js?v=fb-portrait-15';
 
 /** Something that lies on the element and goes with it. The element may get wider or narrower meanwhile. */
 function skin(T, html) {

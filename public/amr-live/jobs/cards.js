@@ -24,6 +24,8 @@ const freeEdge = (T, n) => { const [x, , width] = T.track(n); return x + width /
 /** How high he holds the bar above his soles while he pushes the lines apart (the lower edge of it in pieces.json). */
 const LOW = [.72, .725, .69, .736, .796, .86, .765, .865, .933, .993, .937, .953, .925, .947, .93, .954, .865, 1.046, 1.015, 1.021, 1.021, 1.042, 1.013, 1.021];
 const low = n => LOW[n - 1];
+/** The picture in which he leaps with his arms up, and lets go of the lines. */
+const LEAPS = 18;
 /** Wide open, for whoever has pressed the card. */
 const WIDE = 1.34;
 
@@ -129,7 +131,8 @@ export const jobs = {
     }
   },
   // He pushes the bar and the line below it apart, and the text comes out between them. The section is open from the
-  // beginning. It is only shown as high as he holds it, and all of it as soon as he goes or somebody wants to go on.
+  // beginning. For two or three seconds it is only shown as high as he holds it, which is more than anyone reads by then,
+  // and all of it at once if somebody wants to go on.
   lift: {
     real: false, pieces: { text: { none: true } }, room: [.42, .42, 1.3, .4],
     fits: element => element.open && element.lastElementChild.getBoundingClientRect().bottom - element.querySelector('summary').getBoundingClientRect().bottom > 118,
@@ -174,10 +177,10 @@ export const jobs = {
     go(n, T) { const before = T.low ?? low(1); T.low = low(n); return [0, before - T.low]; },
     paint(T, n, scene) {
       T.lines[0].style.top = -low(1) * T.high - 1 + 'px';
-      for (const line of T.lines) line.style.opacity = n < 23 && !T.freed ? .75 : 0;
-      // Whoever scrolls or presses wants to read on.
-      if (scene.over || n > 22) { if (!T.freed) { T.freed = true; T.free(); } } else T.hold(low(n), Math.min(42, T.ms * .8));
-      if (n === 18) T.magic.ring(...T.window(0, low(n)), 34, .6);
+      for (const line of T.lines) line.style.opacity = n < LEAPS && !T.freed ? .75 : 0;
+      // With his last leap all of the text springs open. Whoever scrolls or presses wants to read on, and does not wait for it.
+      if (scene.over || n >= LEAPS) { if (!T.freed) { T.freed = true; T.free(); } } else T.hold(low(n), Math.min(42, T.ms * .8));
+      if (n === LEAPS) T.magic.ring(...T.window(0, low(n)), 34, .6);
     }
   },
   // He rolls the corner up like a carpet. The picture itself stays as it is. What lies under it and the roll of paper are

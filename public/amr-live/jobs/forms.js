@@ -1,6 +1,6 @@
 // The forms of the page: the letter box, the stamp, the lens, the brush, the broom and the striker of a fair.
 // Places are heights of him, as in work.js: from the middle of his feet, x to the right and y up.
-import { HIGH } from '../work.js?v=fb-portrait-14';
+import { HIGH } from '../work.js?v=fb-portrait-15';
 
 /** How high the upper edge of the element is at x in this picture, turned and squeezed as it is. */
 function edgeOf(T, x) {

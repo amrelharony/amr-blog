@@ -8,15 +8,15 @@
 //
 // The element is only moved with animations of `translate`, `rotate` and `scale`. Its style, its place in the page and
 // its clicks stay as they are, and everything is as before once he is gone.
-import { jobs as buttons } from './jobs/buttons.js?v=fb-portrait-14';
-import { jobs as waits } from './jobs/waits.js?v=fb-portrait-14';
-import { jobs as forms } from './jobs/forms.js?v=fb-portrait-14';
-import { jobs as cards } from './jobs/cards.js?v=fb-portrait-14';
-import { jobs as menus } from './jobs/menus.js?v=fb-portrait-14';
-import { jobs as reader } from './jobs/reader.js?v=fb-portrait-14';
-import { jobs as keepsakes } from './jobs/keepsakes.js?v=fb-portrait-14';
-import { jobs as chat } from './jobs/chat.js?v=fb-portrait-14';
-import * as magic from './magic.js?v=fb-portrait-14';
+import { jobs as buttons } from './jobs/buttons.js?v=fb-portrait-15';
+import { jobs as waits } from './jobs/waits.js?v=fb-portrait-15';
+import { jobs as forms } from './jobs/forms.js?v=fb-portrait-15';
+import { jobs as cards } from './jobs/cards.js?v=fb-portrait-15';
+import { jobs as menus } from './jobs/menus.js?v=fb-portrait-15';
+import { jobs as reader } from './jobs/reader.js?v=fb-portrait-15';
+import { jobs as keepsakes } from './jobs/keepsakes.js?v=fb-portrait-15';
+import { jobs as chat } from './jobs/chat.js?v=fb-portrait-15';
+import * as magic from './magic.js?v=fb-portrait-15';
 
 /**
  * What the site does in each movement, besides showing the pictures:
@@ -58,7 +58,7 @@ export const STAGE = 132, HIGH = STAGE * 234 / 256, SOLE = STAGE * 247 / 256;
 /** Where the pieces are in every picture, once load() is through. */
 let drawn = {};
 let loading;
-export const load = () => loading ??= fetch(new URL('takes/pieces.json?v=fb-portrait-14', import.meta.url))
+export const load = () => loading ??= fetch(new URL('takes/pieces.json?v=fb-portrait-15', import.meta.url))
   .then(answer => answer.ok ? answer.json() : Promise.reject(Error('pieces'))).then(data => { drawn = data; return true; }, () => { loading = undefined; return false; });
 /** The drawings a movement has its pieces from: am-curtain-off shows those of the curtain backwards. */
 const sourceOf = name => jobs[name]?.source ?? name;

@@ -13,7 +13,7 @@ const STILL = 20_000, SOON = 8_000;
 /** How high the tip of his finger is when he presses, in heights of him (public/amr-live/jobs/chat.js). */
 const FINGERS: [Job, number][] = [["ask-high", 0.8], ["ask-middle", 0.54], ["ask-low", 0.227]];
 /** A question that he has not dealt yet looks like this. It can be read and pressed. */
-const PALE = { opacity: 0.3 };
+const PALE = { opacity: 0.45 };
 
 const seen = (key: string) => { try { return !!sessionStorage.getItem(key); } catch { return true; } };
 const remember = (key: string) => { try { sessionStorage.setItem(key, "1"); } catch {} };

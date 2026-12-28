@@ -105,7 +105,7 @@ export const jobs = {
 };
 
 /** A question that is still to come can be read, and pressed. */
-const PALE = .3;
+const PALE = .45;
 /** One card leaves his hand, turns a little in the air and becomes the button in the list. */
 function deal(T, card, x, y) {
   if (!card || T.s.hurry || !card.button.isConnected) return;
