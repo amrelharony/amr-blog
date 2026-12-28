@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { createElement, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import Link from "next/link";
+import Script from "next/script";
 import { PICK, SEARCH, WALK } from "./CompanionBubble";
 import type { AmrController, Reaction } from "./Mascot";
 import { animateReply, createTalker, type Talker } from "@/lib/companion/talker";
@@ -113,6 +114,7 @@ interface Props {
 /** The window of Amr. It is there while it is open, and begins anew each time. */
 export default function MascotChat({ topic, close, pathname, actor, ready, hidden, toggleHidden, silent, toggleSilent }: Props) {
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [chatSession, setChatSession] = useState(0);
   const [settings, setSettings] = useState(false);
   const [tilt, setTilt] = useState(false);
   const [tiltAvailable, setTiltAvailable] = useState(false);
@@ -130,6 +132,8 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
   const beside = useRef(false);
   const mascot = useRef<HTMLDivElement>(null);
   const inline = useRef<AmrController | null>(null);
+  const online = useRef<HTMLElement>(null);
+  const onlineActing = useRef(false);
   const count = useRef(0);
   const looking = useRef<AbortController | null>(null);
   // Another size of him, so another figure.
@@ -197,6 +201,33 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
 
   // He says the answer that is on the screen, with his mouth on the words and in his hand what they are about.
   const [voice, setVoice] = useState<{ talker: Talker; ending: Reaction } | null>(null);
+  useLayoutEffect(() => {
+    const chat = online.current;
+    if (!chat) return;
+    const poses = new Map<string, Reaction>([
+      ["listening", "listen"], ["speaking", "talk"],
+      ["welcome", "wave"], ["thinking", "think"], ["explain", "explain"],
+      ["point", "point"], ["encourage", "approve"], ["unsure", "unsure"],
+    ]);
+    const react = (event: Event) => {
+      if (!(event instanceof CustomEvent)) return;
+      if (event.detail === "rest") {
+        if (onlineActing.current) inline.current?.react("rest");
+        onlineActing.current = false;
+        return;
+      }
+      const pose = poses.get(event.detail);
+      if (!pose || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      setVoice(null);
+      onlineActing.current = true;
+      inline.current?.react(pose);
+    };
+    chat.addEventListener("ask-amr-gesture", react);
+    return () => {
+      chat.removeEventListener("ask-amr-gesture", react);
+      onlineActing.current = false;
+    };
+  }, [chatSession]);
   useEffect(() => {
     if (!voice) return;
     return animateReply(voice.talker, () => inline.current, () => {
@@ -217,6 +248,7 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
   }, [ready, wide, talking]);
 
   const ask = useCallback(async (topic: Topic, label = "") => {
+    onlineActing.current = false;
     const id = ++count.current;
     looking.current?.abort();
     const { signal } = looking.current = new AbortController();
@@ -269,6 +301,9 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
     if (choice.does === "start") {
       looking.current?.abort();
       setTurns([]);
+      // Remounting also cancels any pending online reply and clears its consent.
+      onlineActing.current = false;
+      setChatSession((session) => session + 1);
       setVoice(null);
       setStatus("");
       inline.current?.react("wave");
@@ -379,6 +414,8 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
               }}>Not now</button>
             </section>
           )}
+          <Script type="module" src="/_ask-amr/widget.js" referrerPolicy="no-referrer" />
+          {createElement("ask-amr-chat", { key: chatSession, ref: online, "data-ai": "", "data-title": "Fintech Bilinguals" })}
           {welcome ? (
             <section className="amr-prompts" aria-label="Questions">
               {choices.map((choice) => (
