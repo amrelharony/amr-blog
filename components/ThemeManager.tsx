@@ -20,9 +20,18 @@ export default function ThemeManager() {
       window.dispatchEvent(new Event("thememodechange"));
     };
     const onChange = () => {
-      document.documentElement.classList.remove("lb-sepia");
-      delete document.documentElement.dataset.readerTheme;
-      sync();
+      const html = document.documentElement, light = resolveLight(getMode()), was = html.classList.contains("light-mode");
+      const change = () => {
+        html.classList.remove("lb-sepia");
+        delete html.dataset.readerTheme;
+        sync();
+      };
+      // Amr has a lamp for this. If he is there he clicks it (components/useCompanion.ts), and the colours change with it.
+      const his = light !== was && !html.dataset.readerTheme &&
+        !window.dispatchEvent(new CustomEvent("amr:lamp", { cancelable: true, detail: { light, change } }));
+      if (!his) change();
+      // The bar with the sites may have changed already (public/amr-network.js). It waits for him too.
+      else html.dataset.amrTheme = was ? "light" : "dark";
     };
     sync();
     system.addEventListener("change", sync);

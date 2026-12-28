@@ -5,14 +5,16 @@ import type { ToolEvent } from "./tools";
 
 export type Signal =
   /** A page was opened. The first one of a visit is a greeting. */
-  | { type: "arrived"; path: string; title?: string; hour: number; first: boolean; holiday?: "islamic" | "festive"; unfinished?: { slug: string; title: string } }
+  | { type: "arrived"; path: string; title?: string; hour: number; first: boolean; holiday?: "islamic" | "festive"; unfinished?: { slug: string; title: string };
+    /** How long it takes to read the article that was opened. */
+    minutes?: number }
   | { type: "lost" }
   | { type: "weather"; temp: number; code: number; isDay: boolean }
   | { type: "theme"; light: boolean }
   | { type: "reacted"; key: string }
   | { type: "liked" }
   /** Writing a comment, or an address for the newsletter. */
-  | { type: "commenting" }
+  | { type: "commenting"; field?: "email" }
   | { type: "commented" }
   | { type: "subscribed" }
   | { type: "refused" }
@@ -41,6 +43,8 @@ export type Signal =
   | { type: "stuck"; slug: string; text: string; terms: string[] }
   /** Resting on an article in a list. `about` is its title, and whatever else is on it. */
   | { type: "looking"; about: string }
+  /** Going back and forth between two articles of a list. */
+  | { type: "undecided" }
   /** Going through a list of articles for a while without opening one. */
   | { type: "browsing" }
   | { type: "searching" }
@@ -48,7 +52,9 @@ export type Signal =
   | { type: "searched"; query: string; hits: number; term?: { id: string; name: string } }
   /** Half of an article went by. `pace` is the share of its reading time that was spent on it. */
   | { type: "halfway"; slug: string; pace: number; parts: number }
-  | { type: "finished"; slug: string; pace: number; parts: number; completed: number; streak: number; next?: { slug: string; title: string } }
+  | { type: "finished"; slug: string; pace: number; parts: number; completed: number; streak: number; next?: { slug: string; title: string };
+    /** It was the last part of a series. */
+    ends?: boolean }
   | { type: "hammered" }
   /** Many presses all over the page, one after the other. */
   | { type: "clattered" }
@@ -59,7 +65,7 @@ export type Signal =
   | { type: "leaving" }
   | { type: "returned"; away: number }
   /** Nothing has moved for a while. The stages come one after the other (IDLE in director.ts). */
-  | { type: "idle"; stage: number }
+  | { type: "idle"; stage: number; hour?: number }
   | { type: "woke" }
   /** Something was done with a tool that he does not stand in. */
   | { type: "tool"; event: ToolEvent };

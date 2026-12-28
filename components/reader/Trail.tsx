@@ -18,6 +18,7 @@ interface Puppet {
   run(on: boolean): void;
   destroy(): void;
 }
+interface Scene { n: number }
 interface Engine {
   open(): Promise<boolean>;
   timing(name: string): { times: number[]; hold: number; loop: number; take?: boolean } | null;
@@ -25,15 +26,25 @@ interface Engine {
   played(name: string): boolean;
   ready(name: string): boolean;
   prepare(name: string): Promise<boolean>;
+  /** How the movements of public/amr-live/moves.js go on: the number of the next picture, OVER or WAIT. */
+  begin(name: string): Scene;
+  onward(scene: Scene): number;
+  lasting(scene: Scene, ms: number): number;
+  OVER: number;
+  WAIT: number;
   create(canvas: HTMLCanvasElement, feel: () => null): Puppet;
   STRIDE: number;
 }
-const ENGINE = "/amr-live/live.js?v=fb-portrait-13", POSTER = "/amr-live/poster.webp?v=fb-portrait-13";
+const ENGINE = "/amr-live/live.js?v=fb-portrait-14", POSTER = "/amr-live/poster.webp?v=fb-portrait-14";
 const drawings: Record<string, string> = {
-  wave: "fb-hello", approve: "fb-approve", think: "fb-think", headphones: "fb-immersed",
+  wave: "fb-hello", think: "fb-think", headphones: "am-music",
   lens: "fb-detail", highlight: "fb-highlight", note: "fb-note", noted: "fb-confirmed",
   quote: "fb-quote", nod: "fb-halfway", cheer: "fb-cheer", explain: "fb-detail",
 };
+
+/** For every part that was read, in turn. */
+const THUMBS = ["am-thumb", "am-fist", "am-thumbs"];
+let thumb = 0;
 
 /** What he does with the text, by what is done with it. */
 const ANSWERS: Record<string, string> = { term: "lens", highlighted: "highlight", noting: "note", noted: "noted", quoting: "quote", copied: "nod", shared: "cheer" };
@@ -103,21 +114,36 @@ export default function Trail({ ref, inText, section, items, parts, points, list
     his.does = name;
     if (!engine || !figure || his.still) return;
     const connection = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
-    const clip = /2g|3g/.test(connection?.effectiveType ?? "") ? name : drawings[name] ?? name;
+    const clip = /2g|3g/.test(connection?.effectiveType ?? "") ? name : name === "approve" ? THUMBS[thumb++ % THUMBS.length] : drawings[name] ?? name;
     const start = () => {
       const ready = engine.ready(clip);
       const displayed = clip !== name && !ready ? "rest" : clip;
       const act = engine.timing(displayed);
       if (!act) return;
+      if (displayed.startsWith("am-")) {
+        const scene = engine.begin(displayed);
+        const paint = () => {
+          figure.show(displayed, scene.n - 1, { still: false, take: act.take });
+          timers.current.clip = window.setTimeout(follow, engine.lasting(scene, act.times[scene.n - 1]));
+        };
+        const follow = () => {
+          if (his.still) return;
+          const n = engine.onward(scene);
+          if (n === engine.OVER) play(rest.current);
+          else if (n === engine.WAIT) timers.current.clip = window.setTimeout(follow, 80);
+          else paint();
+        };
+        paint();
+        return;
+      }
       (function next(beat: number) {
         figure.show(displayed, beat, { still: false, take: act.take });
         if (displayed === "rest" || displayed === "follow") return;
-        const holding = displayed === "fb-immersed" && beat === 15;
-        const after = holding ? 10 : beat + 1 < act.times.length ? beat + 1 : act.loop;
+        const after = beat + 1 < act.times.length ? beat + 1 : act.loop;
         timers.current.clip = window.setTimeout(() => {
           if (after >= 0 && !his.still) next(after);
           else if (name !== rest.current) play(rest.current);
-        }, holding ? 2400 : act.times[beat]);
+        }, act.times[beat]);
       })(0);
     };
     // What he does all the time is mostly out of sight, so it is not worth a download on a phone.

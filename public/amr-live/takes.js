@@ -1,6 +1,7 @@
 // What Amr plays from sheets that show the whole of him, head and all: whatever he does sitting, climbing or
 // flying, or with something in his hands. A sheet holds eight pictures or more (takes/<sheet>.webp), and
 // takes/sheets.json says where each one is and where it stands.
+import { moves, loopsFrom, keepsAt } from './moves.js?v=fb-portrait-14';
 
 // Each beat: sheet#picture, milliseconds until the next beat, and how many of them it takes to melt into it.
 // One that begins with its milliseconds is a beat of his own body, as in acts.js. Only words that are the same for
@@ -190,6 +191,8 @@ export const takes = {
 for (const key of ['fb-point-right', 'fb-point-up-right', 'fb-point-down-right', 'fb-present-right', 'fb-ready', 'fb-reflect']) {
   takes[key] = [...outOfPocket, ...takes[key], ...intoPocket];
 }
+// His thousand pictures. How these go on is in moves.js.
+Object.assign(takes, moves);
 
 /** The beat a long press keeps, and the one a lasting movement starts again from. */
 export const keeps = {
@@ -198,12 +201,12 @@ export const keeps = {
   'paper-plane': 3, climb: 4, 'climb-down': 0, fall: 0, duck: 0, touchdown: 0, skid: 0, breathless: 0, run: 3, 'run-back': 3, tiptoe: 1, kneel: 1,
   'lean-in': 1, push: 2, haul: 2, 'skate-left': 4, 'skate-right': 4, 'roll-in-left': 1, 'roll-in-right': 1,
   floor: 7, slip: 0, laugh: 3, celebrate: 4, cheer: 3, jump: 3, peek: 3, 'pickup-book': 4, watch: 1, hush: 1, microphone: 1,
-  coffee: 6, doze: 2, wake: 1
+  coffee: 6, doze: 2, wake: 1, ...keepsAt
 };
 export const again = {
   ...Object.fromEntries(['say-two', 'say-three', 'say-point', 'say-point-right', 'say-clap'].map(key => [key, takes[key].length - conversation.length])),
   company: 8, follow: 0, host: 0, glide: 4, soar: 4, rocket: 4, fly: 3, dangle: 1, dropped: 1, fall: 0, duck: 0, run: 0, 'run-back': 0, push: 2,
-  haul: 2, 'skate-left': 5, 'skate-right': 5, doze: 2
+  haul: 2, 'skate-left': 5, 'skate-right': 5, doze: 2, ...loopsFrom
 };
 
 const read = new Map();
@@ -219,14 +222,19 @@ export const known = name => name;
 export const has = name => Object.hasOwn(takes, name);
 const sheets = new Map(), asked = new Map();
 let places;
-// Limit new decoded images on long visits. Keep the latest visible take warm.
-const recentVisitor = new Set();
+// Limit new decoded images on long visits. Keep the latest visible takes warm, and what his head needs all the time.
+const KEPT = [{ of: 'fb-', most: 4, names: new Set() }, { of: 'am-', most: globalThis.innerWidth < 760 ? 12 : 24, names: new Set() }];
+const ALWAYS = /^(?:fb-attention|am-(?:look-around|cable)-\d)$/;
 function touchVisitor(name) {
-  if (name === 'fb-attention' || !name.startsWith('fb-') || !sheets.has(name)) return;
-  recentVisitor.delete(name); recentVisitor.add(name);
-  if (recentVisitor.size > 4) {
-    const first = recentVisitor.values().next().value;
-    recentVisitor.delete(first); sheets.delete(first); asked.delete(first);
+  const kept = KEPT.find(({ of }) => name.startsWith(of));
+  if (!kept || ALWAYS.test(name) || !sheets.has(name)) return;
+  // The sheets of one movement stay together: while he repeats the pictures of one, he still needs the next for its end.
+  const movement = name.startsWith('am-') ? name.replace(/\d+$/, '') : name;
+  const together = [...kept.names].filter(other => other !== name && movement !== name && other.startsWith(movement));
+  for (const one of [...together, name]) { kept.names.delete(one); kept.names.add(one); }
+  if (kept.names.size > kept.most) {
+    const [first] = kept.names;
+    kept.names.delete(first); sheets.delete(first); asked.delete(first);
   }
 }
 export const sheet = name => { touchVisitor(name); return sheets.get(name); };
@@ -240,9 +248,10 @@ function fetchSheet(name) {
     const at = file => new URL(`takes/${file}`, import.meta.url).href, image = new Image();
     const revised = ['fb-hello', 'fb-approve', 'fb-halfway', 'fb-pause', 'fb-tune', 'fb-compare', 'fb-two', 'fb-attention',
       'balloons', 'moments', 'plane', 'pocket', 'voice', 'applause', 'fb-access', 'fb-bank', 'fb-chart', 'fb-grow', 'fb-laugh', 'fb-point-right', 'fb-point-up-right', 'fb-reflect'];
-    image.decoding = 'async'; image.src = at(name + '.webp' + (revised.includes(name) ? '?v=fb-portrait-13' : ''));
-    // Where every picture of every sheet is, and where it stands: [x, y, width, height, left, top], two pixels to a unit.
-    places ??= fetch(at('sheets.json?v=fb-portrait-13')).then(answer => answer.ok ? answer.json() : Promise.reject(Error('sheets'))).catch(problem => { places = undefined; throw problem; });
+    image.decoding = 'async'; image.src = at(name + '.webp' + (revised.includes(name) ? '?v=fb-portrait-14' : ''));
+    // Where every picture of every sheet is, and where it stands: [x, y, width, height, left, top], two pixels to a unit,
+    // and what its width and its height are multiplied by, for sheets that came in another size.
+    places ??= fetch(at('sheets.json?v=fb-portrait-14')).then(answer => answer.ok ? answer.json() : Promise.reject(Error('sheets'))).catch(problem => { places = undefined; throw problem; });
     const [data] = await Promise.all([places, image.decode()]);
     if (!data[name]?.cells) throw Error('Missing sheet ' + name);
     sheets.set(name, { name, image, stage: [0, 0, 192, 256], ...data[name] });

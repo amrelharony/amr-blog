@@ -44,16 +44,23 @@ const OFFER_GAP = 45_000;
 const MAX_OFFERS = 3;
 /** Closing this many bubbles means: be quiet. */
 const ENOUGH = 2;
-/** What he does while nothing happens: after how many seconds, and the choices he takes in turn. Whoever sits beside a reader has his own. */
-export const IDLE: { after: number; alone: Reaction[]; reading?: Reaction }[] = [
-  { after: 9, alone: ["turned"] },
-  { after: 22, alone: ["lean", "folded"] },
-  { after: 40, alone: ["climb", "look-around"], reading: "turn" },
-  { after: 62, alone: ["stretch", "sneeze"] },
+/**
+ * What he does while nothing happens: after how many seconds, and the choices he takes in turn. Late in the evening he
+ * is tired. `once` comes first, and only once in a visit. Whoever reads beside a reader has his own.
+ */
+export const IDLE: { after: number; alone: Reaction[]; night?: Reaction[]; once?: Reaction; reading?: Reaction }[] = [
+  { after: 6, alone: ["am-shift"] },
+  { after: 22, alone: ["am-rock", "lean", "folded"], night: ["am-yawn"] },
+  { after: 40, alone: ["climb", "look-around"], once: "am-knock", reading: "turn" },
+  { after: 62, alone: ["am-yawn", "sneeze"], night: ["am-sleep"] },
+  { after: 78, alone: ["am-shift"] },
   { after: 95, alone: ["coffee"], reading: "chuckle" },
-  { after: 135, alone: ["floor"] },
-  { after: 190, alone: ["doze"], reading: "doze" },
+  { after: 108, alone: ["am-shift"] },
+  { after: 120, alone: ["am-sleep"] },
+  { after: 190, alone: [], reading: "doze" },
 ];
+/** From this hour, and until that one. */
+const LATE = 21, EARLY = 6;
 /** What he does when something is pressed, by what it says. The first one that fits counts. */
 const MEANINGS: [RegExp, Reaction][] = [
   [/\b(play|pause|resume|episode)\b/i, "microphone"],
@@ -178,6 +185,7 @@ export function createDirector(memory: Memory = fresh()) {
           ? offer(`stuck:${signal.slug}`, now, `Is this part hard going? I can explain ${named(signal.terms)}.`, { label: "Explain it", topic: { on: "part", text: signal.text } })
           : offer(`stuck:${signal.slug}`, now, "Is this part hard going? I can walk you through it, one page at a time.", { label: "Walk me through it", walk: true }));
       case "looking": return ambient(holding(signal.about) ?? "peek");
+      case "undecided": return direct("am-coin");
       case "browsing": {
         const words = offer("pick", now, "Can’t choose? I can pick one for you.", { label: "Pick one for me", pick: true });
         return words.say ? direct("say-open", words) : null;
@@ -207,11 +215,15 @@ export function createDirector(memory: Memory = fresh()) {
       case "returned": return ambient(signal.away >= 60_000 ? "wave" : null);
       // Someone who reads often moves nothing for a while, and is not left for that.
       case "idle": {
-        const { alone, reading } = IDLE[signal.stage - 1];
+        const { alone, night, once, reading } = IDLE[signal.stage - 1], { hour = 12 } = signal;
         if (seated) return ambient(reading ?? null);
-        const turn = turns.get(signal.stage) ?? 0;
+        if (once && !memory.said.includes(once)) {
+          memory.said = [...memory.said, once].slice(-40);
+          return ambient(once);
+        }
+        const choices = night && (hour >= LATE || hour < EARLY) ? night : alone, turn = turns.get(signal.stage) ?? 0;
         turns.set(signal.stage, turn + 1);
-        return ambient(alone[turn % alone.length]);
+        return ambient(choices[turn % choices.length] ?? null);
       }
       case "woke": return direct("wake");
       case "tool": return direct(answerTool(signal.event).pose);

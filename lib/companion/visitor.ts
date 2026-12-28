@@ -10,6 +10,11 @@ export function withVisitorTarget(signal: Signal, target: Element): Signal {
   return signal;
 }
 
+/** An article of so many minutes is a long one, and he unrolls it. */
+const LONG = 12;
+/** Milliseconds between two sheets that he tears off for a copied text. */
+const TEARING = 20_000;
+
 // Rotate only alternatives with the same meaning. This state lives for the current page.
 const turns = new Map<string, number>();
 function vary(name: string, ...options: Reaction[]): Reaction {
@@ -17,6 +22,11 @@ function vary(name: string, ...options: Reaction[]): Reaction {
   turns.set(name, (index + 1) % options.length);
   return options[index];
 }
+
+// Some things are only worth it once, or not again so soon. This too lives for the current page.
+const met = new Set<string>();
+const once = (key: string) => !met.has(key) && !!met.add(key);
+let torn = -Infinity;
 
 // Directions use physical screen coordinates, independent of the language and host side.
 function direct(signal: Signal, host: Element | null, present: boolean): Reaction {
@@ -42,8 +52,11 @@ function subject(text: string, pose: Reaction): Reaction | undefined {
     if (/إيصال|ايصال|فاتورة|فواتير|تسوية المعاملات/u.test(words)) return "fb-receipt";
     if (/ادخار|إدخار|حساب التوفير|ودائع|وديعة/u.test(words)) return "fb-savings";
     if (/صلاحيات|التحقق من الهوية|كلمة المرور|تسجيل الدخول|حقوق الوصول/u.test(words)) return "fb-access";
-    if (/مدفوعات|الدفع|دفع إلكتروني|بطاقة|بطاقات|سداد/u.test(words)) return "fb-payments";
-    if (/(?:^|[^ء-ي])(?:ال)?نمو(?:$|[^ء-ي])|التوسع/u.test(words)) return "fb-grow";
+    if (/مدفوعات|الدفع|دفع إلكتروني|بطاقة|بطاقات|سداد/u.test(words)) return vary("payments", "am-pay", "fb-payments");
+    if (/(?:^|[^ء-ي])(?:ال)?نمو(?:$|[^ء-ي])|التوسع/u.test(words)) return "am-plant";
+    if (/امتثال|لوائح|تشريع|قانون/u.test(words)) return "am-scroll";
+    if (/الذكاء الاصطناعي|روبوت/u.test(words) && once("robot")) return "am-robot";
+    if (/عملة|عملات|نقود|سعر الصرف/u.test(words)) return "am-coin";
     if (/تحليل البيانات|تحليلات|مؤشرات|رسم بياني|الإحصاء/u.test(words)) return "fb-chart";
     if (/بنوك|بنك|مصرفي|مصارف/u.test(words)) return "fb-bank";
     if (/انتظار|تأخير|مدة المعالجة/u.test(words)) return "fb-patience";
@@ -54,11 +67,17 @@ function subject(text: string, pose: Reaction): Reaction | undefined {
   if (/\b(receipts?|invoices?|proof of payment|reconciliation)\b/i.test(text)) return "fb-receipt";
   if (/\b(savings?|saving money|piggy bank|budgeting|term deposits?|fixed deposits?)\b/i.test(text)) return "fb-savings";
   if (/\b(access control|permissions?|passwords?|passkeys?|authentication|authorization|logins?|sign[ -]in)\b/i.test(text)) return "fb-access";
-  if (/\b(growth|grow|growing|scaling)\b/i.test(text)) return "fb-grow";
+  if (/\b(growth|grow|growing|scaling)\b/i.test(text)) return vary("grow", "am-plant", "fb-grow");
+  if (/\b(regulations?|regulatory|regulators?|compliance|laws?|legal|legislation|directives?|acts? of \d{4}|(?:ai|markets|services) act)\b/i.test(text)) return "am-scroll";
+  if (/\b(AI|LLMs?|GPT)\b/.test(text) || /\b(artificial intelligence|machine learning|robots?|robotics|chatbots?|automation)\b/i.test(text)) {
+    // His small colleague comes once.
+    if (once("robot")) return "am-robot";
+  }
+  if (pose !== "with-card" && /\b(coins?|currency|currencies|exchange rates?|cash|money)\b/i.test(text)) return "am-coin";
   switch (pose) {
     case "with-id": return "fb-access";
     case "with-chart": return "fb-chart";
-    case "with-card": return "fb-payments";
+    case "with-card": return vary("payments", "am-pay", "fb-payments");
     case "with-bank": return "fb-bank";
     case "with-hourglass": return "fb-patience";
     case "with-compass": return "fb-map";
@@ -117,13 +136,14 @@ export function visitorReaction(signal: Signal, pose: Reaction, host: Element | 
   if (connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? "")) return pose;
 
   switch (signal.type) {
+    case "theme": return signal.light ? "am-lamp-on" : "am-lamp-off";
     case "arrived":
       if (signal.first && signal.holiday === "festive") return "fb-cheer";
       if (signal.first && signal.holiday === "islamic") return pose;
       if (signal.first && signal.unfinished && signal.path === "/") return "fb-resume";
       if (signal.path.startsWith("/podcast")) return "fb-host";
       if (signal.first) return signal.path === "/" ? "fb-hello" : "fb-come-in";
-      if (signal.path.startsWith("/p/")) return subject(signal.title ?? "", pose) ?? (pose === "read" ? "fb-read" : pose);
+      if (signal.path.startsWith("/p/")) return subject(signal.title ?? "", pose) ?? (pose !== "read" ? pose : (signal.minutes ?? 0) >= LONG ? "am-scroll" : "fb-read");
       if (pose === "coffee") return "fb-coffee";
       if (pose === "sign") return "fb-library";
       if (pose === "search") return "fb-search";
@@ -158,13 +178,14 @@ export function visitorReaction(signal: Signal, pose: Reaction, host: Element | 
       if (!signal.hits) return signal.term ? "fb-clue" : "fb-no-results";
       if (signal.hits === 1) return "fb-clue";
       if (signal.hits === 2) return "fb-two";
-      return "fb-approve";
+      // Three thumbs that take turns (visitorArt in public/amr-sprite.js).
+      return "approve";
     case "term": return "fb-detail";
     case "selecting": return "fb-detail";
     case "sized": return "fb-reread";
     case "highlighted": return "fb-highlight";
     case "noting": return "fb-note";
-    case "noted": return vary("saved-note", "fb-approve", "fb-confirmed");
+    case "noted": return vary("saved-note", "approve", "fb-confirmed");
     case "quoting": return "fb-quote";
     case "saved": return "fb-save";
     case "rereading": return "fb-reread";
@@ -173,18 +194,29 @@ export function visitorReaction(signal: Signal, pose: Reaction, host: Element | 
     case "stuck": return signal.terms.length ? "fb-question" : vary("thinking", "fb-think", "fb-reflect");
     case "halfway": if (pose === "nod") return "fb-halfway"; break;
     case "finished":
-      if (pose === "cheer") return signal.streak >= 3 || (signal.completed >= 5 && signal.completed % 5 === 0) ? "fb-grow" : "fb-finished";
-      break;
+      if (pose !== "cheer") break;
+      if (signal.ends) return "am-heels";
+      // The little tree grows with what was read.
+      if (signal.completed === 1) return "am-sprout";
+      if (signal.completed === 3) return "am-sapling";
+      if (signal.streak >= 3 || (signal.completed >= 5 && signal.completed % 5 === 0)) return "am-plant";
+      return once(`bow:${signal.slug}`) ? "am-bow" : "fb-finished";
+    case "copied":
+      // He tears it off his pad. For the second one so soon it flies to him instead.
+      if (signal.what || performance.now() - torn < TEARING) break;
+      torn = performance.now();
+      return "am-tear";
     case "reacted":
       if (signal.key === "heart") return "fb-love";
-      if (signal.key === "clap" || signal.key === "fire") return "fb-cheer";
+      if (signal.key === "clap") return "am-bow";
+      if (signal.key === "fire") return "fb-cheer";
       if (signal.key === "bulb") return "fb-clue";
-      if (signal.key === "target") return "fb-approve";
       break;
-    case "liked": return vary("like", "fb-thanks", "fb-approve");
-    case "commenting": return "fb-writing";
+    case "liked": return vary("like", "fb-thanks", "approve");
+    // He looks away from an address, and types along with a comment.
+    case "commenting": return signal.field === "email" ? "am-peek" : "am-type";
     case "commented": return "fb-sent";
-    case "subscribed": return "fb-subscribed";
+    case "subscribed": return "am-heels";
     case "hammered": if (pose === "laugh") return "fb-laugh"; break;
     case "tool": return tool(signal.event, pose);
   }

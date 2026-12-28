@@ -1,7 +1,7 @@
 "use client";
 import { visitorReaction, withVisitorTarget } from "@/lib/companion/visitor";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { AmrController } from "./Mascot";
+import type { AmrController, Reaction } from "./Mascot";
 import { createDirector, fresh, IDLE, type Act, type Director, type Memory } from "@/lib/companion/director";
 import { pickFor } from "@/lib/companion/pick";
 import { createCircling, createClatter } from "@/lib/companion/pointer";
@@ -18,8 +18,12 @@ const LINES = "amr-lines-off";
 const CARDS = ".lb-card-v2, .lb-hero, .lb-search-hit, .lb-read-next-card, .lb-related-card, .lb-trending-item, .lb-tag-chip, a[data-ae-action='listened']";
 /** Going through this many screens of articles in at least this many seconds, and opening none. */
 const BROWSED = 2.5, BROWSING = 25;
-/** Someone who writes is told of again after this long, so that he types along for a while and then waits. */
-const WRITING = 9000;
+/** Someone who writes is told of again after this long, in case he was busy or had stopped typing along. */
+const WRITING = 2500;
+/** What he will probably be asked for after these. */
+const SOON: Partial<Record<Signal["type"], Reaction[]>> = { selecting: ["am-tear"], halfway: ["am-bow"] };
+/** Someone who went to and fro between two articles this often, in so many milliseconds, can't choose. */
+const TORN = 5, TEARING = 9000;
 /** What answers for itself when it is pressed, and what opens a page. */
 const ANSWERED = "a, .amr-launcher, .amr-bubble, .amr-chat, .lb-content, [role=dialog], [data-amr-answers]";
 /** How long the cards are shuffled at least. */
@@ -40,6 +44,8 @@ function firstTime(key: string): boolean {
   } catch {}
   return true;
 }
+
+const sessionSaid = (key: string) => { try { return !!sessionStorage.getItem(key); } catch { return true; } };
 
 function unfinished(): { slug: string; title: string } | undefined {
   try {
@@ -129,7 +135,11 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
         // His lines are in English, and the Arabic pages are not.
         !state.current.silent && !location.pathname.startsWith("/ar/") && clear(launcher.current));
       if (!reply) return;
-      actor.current?.perform?.(reply.thrown ? reply.pose : visitorReaction(signal, reply.pose, launcher.current), reply.direct, reply.thrown);
+      const pose = visitorReaction(signal, reply.pose, launcher.current);
+      actor.current?.perform?.(pose, reply.direct, pose === reply.pose ? reply.thrown : undefined);
+      // What will probably come next.
+      const next = SOON[signal.type];
+      if (next) actor.current?.rehearse?.(next);
       if (reply.say) setLine({ text: reply.say, act: reply.act, id: ++count.current });
       keep();
     }); }, 700);
@@ -146,7 +156,8 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
     actor.current?.arrive?.();
     const timer = window.setTimeout(() => {
       const now = new Date();
-      tell({ type: "arrived", path: pathname, title: document.querySelector("h1")?.textContent ?? "", hour: now.getHours(), first: firstTime("amr-greeting-v1"), holiday: holiday(now), unfinished: unfinished() });
+      tell({ type: "arrived", path: pathname, title: document.querySelector("h1")?.textContent ?? "", hour: now.getHours(), first: firstTime("amr-greeting-v1"), holiday: holiday(now), unfinished: unfinished(),
+        minutes: Number(/(\d+)\s*min/.exec(document.querySelector(".lb-article-meta")?.textContent ?? "")?.[1]) || undefined });
     }, 1100);
     return () => window.clearTimeout(timer);
   }, [ready, pathname, actor]);
@@ -173,7 +184,7 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
     const watch = window.setInterval(() => {
       if (still || document.hidden || stage >= IDLE.length || performance.now() - seen < IDLE[stage].after * 1000) return;
       stage++;
-      tell({ type: "idle", stage });
+      tell({ type: "idle", stage, hour: new Date().getHours() });
     }, 1000);
 
     document.addEventListener("visibilitychange", () => {
@@ -186,9 +197,19 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
       }
     }, passive);
 
-    // A mouse that leaves through the top is on its way to another tab.
+    // A mouse that leaves through the top is on its way to another tab. So is one that rushes there.
     document.documentElement.addEventListener("pointerleave", (event) => {
       if (event.pointerType === "mouse" && event.clientY <= 0 && firstTime("amr-left")) tell({ type: "leaving" });
+    }, passive);
+    let high = false, last = { y: 0, at: 0 };
+    document.addEventListener("pointermove", (event) => {
+      if (event.pointerType !== "mouse" || event.buttons) return;
+      const now = performance.now(), speed = now - last.at < 80 ? (last.y - event.clientY) / Math.max(4, now - last.at) : 0;
+      last = { y: event.clientY, at: now };
+      if (event.clientY > innerHeight * 0.3) { high = false; return; }
+      if (!high && !sessionSaid("amr-left")) actor.current?.rehearse?.(["am-leave"]);
+      high = true;
+      if (event.clientY < 26 && speed > 1.3 && firstTime("amr-left")) tell({ type: "leaving" });
     }, passive);
 
     // Round and round goes the pointer, or the visitor presses all over the place.
@@ -215,13 +236,24 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
     // Resting on an article in a list, with a mouse or in the middle of a phone.
     const look = (element: Element) => tell(withVisitorTarget({ type: "looking", about: element.getAttribute("aria-label") || element.textContent || "" }, element));
     let card: Element | null = null, dwell: number | undefined;
+    let visits: { card: Element; at: number }[] = [];
+    // This one, that one, this one, that one: he flips a coin for whoever can't choose.
+    const choose = (next: Element) => {
+      const now = performance.now();
+      visits = [...visits.filter(({ at }) => now - at < TEARING), { card: next, at: now }].slice(-TORN);
+      if (new Set(visits.map((visit) => visit.card)).size !== 2 || visits.length < 3) return;
+      if (visits.length === 3) actor.current?.rehearse?.(["am-coin"]);
+      if (visits.length === TORN && firstTime("amr-torn")) tell({ type: "undecided" });
+    };
     document.addEventListener("pointerover", (event) => {
       if (event.pointerType !== "mouse") return;
       const next = (event.target as Element).closest?.(CARDS) ?? null;
       if (next === card) return;
       card = next;
       window.clearTimeout(dwell);
-      if (next) dwell = window.setTimeout(() => look(next), 900);
+      if (!next) return;
+      if (visits.at(-1)?.card !== next) choose(next);
+      dwell = window.setTimeout(() => look(next), 900);
     }, passive);
     const began = performance.now();
     let from = scrollY, way = 0;
@@ -245,7 +277,7 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
       const field = event.target as HTMLElement;
       if (!field.matches?.(".lb-comment-textarea, .lb-comment-reply-input, input[type=email]") || performance.now() - writing < WRITING) return;
       writing = performance.now();
-      tell({ type: "commenting" });
+      tell({ type: "commenting", field: field.matches("input[type=email]") ? "email" : undefined });
     }, passive);
     document.addEventListener("selectionchange", () => {
       window.clearTimeout(selection);
@@ -278,6 +310,14 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
       }
     }, passive);
 
+    // The colours of the site change in the moment in which he clicks his lamp (ThemeManager asks).
+    window.addEventListener("amr:lamp", (event) => {
+      const { light, change } = (event as CustomEvent<{ light: boolean; change: () => void }>).detail;
+      if (actor.current?.light?.(light, change)) event.preventDefault();
+    }, { signal });
+    for (const type of ["pointerover", "focusin"]) document.addEventListener(type, (event) => {
+      if ((event.target as Element).closest?.(".ae-theme, .sc-btn")) actor.current?.rehearse?.(["am-lamp-on", "am-lamp-off"]);
+    }, passive);
     let theme = document.documentElement.classList.contains("light-mode");
     window.addEventListener("themechange", (event) => {
       const { light } = (event as CustomEvent<{ light: boolean }>).detail;

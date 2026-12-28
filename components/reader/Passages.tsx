@@ -154,7 +154,9 @@ export default function Passages({ highlights, title, url, slug }: { highlights:
   }, [open, item?.note, change]);
 
   async function copy(text: string) {
-    say(await copyText(text) ? "Copied" : "Select the text to copy it");
+    const copied = await copyText(text);
+    say(copied ? "Copied" : "Select the text to copy it");
+    if (copied) tell({ type: "copied" });
   }
   function quoteOf(text: string) {
     setQuote(text);
