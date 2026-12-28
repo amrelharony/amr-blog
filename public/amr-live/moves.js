@@ -143,8 +143,8 @@ const rules = {
     time: (n, s, ms) => s.over && n > 6 && n < 17 ? 45 : ms
   },
   // The visitor waits for the light, so he is quick to reach for it.
-  'am-lamp-on': { time: (n, s, ms) => s.swift && n < 7 ? 42 : ms },
-  'am-lamp-off': { time: (n, s, ms) => s.swift && n < 6 ? 42 : ms },
+  'am-lamp-on': { time: (n, s, ms) => s.swift && n < 7 ? 36 : ms },
+  'am-lamp-off': { time: (n, s, ms) => s.swift && n < 6 ? 36 : ms },
   'am-knock': { next: (n, s) => s.moved && n < 12 ? 20 : n + 1 },
   'am-caught': { busy: true, loop: [1, 8], next: (n, s) => n === 8 && !s.over && s.rounds < 1 ? 1 : n + 1 },
   // Two lines and a nod, a few times and never as often as the last time, and then he turns the page.
@@ -228,7 +228,7 @@ export const loopsFrom = Object.fromEntries(Object.entries(rules).filter(([, rul
 export const keepsAt = Object.fromEntries(Object.entries(rules).filter(([, rule]) => rule.keep).map(([name, { keep }]) => [name, keep - 1]));
 
 /** Something else waits: he gets out of what he does within half a second, and still goes through its pictures. */
-const HURRY = 42;
+const HURRY = 42, SWIFT = 28;
 function hurried(s, last) {
   const { loop, out } = ruleOf(s.name), half = loop ? loop[0] : out ?? last / 2;
   if (!s.rounds && s.n < half) return Math.max(OVER, s.n - 2);
@@ -247,7 +247,7 @@ export function onward(s) {
   return s.n = n;
 }
 /** How long the picture that he shows now stays, in milliseconds. `ms` is what it says itself. */
-export const lasting = (s, ms) => s.hurry ? HURRY : ruleOf(s.name).time?.(s.n, s, ms) ?? ms;
+export const lasting = (s, ms) => s.hurry ? s.swift ? SWIFT : HURRY : ruleOf(s.name).time?.(s.n, s, ms) ?? ms;
 
 /** How many strides take him over a way in heights of the man, and what each picture's way is multiplied by to be there. */
 export function strides(way) {

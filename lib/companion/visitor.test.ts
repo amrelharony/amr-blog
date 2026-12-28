@@ -138,6 +138,10 @@ test("his little tree grows with what was read, and the end of a series is a jum
   const finished = { type: "finished", slug: "a", pace: 1, parts: 3, streak: 1 } as const;
   const pose = (completed: number, more = {}) => visitorReaction({ ...finished, completed, ...more }, "cheer");
   expect([pose(1), pose(3), pose(5), pose(10), pose(7, { streak: 3 })]).toEqual(["am-sprout", "am-sapling", "am-plant", "am-plant", "am-plant"]);
+  // It never gets smaller again, whatever else someone has reached.
+  const sizes = ["am-sprout", "am-sapling", "am-plant"];
+  const grown = [1, 2, 3, 4, 5, 6].map((completed) => sizes.indexOf(pose(completed, { streak: 4, slug: "tree" }))).filter((size) => size >= 0);
+  expect(grown).toEqual(grown.toSorted());
   expect(pose(5, { ends: true })).toBe("am-heels");
   expect([pose(2), pose(2), pose(2, { slug: "b" })]).toEqual(["am-bow", "fb-finished", "am-bow"]);
   expect(visitorReaction({ ...finished, completed: 2 }, "tell")).toBe("tell");

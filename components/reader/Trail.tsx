@@ -87,6 +87,8 @@ export default function Trail({ ref, inText, section, items, parts, points, list
   const puppet = useRef<{ engine: Engine; figure: Puppet } | null>(null);
   const timers = useRef<{ clip?: number; stop?: number; down?: number; tag?: number }>({});
   const told = useRef(new Set<string>());
+  /** Only what he was asked for last begins once its drawings are here. */
+  const turns = useRef(0);
 
   // Only where he can't stand beside the text, and not for someone who sent him away.
   useEffect(() => {
@@ -109,6 +111,7 @@ export default function Trail({ ref, inText, section, items, parts, points, list
   }, []);
 
   const play = useCallback((name: string) => {
+    const turn = ++turns.current;
     window.clearTimeout(timers.current.clip);
     const { engine, figure } = puppet.current ?? {}, { current: his } = state;
     his.does = name;
@@ -149,7 +152,7 @@ export default function Trail({ ref, inText, section, items, parts, points, list
     // What he does all the time is mostly out of sight, so it is not worth a download on a phone.
     if (clip === "follow" || !engine.played(clip) || engine.ready(clip)) start();
     else void Promise.race([engine.prepare(clip), new Promise((done) => setTimeout(done, clip === name ? PATIENCE : 2400))]).then(() => {
-      if (his.does === name && !his.moving && puppet.current?.figure === figure) start();
+      if (turns.current === turn && !his.moving && puppet.current?.figure === figure) start();
     });
   }, []);
   /** Stands up for a moment. */

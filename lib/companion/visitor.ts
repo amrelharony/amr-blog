@@ -26,6 +26,8 @@ function vary(name: string, ...options: Reaction[]): Reaction {
 // Some things are only worth it once, or not again so soon. This too lives for the current page.
 const met = new Set<string>();
 const once = (key: string) => !met.has(key) && !!met.add(key);
+/** He had no time for this, so it may come again. */
+export const missed = (pose: Reaction) => { if (pose === "am-robot") met.delete("robot"); };
 let torn = -Infinity;
 
 // Directions use physical screen coordinates, independent of the language and host side.
@@ -73,7 +75,8 @@ function subject(text: string, pose: Reaction): Reaction | undefined {
     // His small colleague comes once.
     if (once("robot")) return "am-robot";
   }
-  if (pose !== "with-card" && /\b(coins?|currency|currencies|exchange rates?|cash|money)\b/i.test(text)) return "am-coin";
+  // Only where nothing else was found: an article on money laundering or stablecoins mentions money too.
+  if (["with-coins", "with-bank", "read", "peek"].includes(pose) && /\b(coins?|currency|currencies|exchange rates?|cash|money)\b/i.test(text)) return "am-coin";
   switch (pose) {
     case "with-id": return "fb-access";
     case "with-chart": return "fb-chart";
@@ -199,7 +202,7 @@ export function visitorReaction(signal: Signal, pose: Reaction, host: Element | 
       // The little tree grows with what was read.
       if (signal.completed === 1) return "am-sprout";
       if (signal.completed === 3) return "am-sapling";
-      if (signal.streak >= 3 || (signal.completed >= 5 && signal.completed % 5 === 0)) return "am-plant";
+      if (signal.completed >= 5 && (signal.streak >= 3 || signal.completed % 5 === 0)) return "am-plant";
       return once(`bow:${signal.slug}`) ? "am-bow" : "fb-finished";
     case "copied":
       // He tears it off his pad. For the second one so soon it flies to him instead.

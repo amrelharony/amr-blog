@@ -248,6 +248,8 @@ export function createDirector(memory: Memory = fresh()) {
       moved = now;
       return reply;
     },
+    /** He had no time for this. What comes only once in a visit is still to come. */
+    missed(pose: Reaction) { if (IDLE.some(({ once }) => once === pose)) memory.said = memory.said.filter((said) => said !== pose); },
     /** The visitor closed what he said. */
     closed() { memory.closed++; },
   };

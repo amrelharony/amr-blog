@@ -19,9 +19,17 @@ export default function ThemeManager() {
       if (shared && document.documentElement.dataset.readerTheme) return;
       window.dispatchEvent(new Event("thememodechange"));
     };
+    // The colours that wait for his lamp. Whoever presses again meanwhile gets them at once, and then the other ones.
+    let waiting: (() => void) | undefined;
+    const hurry = () => waiting?.();
     const onChange = () => {
+      waiting?.();
       const html = document.documentElement, light = resolveLight(getMode()), was = html.classList.contains("light-mode");
+      let done = false;
       const change = () => {
+        if (done) return;
+        done = true;
+        waiting = undefined;
         html.classList.remove("lb-sepia");
         delete html.dataset.readerTheme;
         sync();
@@ -31,18 +39,23 @@ export default function ThemeManager() {
         !window.dispatchEvent(new CustomEvent("amr:lamp", { cancelable: true, detail: { light, change } }));
       if (!his) change();
       // The bar with the sites may have changed already (public/amr-network.js). It waits for him too.
-      else html.dataset.amrTheme = was ? "light" : "dark";
+      else {
+        waiting = change;
+        html.dataset.amrTheme = was ? "light" : "dark";
+      }
     };
     sync();
     system.addEventListener("change", sync);
     window.addEventListener("amr:theme", onShared);
     window.addEventListener("thememodechange", onChange);
+    window.addEventListener("click", hurry, true);
     window.addEventListener("pageshow", sync);
     window.addEventListener("focus", sync);
     return () => {
       system.removeEventListener("change", sync);
       window.removeEventListener("amr:theme", onShared);
       window.removeEventListener("thememodechange", onChange);
+      window.removeEventListener("click", hurry, true);
       window.removeEventListener("pageshow", sync);
       window.removeEventListener("focus", sync);
     };

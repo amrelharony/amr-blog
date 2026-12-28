@@ -80,6 +80,9 @@ describe("what Amr does", () => {
     const pose = (stage: number, now: number, hour?: number) => createDirector(memory).decide({ type: "idle", stage, hour }, now)?.pose;
     expect([pose(3, 0), pose(3, 100_000)]).toEqual(["am-knock", "climb"]);
     expect([pose(2, 200_000, 23), pose(4, 300_000, 2), pose(4, 400_000, 9)]).toEqual(["am-yawn", "am-sleep", "am-yawn"]);
+    // Nobody saw it, because he had something else to do.
+    createDirector(memory).missed("am-knock");
+    expect(pose(3, 500_000)).toBe("am-knock");
   });
 
   test("dresses for the weather once in a visit", () => {

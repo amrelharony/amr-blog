@@ -243,7 +243,11 @@ export const whole = line => line.includes('#');
 const needs = name => [...new Set(takes[name].filter(whole).map(line => cue(line).sheet))];
 /** Whether all of a movement's pictures are here. */
 export const ready = name => has(name) && needs(name).every(name => sheets.has(name));
+// A sheet that did not come is not asked for again with every move of the mouse.
+const failed = new Map(), RETRY = 20_000;
+globalThis.addEventListener?.('online', () => failed.clear());
 function fetchSheet(name) {
+  if (!asked.has(name) && performance.now() - (failed.get(name) ?? -Infinity) < RETRY) return Promise.resolve(false);
   if (!asked.has(name)) asked.set(name, (async () => {
     const at = file => new URL(`takes/${file}`, import.meta.url).href, image = new Image();
     const revised = ['fb-hello', 'fb-approve', 'fb-halfway', 'fb-pause', 'fb-tune', 'fb-compare', 'fb-two', 'fb-attention',
@@ -257,7 +261,7 @@ function fetchSheet(name) {
     sheets.set(name, { name, image, stage: [0, 0, 192, 256], ...data[name] });
     touchVisitor(name);
     return true;
-  })().catch(() => { asked.delete(name); return false; }));
+  })().catch(() => { asked.delete(name); failed.set(name, performance.now()); return false; }));
   return asked.get(name);
 }
 /** Loads what a movement needs. Resolves to whether it can be played. */

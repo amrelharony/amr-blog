@@ -1,5 +1,5 @@
 "use client";
-import { visitorReaction, withVisitorTarget } from "@/lib/companion/visitor";
+import { missed, visitorReaction, withVisitorTarget } from "@/lib/companion/visitor";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { AmrController, Reaction } from "./Mascot";
 import { createDirector, fresh, IDLE, type Act, type Director, type Memory } from "@/lib/companion/director";
@@ -19,7 +19,9 @@ const CARDS = ".lb-card-v2, .lb-hero, .lb-search-hit, .lb-read-next-card, .lb-re
 /** Going through this many screens of articles in at least this many seconds, and opening none. */
 const BROWSED = 2.5, BROWSING = 25;
 /** Someone who writes is told of again after this long, in case he was busy or had stopped typing along. */
-const WRITING = 2500;
+const WRITING = 1400;
+/** How long an article takes to read. The date stands right in front of it, so each of them is looked at alone. */
+const minutesOf = (list: Iterable<Element>) => Number([...list].map((e) => /^(\d+)\s*min/.exec(e.textContent?.trim() ?? "")?.[1]).find(Boolean)) || undefined;
 /** What he will probably be asked for after these. */
 const SOON: Partial<Record<Signal["type"], Reaction[]>> = { selecting: ["am-tear"], halfway: ["am-bow"] };
 /** Someone who went to and fro between two articles this often, in so many milliseconds, can't choose. */
@@ -136,7 +138,11 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
         !state.current.silent && !location.pathname.startsWith("/ar/") && clear(launcher.current));
       if (!reply) return;
       const pose = visitorReaction(signal, reply.pose, launcher.current);
-      actor.current?.perform?.(pose, reply.direct, pose === reply.pose ? reply.thrown : undefined);
+      // What comes only once is kept for later if he had no time for it.
+      if (actor.current?.perform?.(pose, reply.direct, pose === reply.pose ? reply.thrown : undefined) === false) {
+        director.current!.missed(pose);
+        missed(pose);
+      }
       // What will probably come next.
       const next = SOON[signal.type];
       if (next) actor.current?.rehearse?.(next);
@@ -157,7 +163,7 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
     const timer = window.setTimeout(() => {
       const now = new Date();
       tell({ type: "arrived", path: pathname, title: document.querySelector("h1")?.textContent ?? "", hour: now.getHours(), first: firstTime("amr-greeting-v1"), holiday: holiday(now), unfinished: unfinished(),
-        minutes: Number(/(\d+)\s*min/.exec(document.querySelector(".lb-article-meta")?.textContent ?? "")?.[1]) || undefined });
+        minutes: minutesOf(document.querySelectorAll(".lb-article-meta span")) });
     }, 1100);
     return () => window.clearTimeout(timer);
   }, [ready, pathname, actor]);
@@ -197,19 +203,16 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
       }
     }, passive);
 
-    // A mouse that leaves through the top is on its way to another tab. So is one that rushes there.
+    // A mouse that leaves through the top is on its way to another tab.
     document.documentElement.addEventListener("pointerleave", (event) => {
       if (event.pointerType === "mouse" && event.clientY <= 0 && firstTime("amr-left")) tell({ type: "leaving" });
     }, passive);
-    let high = false, last = { y: 0, at: 0 };
+    let high = false;
     document.addEventListener("pointermove", (event) => {
       if (event.pointerType !== "mouse" || event.buttons) return;
-      const now = performance.now(), speed = now - last.at < 80 ? (last.y - event.clientY) / Math.max(4, now - last.at) : 0;
-      last = { y: event.clientY, at: now };
-      if (event.clientY > innerHeight * 0.3) { high = false; return; }
-      if (!high && !sessionSaid("amr-left")) actor.current?.rehearse?.(["am-leave"]);
-      high = true;
-      if (event.clientY < 26 && speed > 1.3 && firstTime("amr-left")) tell({ type: "leaving" });
+      const up = event.clientY < innerHeight * 0.3;
+      if (up && !high && !sessionSaid("amr-left")) actor.current?.rehearse?.(["am-leave"]);
+      high = up;
     }, passive);
 
     // Round and round goes the pointer, or the visitor presses all over the place.

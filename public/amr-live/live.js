@@ -704,7 +704,8 @@ export function create(canvas, feel = () => null) {
       if (shown !== 'attention' && !free.has(name) && !name.startsWith('say-') && !name.startsWith('with-') || !Number.isFinite(x + y)) return;
       if (shown === 'attention' && !still && (y < -.34 || y > .42) && !sheetsReady(CORNERS)) {
         if (!files.has('speech')) fetchFile('speech');
-        if (!/2g|3g/.test(navigator.connection?.effectiveType ?? '') && !navigator.connection?.saveData) fetchTake(CORNERS);
+        // A finger only shows him where to look for a moment. For that his eyes are enough.
+        if (!/2g|3g/.test(navigator.connection?.effectiveType ?? '') && !navigator.connection?.saveData && globalThis.matchMedia?.('(hover: hover)').matches !== false) fetchTake(CORNERS);
       }
       const jump = !look || Math.hypot(look.x - x, look.y - y) > .9;
       look = { x: clamp(x, -1, 1), y: clamp(y, -1, 1), angle, nose }; lookUntil = clock + time; wander = null;
