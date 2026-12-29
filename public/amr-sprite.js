@@ -182,7 +182,7 @@
   const PATIENCE = 260;
   const whenIdle = work => window.requestIdleCallback ? requestIdleCallback(work,{timeout:6000}) : setTimeout(work,2500);
   // Drawn toward the page from the right side of the screen.
-  const visitorFallback = {"fb-hello":"wave","fb-welcome-back":"thanks","fb-come-in":"meet","fb-ready":"attentive","fb-glance":"glance","fb-coffee":"coffee","fb-easy":"tell","fb-eyes-up":"glance","fb-present-left":"present","fb-point-up-left":"aim","fb-point-down-left":"pointdown","fb-point-left":"aim","fb-present-right":"present","fb-point-up-right":"aim","fb-point-down-right":"pointdown","fb-point-right":"aim","fb-search":"lens","fb-no-results":"ponder","fb-compare":"balance","fb-clue":"idea","fb-detail":"highlight","fb-two":"explain","fb-map":"present","fb-reflect":"think","fb-read":"read","fb-hush":"hush","fb-halfway":"nod","fb-reread":"glasses","fb-save":"pickup-book","fb-library":"pickup-book","fb-resume":"read","fb-finished":"approve","fb-host":"tell","fb-guest":"present","fb-listen":"listen","fb-tune":"listen","fb-immersed":"listen","fb-pause":"attentive","fb-outro":"approve","fb-question":"attentive","fb-note":"note","fb-highlight":"pen","fb-quote":"quote","fb-pdf":"read","fb-writing":"write","fb-sent":"approve","fb-subscribed":"thanks","fb-confirmed":"approve","fb-payments":"explain","fb-receipt":"read","fb-bank":"present","fb-savings":"present","fb-chart":"explain","fb-access":"idea","fb-patience":"attentive","fb-think":"think","fb-thanks":"thanks","fb-cheer":"approve","fb-love":"thanks","fb-duck":"play","fb-laugh":"chuckle","fb-approve":"approve","fb-grow":"present","fb-wait":"caution","am-look-around":"glance","am-shift":"easy","am-catch":"catch","am-high-five":"high-five","am-talk":"talk","am-walk":"easy","am-lifted":"startle","am-fall":"balance","am-knock":"attentive","am-caught":"startle","am-lamp-on":"idea","am-lamp-off":"easy","am-read":"read","am-music":"listen","am-type":"write","am-thumb":"approve","am-fist":"approve","am-thumbs":"approve","am-gust":"balance","am-ledge":"easy","am-leave":"wave","am-sleep":"doze","am-tickle":"chuckle","am-handshake":"wave","am-hair":"pat","am-bow":"thanks","am-heels":"approve","am-dizzy":"balance","am-tear":"papers","am-throw":"approve","am-pay":"explain","am-plant":"present","am-sprout":"present","am-sapling":"present","am-peek":"attentive","am-rock":"easy","am-yawn":"easy","am-tap":"glance","am-tap-right":"glance","am-leap":"easy","am-cable":"caution","am-coin":"play","am-scroll":"papers","am-robot":"present"};
+  const visitorFallback = {"fb-hello":"wave","fb-welcome-back":"thanks","fb-come-in":"meet","fb-ready":"attentive","fb-glance":"glance","fb-coffee":"coffee","fb-easy":"tell","fb-eyes-up":"glance","fb-present-left":"present","fb-point-up-left":"aim","fb-point-down-left":"pointdown","fb-point-left":"aim","fb-present-right":"present","fb-point-up-right":"aim","fb-point-down-right":"pointdown","fb-point-right":"aim","fb-search":"lens","fb-no-results":"ponder","fb-compare":"balance","fb-clue":"idea","fb-detail":"highlight","fb-two":"explain","fb-map":"present","fb-reflect":"think","fb-read":"read","fb-hush":"hush","fb-halfway":"nod","fb-reread":"glasses","fb-save":"pickup-book","fb-library":"pickup-book","fb-resume":"read","fb-finished":"approve","fb-host":"tell","fb-guest":"present","fb-listen":"listen","fb-tune":"listen","fb-immersed":"listen","fb-pause":"attentive","fb-outro":"approve","fb-question":"attentive","fb-note":"note","fb-highlight":"pen","fb-quote":"quote","fb-pdf":"read","fb-writing":"write","fb-sent":"approve","fb-subscribed":"thanks","fb-confirmed":"approve","fb-payments":"explain","fb-receipt":"read","fb-bank":"present","fb-savings":"present","fb-chart":"explain","fb-access":"idea","fb-patience":"attentive","fb-think":"think","fb-thanks":"thanks","fb-cheer":"approve","fb-love":"thanks","fb-duck":"play","fb-laugh":"chuckle","fb-approve":"approve","fb-grow":"present","fb-wait":"caution","am-look-around":"glance","am-shift":"easy","am-catch":"catch","am-high-five":"high-five","am-talk":"talk","am-walk":"easy","am-lifted":"startle","am-fall":"balance","am-knock":"attentive","am-caught":"startle","am-lamp-on":"idea","am-lamp-off":"easy","am-read":"read","am-music":"listen","am-type":"write","am-thumb":"approve","am-fist":"approve","am-thumbs":"approve","am-gust":"balance","am-ledge":"easy","am-leave":"wave","am-sleep":"doze","am-tickle":"chuckle","am-handshake":"wave","am-hair":"pat","am-bow":"thanks","am-heels":"approve","am-dizzy":"balance","am-tear":"papers","am-throw":"approve","am-pay":"explain","am-plant":"present","am-sprout":"present","am-sapling":"present","am-peek":"attentive","am-rock":"easy","am-yawn":"easy","am-tap":"glance","am-tap-right":"glance","am-leap":"easy","am-cable":"caution","am-coin":"play","am-scroll":"papers","am-robot":"present","am-press":"attentive","am-stomp":"approve","am-land":"easy","am-hopoff":"easy","am-polish":"attentive","am-lean":"easy","am-door":"present","am-striker":"approve","am-letter":"approve","am-stamp":"approve","am-broom":"easy","am-missing":"point","am-tick":"approve","am-crank":"watch","am-stuck":"shrug","am-mend":"caution","am-haul":"watch","am-blind":"present","am-bars":"glance","am-rope":"balance","am-over":"glance","am-carry":"present","am-marker":"highlight","am-ribbon":"thanks","am-dj":"listen","am-curtain":"easy","am-curtain-off":"easy","am-chatopen":"wave","am-ask-high":"idea","am-ask-middle":"idea","am-ask-low":"idea","am-chatdeal":"present","am-chatlean":"attentive","am-push":"present","am-lift":"present","am-pole":"glance","am-torch":"point","am-pluck":"point","am-corner":"shrug","am-pump":"approve","am-slider":"easy","am-sling":"approve","am-parcel":"catch","am-spin":"watch","am-fold":"approve"};
   const sided = new Set(['am-gust','am-throw','am-ledge','am-talk','point','inform','lens','explain','present','note','noted','quote','pointdown','trick','drawn','peek','aim','tiptoe','kneel','push','haul','let-go','let-go-haul','paper-plane','listen','ponder','idea','tell','told',...Object.keys(clips).filter(speaks)]);
   // Choose whole, matching drawings for the common legacy names too. Leave
   // physical interactions, speech, sensor feedback and moving objects independent.
@@ -825,7 +825,8 @@
       detail?.remove();
       detail=undefined;
     }
-    let sequence=0, visible=false, open=false, away=false, disposed=false, hold, releaseUntil=0, nextGaze=0;
+    // `lent` is the tool he is in, for as long as he is out of it to work at something (`from` in work).
+    let sequence=0, visible=false, open=false, away=false, lent=null, disposed=false, hold, releaseUntil=0, nextGaze=0;
     let stopSensors, hoverTimer, hoverZone, trailingGaze, pendingPoint;
     let lastContact = '', lastRelease = -Infinity, nextHover = 0, contactIndex = 0;
     let nextAmbient=0, lastScroll=-Infinity, gazeSlot=4, offline=!navigator.onLine;
@@ -840,7 +841,7 @@
       // Sideways he can be carried. Up and down still scrolls the page.
       host.style.touchAction='pan-y pinch-zoom';
     }
-    const live = () => !disposed && !open && !away && visible && !document.hidden && host.isConnected;
+    const live = () => !disposed && !open && (!away || !!lent) && visible && !document.hidden && host.isConnected;
     const reading = () => /\/(?:p\/|books(?:\.html)?\/?$)/.test(location.pathname);
     const calm = (allowedField=null) => live() && !quiet() && !hold && !inline && performance.now()-lastScroll>480 &&
       !Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]:not([hidden]):not([aria-hidden=true])'))
@@ -854,7 +855,7 @@
     // Let a fresh glance replace that greeting, never an intentional gesture.
     let greetingSequence = -1;
     const canLook = () => available() && pose!==mood || sequence===greetingSequence;
-    const url = file => new URL(file+'.webp?v='+(['../amr-live/poster',film+'carry','life/errands'].includes(file)?'fb-portrait-14':'portrait-279'),folder).href;
+    const url = file => new URL(file+'.webp?v='+(['../amr-live/poster',film+'carry','life/errands'].includes(file)?'fb-portrait-15':'portrait-279'),folder).href;
     function load(file) {
       if (!cache.has(file)) {
         const image = new Image();
@@ -886,7 +887,7 @@
     async function loadFigure() {
       if (quiet() || !live()) return;
       if (puppet) { puppet.run(!quiet()); return; }
-      library.living ||= import(new URL('../amr-live/live.js?v=fb-portrait-14',folder).href)
+      library.living ||= import(new URL('../amr-live/live.js?v=fb-portrait-15',folder).href)
         .then(async engine => await engine.open() && engine).catch(() => null).then(engine => { library.settled=true; return engine; });
       const engine = await library.living;
       if (disposed || puppet || quiet()) return;
@@ -1024,7 +1025,7 @@
       // Of his sheets those that look at the page are drawn for the right side. His own body turns to it by itself.
       const onSheet = file!=='live' || (state.take && !drawnSpeech.includes(name));
       // He walks and hops to the left in the drawings, and he speaks to the right.
-      const mirror = name==='walk' ? heading<0 && !puppet : ['am-walk','am-leap'].includes(name) ? heading>0 : name==='am-talk' ? side!=='left' : side==='left' && (puppet ? sided.has(name) && onSheet : inline || sided.has(name));
+      const mirror = out?.pose===name ? out.way<0 : name==='walk' ? heading<0 && !puppet : ['am-walk','am-leap'].includes(name) ? heading>0 : name==='am-talk' ? side!=='left' : side==='left' && (puppet ? sided.has(name) && onSheet : inline || sided.has(name));
       if (puppet && facing!==(mirror?-1:1)) puppet.flip();
       sprite.style.transform = 'translateX(-50%)'+(mirror?' scaleX(-1)':'');
       if (file!=='live') present(name,mirror,slot);
@@ -1432,9 +1433,11 @@
         beatTimer=setTimeout(() => {
           if (id!==sequence || !live()) return;
           if (scene && !quiet()) { follow(); return; }
+          // In his corner he shows something once, and then only for as long as he talks about it.
+          const shown=directed && !clocked && lip===undefined && speaks(name), repeats=again>=0 && !shown;
           if (!quiet() && beat+1<order.length) paint(beat+1);
-          else if (!quiet() && again>=0 && !act?.take && puppet && joints.ready(motion)) play(name);
-          else if (!quiet() && again>=0) paint(again);
+          else if (!quiet() && repeats && !act?.take && puppet && joints.ready(motion)) play(name);
+          else if (!quiet() && repeats) paint(again);
           // What he holds stays up while he talks about it.
           else if (!quiet() && lip!==undefined && speaks(name)) paint(0);
           else if (name==='bird' && !onward && !quiet()) finishBird(id);
@@ -1499,7 +1502,7 @@
     }
 
     // Not on a phone while its text is being read, where the page hides him.
-    const onStage = () => live() && getComputedStyle(host).visibility!=='hidden';
+    const onStage = () => live() && getComputedStyle(lent?.isConnected ? lent.parentElement : host).visibility!=='hidden';
     // A direct answer replaces what he is doing. Anything else waits for a quiet moment,
     // and is dropped if there is none. Tells whether he does it.
     function perform(name,direct,thrown) {
@@ -1530,6 +1533,9 @@
       if (scene?.name==='am-read' && ['turn','chuckle'].includes(name)) { scene.page=name==='turn'; return true; }
       // The comment is on its way: one firm key, and he shuts his laptop.
       if (scene?.name==='am-type' && ['sent','fb-sent'].includes(name)) { scene.sent=true; return true; }
+      // He is at work on the page. What the visitor asks for now he does as soon as he is home, and he comes at once if
+      // nobody asked for what he is at.
+      if ((out ? !out.inline : landing) && direct && onStage()) { after=name; if (out && (!out.direct || out.go)) hasten(); return true; }
       if (!onStage() || hold || drag || moving) return false;
       // What a title is about may take the place of his finger that points to it. Nobody asked for the rest.
       const instead=name.startsWith('am-') && /^fb-(?:point|present)/.test(pose ?? '');
@@ -1593,7 +1599,7 @@
     }
 
     /** How far he is above the ground, in hundredths of his height. */
-    let height=0, floating, perch=0, nextClimb=0;
+    let height=0, floating, perch=0, nextClimb=0, peeked=false;
     function raise(next,firm=false) {
       if (next===height) return;
       const up=next>height;
@@ -1640,6 +1646,17 @@
       }
       return best;
     }
+    /**
+     * The page rests, and he may look over the edge of a card (components/errands/cards.ts listens and says so). This
+     * takes turns with the two below and shares their pause, so they never come at the same time.
+     */
+    function tryPeek() {
+      const now=performance.now();
+      if (!puppet || now<nextClimb+(peeked ? 40000 : 0) || quiet() || reading() || !available() || hold || drag || moving || !onStage()) return false;
+      if (host.dispatchEvent(new CustomEvent('amr:edge',{bubbles:true,cancelable:true}))) return false;
+      nextClimb=now+70000; peeked=true;
+      return true;
+    }
     /** The page has come to a rest with an edge above his head. */
     function tryClimb() {
       const now=performance.now();
@@ -1647,7 +1664,7 @@
       if (!joints.ready('climb')) { if (!slow()) joints.prepare('climb'); return; }
       perch=ledge();
       if (!perch) return;
-      nextClimb=now+70000;
+      nextClimb=now+70000; peeked=false;
       react('climb');
     }
     /** The page rests, and an edge beside him is as high as a seat. */
@@ -1658,7 +1675,7 @@
       if (up<0) return;
       if (!joints.ready('am-ledge')) { joints.prepare('am-ledge').then(ready=>{ if (ready && !disposed) climbTimer=setTimeout(trySit,400); }); return; }
       perch=up;
-      nextClimb=now+70000;
+      nextClimb=now+70000; peeked=false;
       react('am-ledge');
     }
     /** The paper plane has left his hand and flies on over the page. */
@@ -1712,6 +1729,8 @@
     /** Chat can wait for the actual gesture handoff, even when the sheet arrived late. */
     function speechReady(name) {
       if (pendingReaction===name && !disposed && !quiet() && !document.hidden) return false;
+      // In the chat he still presses the question, and speaks after that.
+      if (inline && moving && after===name && live()) return false;
       if (!live() || quiet() || (!puppet && !waiting()) || (name!==pose && name!==rising)) return true;
       return !!puppet && frame?.name===name && puppet.state().shown==='live';
     }
@@ -1732,6 +1751,232 @@
         puppet.mouth(lip,i===1);
         if (i<=shapes.length) lipTimer=setTimeout(next,72);
       })();
+    }
+
+    // He leaves his corner for something on the page and works at it (amr-live/work.js). `moving` is true from the
+    // moment he sets off until he is back. The figure is lent to the place where he works and comes back at the end.
+    // `due` is what he sets off for next, as soon as he has ended what he does or has landed in his corner (`landing`).
+    let out=null, due=null, landing=false, shop, shopping;
+    /** Loads what a movement takes. Tells whether it is all here. */
+    function equipped(name) {
+      shopping ||= joints.workshop().then(found=>{ shop=found; if (!shop) shopping=undefined; },()=>{ shopping=undefined; });
+      const names=shop ? shop.needs(name) : ['am-leap','am-'+name], here=!!shop && names.every(joints.ready);
+      if (here) names.forEach(joints.freshen);
+      else joints.fetchAhead(names.filter(joints.played));
+      return here;
+    }
+    /** Where he sets off and comes back to: his corner, or the tool that lent him out, for as long as it is open. */
+    const den=()=>lent?.isConnected ? lent : host;
+    /** The middle of his feet in his corner, and how large he is there beside his size on the page. */
+    function corner() {
+      const r=den().getBoundingClientRect();
+      return [r.left+r.width/2,r.top+r.height*247/256];
+    }
+    const small=()=>den().offsetHeight/shop.STAGE;
+    /**
+     * Sends him to an element for a movement (public/amr-live/jobs). `direct` answers something the visitor did, and
+     * anything else waits for a quiet moment and covers no words, or few of them if it is `soft`. `state` is what the
+     * scene knows from the beginning. Returns what can be told to him meanwhile, or null if he does not go: then
+     * something else has to answer. `from` is the place of a tool that he is in (ToolGuide.tsx): he comes out of it and
+     * goes back there, and it has the attribute data-out meanwhile.
+     */
+    function work(name,element,{from,...how}={}) {
+      const lends=!!from && away && !lent;
+      if (lends) lent=from;
+      const errand=sendsHim(name,element,how);
+      if (lends && !errand) lent=null;
+      return errand;
+    }
+    function sendsHim(name,element,{direct=false,side:way,state={},soft=false}) {
+      if (disposed || !puppet || quiet() || slow() || !element?.isConnected || !onStage() || hold || drag || moving && !out && !landing || seated.has(frame?.name) || lasting.has('offline')) return null;
+      // He may point to what the pointer rests on already.
+      const free=()=>available() && pose!==mood || idles() || /^fb-(?:point|present)/.test(pose ?? '');
+      if (out || landing ? !direct || out?.inline : !direct && (tied() || !free() || !calm(document.activeElement) || performance.now()-asked<900)) return null;
+      if (!equipped(name)) return null;
+      const options=()=>({from:out ? out.stage.feet() : corner(),side:way,clear:!direct && !soft,state});
+      if (!inline && !shop.plan(name,element,options())) return null;
+      joints.retain([...out ? shop.needs(out.name) : [],...shop.needs(name)]);
+      if (direct) asked=performance.now();
+      clearHover(); clearTimeout(greetTimer); greeted=true;
+      clearTimeout(gazeTimer); clearTimeout(trailingGaze); trailingGaze=undefined;
+      let finish;
+      const job={name,element,direct,options,state:{...state},scene:null,dropped:false,done:new Promise(done=>{ finish=done; }),finish:value=>finish(value)};
+      job.handle={
+        name, done:job.done,
+        /** Something he should know. With `now` he does not wait for the end of the picture he is on. */
+        tell(more,now=false) { Object.assign(job.state,more); if (job.scene && job.scene===scene) { Object.assign(scene,more); if (now) scene.go(); } },
+        /** It should come to its end, through the pictures that lead there. */
+        over(now=false) { this.tell({over:true},now); },
+        /** There is no time for the end of it. */
+        drop() { job.dropped=true; if (out?.job===job) hasten(); }
+      };
+      // Where he only rests nobody has to wait for him.
+      if (out) { out.next?.finish(false); out.next=job; if (!out.direct || out.go) hasten(); }
+      else if (landing) { due?.finish(false); due=job; }
+      else { const go=inline ? setUp : leave; due=job; if (!thenGo(()=>go(job))) go(job); }
+      return job.handle;
+    }
+    /** Another scene of his way begins. Nobody waits for the end of the last one any more. */
+    function goesOn(name,more) {
+      if (scene) scene.done=null;
+      begins(name,more);
+      if (scene?.name===name) return scene;
+      // Its pictures were given up in the meantime, so he is back in his corner at once.
+      stopWalking();
+      host.dispatchEvent(new CustomEvent('amr:home'));
+      if (live()) react('rest');
+      return {};
+    }
+    /** Something else waits for him. In the air he can't be any quicker. */
+    function hasten() {
+      if (!out || out.home) return;
+      if (out.go) { out.go(); return; }
+      const rush={over:true,hurry:true,swift:true};
+      Object.assign(out.job.state,rush);
+      if (scene && scene===out.job.scene) { Object.assign(scene,rush); scene.go(); }
+    }
+    /**
+     * One leap from one place of the window to another. It begins with picture `first`, and after picture `until` another movement takes over.
+     * `more` are milliseconds in the air that belong to the movement which takes over there. With `aloft` he flies
+     * already, for so many milliseconds more.
+     */
+    function soar(from,to,{first=1,until,more=0,grow,swift=false,aloft,landed=()=>{},done}) {
+      const stage=out.stage, [a,b]=[from(),to()], begins=Math.max(5,first), count=Math.min(until ?? 8,8)+1-begins, ms=aloft ?? Math.max(shop.airTime(Math.hypot(b[0]-a[0],b[1]-a[1]))-more,count*40);
+      heading=b[0]<a[0] ? -1 : 1;
+      if (aloft===undefined) stage.put(a,grow[0],true);
+      goesOn('am-leap',{n:first,swift,air:ms*4/count,until,done,step:n=>{
+        if (n!==begins || aloft!==undefined) return;
+        shadow.style.opacity=0;
+        stage.fly(from,to,ms+more,{grow,then:()=>{ shadow.style.opacity=''; landed(); }});
+      }});
+    }
+    /** He sets off to an element. `first` is the picture of his leap that he begins with, if he is in the air already. */
+    function leave(job,first=1) {
+      due=null;
+      const before=out, start=before ? before.stage.feet() : corner(), plan=!job.dropped && live() && shop.plan(job.name,job.element,job.options());
+      if (!plan) {
+        job.finish(false);
+        if (before) { before.next=null; goHome(first); } else { host.dispatchEvent(new CustomEvent('amr:home')); givesBack(); if (live()) { const then=after; after=null; react(then || 'rest'); } }
+        return;
+      }
+      const id=++trip, {def,spot}=plan;
+      moving=true;
+      if (!before) host.dispatchEvent(new CustomEvent('amr:moved',{detail:'errand'}));
+      const stage=shop.open(plan,{figure,shadow,lost:away=>{ if (id===trip && out?.stage===stage) vanish(away); }});
+      before?.stage.close();
+      lent?.toggleAttribute('data-out',true);
+      out={name:job.name,pose:'am-'+job.name,way:plan.way,direct:job.direct,job,stage,next:null,home:false};
+      const arrive=()=>{ if (id===trip) arriveAt(job); };
+      if (def.hops===false) { stage.put(spot); arrive(); return; }
+      // With `joins` the movement itself takes over in the air, and his soles are down in its picture `lands`.
+      const own=joints.moves[out.pose].slice(0,(def.lands ?? 1)-1).reduce((sum,line)=>sum+ +line.split(' ')[1],0);
+      soar(()=>start,stage.here,{first,until:def.joins,more:def.lands ? own : 0,grow:[before ? 1 : small(),1],swift:job.direct,done:arrive});
+    }
+    /** He is there, and the movement begins. */
+    function arriveAt(job) {
+      const id=trip, {stage}=out;
+      job.scene=goesOn(out.pose,{...job.state,done:()=>{ if (id===trip) finished(job); },
+        step:n=>{
+          if (out?.stage!==stage) return;
+          try { stage.show(n,scene,joints.lasting(scene,frame.timing[n-1])); }
+          catch (error) {
+            // The page is not as this movement needs it. He goes home, and is not left standing in the middle of it.
+            console.error(error);
+            queueMicrotask(()=>{ if (id!==trip || out?.stage!==stage) return; if (out.inline) { stopWalking(); react('rest'); } else vanish(false); });
+            return;
+          }
+          // Some end with a jump, and in the air he is on his way home already.
+          if (n!==stage.def.flies || out.next) return;
+          const [from,to]=[stage.feet(),corner()], ms=Math.max(shop.airTime(Math.hypot(to[0]-from[0],to[1]-from[1])),frame.timing.slice(n-1).reduce((a,b)=>a+b,0)+90);
+          out.lands=performance.now()+ms;
+          shadow.style.opacity=0;
+          stage.fly(()=>from,corner,ms,{grow:[1,small()],then:()=>{ if (id!==trip || out?.stage!==stage) return; if (!out.down) return false; out.down(); }});
+        }});
+    }
+    /** It is over. He goes on with what follows on the same spot, with what was asked for meanwhile, or home. */
+    function finished(job) {
+      const {stage,next}=out, {def}=stage, first=def.leaves ?? 1, id=trip;
+      job.finish(true);
+      if (out.inline) { comeBack(); moving=false; const then=after; after=null; if (live()) react(then || 'rest'); return; }
+      stage.release();
+      // From behind something he goes home first. Setting off from there he would stand in front of it all at once.
+      if (next && !next.dropped && !def.behind) { leave(next,first); return; }
+      if (!def.then) { goHome(first); return; }
+      const go=()=>{
+        if (id!==trip || !out) return;
+        // Off a button he jumps toward his corner.
+        const at=stage.feet(), way=corner()[0]<at[0] ? 1 : -1, plan=shop.plan(def.then,job.element,{side:way});
+        clearTimeout(out.resting);
+        if (!plan) { goHome(first); return; }
+        const more={...job,name:def.then,state:job.dropped ? {quick:true} : {},scene:null}, here=shop.open({...plan,spot:at},{figure,shadow,lost:away=>{ if (id===trip && out?.stage===here) vanish(away); }});
+        stage.close();
+        out={...out,go:null,name:def.then,pose:'am-'+def.then,way,job:more,stage:here};
+        here.put(at);
+        arriveAt(more);
+      };
+      if (!def.rests || job.dropped) { go(); return; }
+      play('rest');
+      out.resting=setTimeout(go,def.rests);
+      out.go=go;
+    }
+    /** Back to his corner in one leap, from the edge of the window if he is out of it. */
+    function goHome(first=1) {
+      const id=trip, {stage}=out, [x,y]=stage.feet(), from=[Math.min(innerWidth+40,Math.max(-40,x)),Math.min(innerHeight+100,Math.max(-10,y))];
+      clearTimeout(out.resting);
+      const land=()=>{ if (id===trip && out?.stage===stage) { due=out.next; landing=true; comeBack(); } };
+      Object.assign(out,{home:true,pose:'',go:null,down:land});
+      stage.release();
+      const done=()=>{
+        if (id!==trip) return;
+        land();
+        const next=due;
+        due=null; landing=moving=false;
+        if (next && !next.dropped && live()) { leave(next); return; }
+        next?.finish(false);
+        host.dispatchEvent(new CustomEvent('amr:home'));
+        givesBack();
+        const then=after; after=null;
+        if (live()) react(then || 'rest');
+      };
+      // What he does in his corner ends there, without a leap.
+      if (stage.def.hops===false && Math.hypot(x-corner()[0],y-corner()[1])<12) { done(); return; }
+      soar(()=>from,corner,{first,aloft:out.lands && Math.max(40,out.lands-performance.now()),grow:[1,small()],swift:!!out.next || !!after,landed:land,done});
+    }
+    /** What he worked at is gone, or he has left the window with it. */
+    function vanish(away) {
+      if (out.home || out.lands) return;
+      out.job.finish(false);
+      goHome(away ? 7 : 4);
+    }
+    /** The tool has him again. If it is closed by now, he stays in his corner. */
+    function givesBack() {
+      if (!lent) return;
+      lent=null;
+      if (away) reset();
+    }
+    /** The figure is in his corner again, whatever he did. */
+    function comeBack() {
+      const {stage,job,resting,inline:stays}=out;
+      clearTimeout(resting);
+      job.finish(false);
+      joints.retain(out.next ? shop.needs(out.next.name) : []);
+      out=null;
+      if (!stays) host.append(figure);
+      lent?.removeAttribute('data-out');
+      stage.close();
+      shadow.style.opacity='';
+      if (!stays && !disposed && frame?.file==='live') step();
+    }
+    /** In the chat he stays where he is, and only what he works at is moved. */
+    function setUp(job) {
+      due=null;
+      // He was called away, or it is gone, while he brought something else to its end.
+      if (job.dropped || !job.element.isConnected) { job.finish(false); const then=after; after=null; if (live()) react(then || 'rest'); return; }
+      ++trip;
+      moving=true;
+      const stage=shop.open({name:job.name,def:shop.jobs[job.name],element:job.element,way:1,spot:[0,0]},{figure,shadow,inline:true});
+      out={name:job.name,pose:'am-'+job.name,way:1,direct:job.direct,job,stage,next:null,home:false,inline:true};
+      arriveAt(job);
     }
 
     let heading=1, aside=0, nextHop=0;
@@ -1857,7 +2102,10 @@
       ++trip;
       stride?.forEach(animation=>animation.cancel());
       stride=undefined; moving=false;
-      if (scene && ['am-walk','am-leap'].includes(scene.name)) scene=null;
+      if (scene && (out || ['am-walk','am-leap'].includes(scene.name))) scene=null;
+      if (out) { out.next?.finish(false); comeBack(); }
+      due?.finish(false); due=null; landing=false;
+      lent=null;
       if (!drag) host.style.translate='';
       aside=0;
       clearTimeout(gone?.timer);
@@ -2109,7 +2357,7 @@
     function feelScroll(now) {
       if (puppet) feelWind(now);
       clearTimeout(climbTimer);
-      climbTimer=setTimeout(()=>{ tryClimb(); climbTimer=setTimeout(trySit,1500); },1100);
+      climbTimer=setTimeout(()=>{ if (tryPeek()) return; tryClimb(); climbTimer=setTimeout(()=>{ if (!tryPeek()) trySit(); },1500); },1100);
       // The edge goes away from under him, and a bow that has hardly begun is for nobody.
       if (scene?.name==='am-ledge' && !scene.over && Math.abs(window.scrollY-gustY)>1) { scene.over=true; scene.go(); }
       if (scene?.name==='am-bow') scene.over=true;
@@ -2674,6 +2922,8 @@
       if (disposed || away===!!isAway) return;
       away=!!isAway;
       host.toggleAttribute('data-away',away);
+      // The tool is closed while he is out: he goes on, and then to his corner.
+      if (lent && out && !away) { puppet?.run(live() && !quiet()); return; }
       reset();
     }
     /** Looks at something on the page, or straight ahead again. */
@@ -2848,7 +3098,7 @@
       if (name) preload(name);
     }
     const controller={react,perform,settle,speak,speechReady,moveTo:next=>walkTo(next,true),side:()=>side,
-      prepareReply,rehearse,depart,arrive,light,setOpen,setAway,look:lookTo,enableMotion,disableMotion,motionStatus,markOffered,destroy};
+      prepareReply,rehearse,work,equip:name=>!!((live() || away) && !quiet() && puppet && !slow() && equipped(name)),depart,arrive,light,setOpen,setAway,look:lookTo,enableMotion,disableMotion,motionStatus,markOffered,destroy};
     mounted.set(host,controller);
     if (!inline) announceMotion();
     if(observer) observer.observe(host);

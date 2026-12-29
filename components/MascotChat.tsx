@@ -3,6 +3,7 @@ import { createElement, useCallback, useEffect, useLayoutEffect, useRef, useStat
 import Link from "next/link";
 import Script from "next/script";
 import { PICK, SEARCH, WALK } from "./CompanionBubble";
+import { openingOf, startChat, type ChatErrands } from "./errands/chat";
 import type { AmrController, Reaction } from "./Mascot";
 import { animateReply, createTalker, type Talker } from "@/lib/companion/talker";
 import { answerTo, articleChoices, mentions, NEEDS_GLOSSARY, siteChoices, spokenOf, type Answer, type Choice, type Found, type Page, type Topic } from "@/lib/companion/topics";
@@ -132,12 +133,18 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
   const beside = useRef(false);
   const mascot = useRef<HTMLDivElement>(null);
   const inline = useRef<AmrController | null>(null);
+  /** What he does at the window itself. */
+  const errands = useRef<ChatErrands | null>(null);
+  const speaks = useRef(false);
   const online = useRef<HTMLElement>(null);
   const onlineActing = useRef(false);
   const count = useRef(0);
   const looking = useRef<AbortController | null>(null);
   // Another size of him, so another figure.
   const wide = useSyncExternalStore(watchWide, isWide, () => false);
+  /** What he does as it opens, unless he was asked something. Only at the size at which it opened. */
+  const [opening] = useState(() => topic ? null : openingOf(actor, wide));
+  const opens = useRef(opening);
   const reading = pathname.startsWith("/p/");
   const pick = ready && !hidden;
   const welcome = !turns.length;
@@ -167,11 +174,19 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
     if (!ready || !mascot.current || !window.AmrSprite) return;
     const sprite = window.AmrSprite.mount(mascot.current, { assets: "/amr/", site: "blog", inline: true, side: "left" });
     inline.current = sprite;
+    const works = errands.current = startChat({ dialog: panel.current!, amr: () => inline.current, wide, busy: () => speaks.current || onlineActing.current });
+    if (opens.current?.wide === wide) {
+      works.open(opens.current.name);
+      // Only once, and not again when the window of the browser changes. In development all of this runs twice at first.
+      window.setTimeout(() => { opens.current = null; });
+    }
     return () => {
+      works.stop();
+      errands.current = null;
       sprite.destroy();
       inline.current = null;
     };
-  }, [ready, wide]);
+  }, [actor, ready, wide]);
 
   useEffect(() => {
     // The glossary is wanted soon, and the page doesn't need it before that.
@@ -219,6 +234,7 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
       const pose = poses.get(event.detail);
       if (!pose || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       setVoice(null);
+      errands.current?.drop();
       onlineActing.current = true;
       inline.current?.react(pose);
     };
@@ -229,11 +245,12 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
     };
   }, [chatSession]);
   useEffect(() => {
+    speaks.current = !!voice;
     if (!voice) return;
     return animateReply(voice.talker, () => inline.current, () => {
       inline.current?.react(voice.ending);
       setVoice(null);
-    });
+    }, errands.current?.pressing());
   }, [voice]);
 
   // He looks at whoever he talks to, and now and then at the conversation beside him.
@@ -296,8 +313,17 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
     return () => { turn.style.minHeight = ""; };
   }, [answered]);
 
-  function choose(choice: Choice) {
-    if ("topic" in choice) return void ask(choice.topic, choice.label);
+  // The questions are on the screen again, and he deals them or waves.
+  useLayoutEffect(() => {
+    if (chatSession && !errands.current?.again()) inline.current?.react("wave");
+  }, [chatSession]);
+
+  function choose(choice: Choice, button?: HTMLElement) {
+    if ("topic" in choice) {
+      opens.current = null;
+      errands.current?.press(button);
+      return void ask(choice.topic, choice.label);
+    }
     if (choice.does === "start") {
       looking.current?.abort();
       setTurns([]);
@@ -306,7 +332,6 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
       setChatSession((session) => session + 1);
       setVoice(null);
       setStatus("");
-      inline.current?.react("wave");
       scroller.current?.scrollTo(0, 0);
       panel.current?.focus({ preventScroll: true });
       return;
@@ -419,7 +444,7 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
           {welcome ? (
             <section className="amr-prompts" aria-label="Questions">
               {choices.map((choice) => (
-                <button key={choice.label} onClick={() => choose(choice)}>
+                <button key={choice.label} onClick={(e) => choose(choice, e.currentTarget)}>
                   <Icon name={choice.icon ?? "arrow"} />{choice.label}<Icon name="arrow" />
                 </button>
               ))}

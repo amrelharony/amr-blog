@@ -1,7 +1,7 @@
 // What Amr plays from sheets that show the whole of him, head and all: whatever he does sitting, climbing or
 // flying, or with something in his hands. A sheet holds eight pictures or more (takes/<sheet>.webp), and
 // takes/sheets.json says where each one is and where it stands.
-import { moves, loopsFrom, keepsAt } from './moves.js?v=fb-portrait-14';
+import { moves, loopsFrom, keepsAt } from './moves.js?v=fb-portrait-15';
 
 // Each beat: sheet#picture, milliseconds until the next beat, and how many of them it takes to melt into it.
 // One that begins with its milliseconds is a beat of his own body, as in acts.js. Only words that are the same for
@@ -224,7 +224,12 @@ const sheets = new Map(), asked = new Map();
 let places;
 // Limit new decoded images on long visits. Keep the latest visible takes warm, and what his head needs all the time.
 const KEPT = [{ of: 'fb-', most: 4, names: new Set() }, { of: 'am-', most: globalThis.innerWidth < 760 ? 12 : 24, names: new Set() }];
-const ALWAYS = /^(?:fb-attention|am-(?:look-around|cable)-\d)$/;
+const ALWAYS = /^(?:fb-attention|am-(?:look-around|cable|leap)-\d)$/;
+/** The sheets of what he is out for. They stay, whatever else is loaded on his way. */
+let retained = [];
+export const retain = names => { retained = names.filter(has).flatMap(needs); };
+/** What will be asked for soon is not the first to go. */
+export const freshen = name => { if (has(name)) needs(name).forEach(touchVisitor); };
 function touchVisitor(name) {
   const kept = KEPT.find(({ of }) => name.startsWith(of));
   if (!kept || ALWAYS.test(name) || !sheets.has(name)) return;
@@ -233,8 +238,8 @@ function touchVisitor(name) {
   const together = [...kept.names].filter(other => other !== name && movement !== name && other.startsWith(movement));
   for (const one of [...together, name]) { kept.names.delete(one); kept.names.add(one); }
   if (kept.names.size > kept.most) {
-    const [first] = kept.names;
-    kept.names.delete(first); sheets.delete(first); asked.delete(first);
+    const first = [...kept.names].find(other => !retained.includes(other));
+    if (first) { kept.names.delete(first); sheets.delete(first); asked.delete(first); }
   }
 }
 export const sheet = name => { touchVisitor(name); return sheets.get(name); };
@@ -252,10 +257,10 @@ function fetchSheet(name) {
     const at = file => new URL(`takes/${file}`, import.meta.url).href, image = new Image();
     const revised = ['fb-hello', 'fb-approve', 'fb-halfway', 'fb-pause', 'fb-tune', 'fb-compare', 'fb-two', 'fb-attention',
       'balloons', 'moments', 'plane', 'pocket', 'voice', 'applause', 'fb-access', 'fb-bank', 'fb-chart', 'fb-grow', 'fb-laugh', 'fb-point-right', 'fb-point-up-right', 'fb-reflect'];
-    image.decoding = 'async'; image.src = at(name + '.webp' + (revised.includes(name) ? '?v=fb-portrait-14' : ''));
+    image.decoding = 'async'; image.src = at(name + '.webp' + (revised.includes(name) ? '?v=fb-portrait-15' : ''));
     // Where every picture of every sheet is, and where it stands: [x, y, width, height, left, top], two pixels to a unit,
     // and what its width and its height are multiplied by, for sheets that came in another size.
-    places ??= fetch(at('sheets.json?v=fb-portrait-14')).then(answer => answer.ok ? answer.json() : Promise.reject(Error('sheets'))).catch(problem => { places = undefined; throw problem; });
+    places ??= fetch(at('sheets.json?v=fb-portrait-15')).then(answer => answer.ok ? answer.json() : Promise.reject(Error('sheets'))).catch(problem => { places = undefined; throw problem; });
     const [data] = await Promise.all([places, image.decode()]);
     if (!data[name]?.cells) throw Error('Missing sheet ' + name);
     sheets.set(name, { name, image, stage: [0, 0, 192, 256], ...data[name] });

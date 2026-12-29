@@ -10160,6 +10160,10 @@ button.lb-share-icon {
   animation: lb-spin .7s linear infinite
 }
 
+/* At the end of the line, so that the results are not under Amr when he plays with it (public/amr-live/jobs/waits.js). */
+.lb-sr-status:has(.lb-search-spinner) { display: flex; align-items: center; justify-content: space-between }
+.lb-sr-status .lb-search-spinner { position: static; margin: 0 }
+
 @keyframes lb-spin {
   to { transform: rotate(360deg) }
 }

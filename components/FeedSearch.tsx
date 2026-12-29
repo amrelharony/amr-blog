@@ -190,7 +190,7 @@ export default function FeedSearch() {
         active &&
         createPortal(
           <div className="lb-search-results" role="region" aria-label="Search results" aria-live="polite">
-            {loading && !res && <div className="lb-sr-status">SEARCHING…</div>}
+            {loading && !res && <div className="lb-sr-status">SEARCHING… <span className="lb-search-spinner" aria-hidden="true" /></div>}
             {res && res.articles.length > 0 && (
               <div className="lb-sr-group">
                 <div className="lb-sr-label">ARTICLES</div>

@@ -3,7 +3,7 @@ import { visitorReaction } from "@/lib/companion/visitor";
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import type { AmrController, Reaction, Side } from "./Mascot";
 import { createDirector } from "@/lib/companion/director";
-import { goInside, HIDDEN, READY } from "@/lib/companion/place";
+import { goInside, goOut, HIDDEN, READY } from "@/lib/companion/place";
 import { onTellFirst } from "@/lib/companion/signals";
 import { answerTool, NEXT, type ToolEvent } from "@/lib/companion/tools";
 import type { Topic } from "@/lib/companion/topics";
@@ -23,7 +23,7 @@ const PASSING = 170;
  * corner. Everything he shows is in the tool itself too, so screen readers and keyboards
  * don't stop at him.
  */
-export default function ToolGuide({ ref, event = null, fit = "tile", side = "right", rest, ask, className = "" }: {
+export default function ToolGuide({ ref, event = null, fit = "tile", side = "right", rest, ask, leaves = false, className = "" }: {
   ref?: Ref<Guide>;
   /** What was just done, or what the visitor is at now. */
   event?: ToolEvent | null;
@@ -35,6 +35,8 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
   rest?: Reaction;
   /** What he is asked when he is pressed. `true` only opens his window. */
   ask?: Topic | true;
+  /** He comes out of it to work at its buttons (components/errands). The place he left has data-out meanwhile. */
+  leaves?: boolean;
   className?: string;
 }) {
   const box = useRef<HTMLSpanElement>(null);
@@ -117,11 +119,12 @@ export default function ToolGuide({ ref, event = null, fit = "tile", side = "rig
     if (!here) return;
     return onTellFirst((signal) => {
       if ((fit === "scene" && !inScene.current) || LASTING.has(signal.type)) return false;
+      if (leaves && host.current && goOut(signal, host.current)) return true;
       const reply = director.decide(signal, performance.now(), false);
       if (reply?.direct) amr.current?.react(reply.thrown ? reply.pose : visitorReaction(signal, reply.pose, host.current));
       return !!reply?.direct;
     });
-  }, [here, director, fit]);
+  }, [here, director, fit, leaves]);
 
   if (!here) return null;
   return (

@@ -26,10 +26,10 @@ function play(name: string, more: Record<string, unknown> = {}, act?: (scene: Sc
 }
 const from = (first: number, last: number) => Array.from({ length: Math.abs(last - first) + 1 }, (_, i) => first + i * Math.sign(last - first || 1));
 
-test("there are a thousand pictures in 92 sheets, and every one of them is used", () => {
+test("there are two thousand pictures in 192 sheets, and every one of them is used", () => {
   const all = new Set(Object.values(lines).flat().map((line) => line.split(" ")[0]));
-  expect(all.size).toBe(1000);
-  expect(new Set([...all].map((picture) => picture.split("#")[0])).size).toBe(92);
+  expect(all.size).toBe(2000);
+  expect(new Set([...all].map((picture) => picture.split("#")[0])).size).toBe(192);
 });
 
 test("every movement goes through its pictures and ends by itself, or as soon as it is told to", () => {

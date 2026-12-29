@@ -1,9 +1,11 @@
 "use client";
+import type { startErrands } from "./errands";
 import { missed, visitorReaction, withVisitorTarget } from "@/lib/companion/visitor";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { AmrController, Reaction } from "./Mascot";
 import { createDirector, fresh, IDLE, type Act, type Director, type Memory } from "@/lib/companion/director";
 import { pickFor } from "@/lib/companion/pick";
+import { onGoOut } from "@/lib/companion/place";
 import { createCircling, createClatter } from "@/lib/companion/pointer";
 import { onTell, tell, type Signal } from "@/lib/companion/signals";
 import { READER_KEYS } from "@/lib/reader-data";
@@ -30,6 +32,12 @@ const TORN = 5, TEARING = 9000;
 const ANSWERED = "a, .amr-launcher, .amr-bubble, .amr-chat, .lb-content, [role=dialog], [data-amr-answers]";
 /** How long the cards are shuffled at least. */
 const SHUFFLE = 2300;
+/** These go on for as long as they last, so he is told of them although he is out for something. */
+const LASTS: Signal["type"][] = ["listening", "reading"];
+/** What he wanted to say when he set off is said when he is back, unless that took longer than this. */
+const STALE = 9000;
+/** An offer is still good after this many times as long. */
+const OFFERED = 3;
 
 function recall(): Memory {
   try {
@@ -81,11 +89,13 @@ function clear(launcher: HTMLElement | null): boolean {
  * What only a component knows (a comment was posted, an article is finished) comes from
  * there through tell(); what anyone can see on the page is watched here.
  */
-export function useCompanion({ ready, pathname, active, launcher, actor }: {
+export function useCompanion({ ready, pathname, active, inside, launcher, actor }: {
   ready: boolean;
   pathname: string;
   /** He is on the page: not hidden, and the chat is closed. */
   active: boolean;
+  /** He is in a tool, and may come out of it. */
+  inside: boolean;
   launcher: RefObject<HTMLElement | null>;
   actor: RefObject<AmrController | null>;
 }) {
@@ -94,7 +104,11 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
   const director = useRef<Director | null>(null);
   const state = useRef({ active, silent });
   const count = useRef(0);
+  const errands = useRef<ReturnType<typeof startErrands> | null>(null);
+  const unsaid = useRef<{ line: Line; at: number } | null>(null);
+  const shown = useRef<Line | null>(null);
   useEffect(() => { state.current = { active, silent }; }, [active, silent]);
+  useEffect(() => { shown.current = line; }, [line]);
   useEffect(() => {
     try { setSilent(localStorage.getItem(LINES) === "1"); } catch {}
   }, []);
@@ -102,7 +116,9 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
   const keep = useCallback(() => {
     try { sessionStorage.setItem(MEMORY, JSON.stringify(director.current?.memory)); } catch {}
   }, []);
-  const hush = useCallback((closed = false) => {
+  /** `later`: he goes away to do something on the page. What he has just offered he offers again when he is back. */
+  const hush = useCallback((closed = false, later = false) => {
+    if (later && shown.current?.act) unsaid.current = { line: shown.current, at: performance.now() };
     setLine(null);
     if (!closed) return;
     director.current?.closed();
@@ -133,20 +149,26 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
         }
         return;
       }
+      // Something on the page itself that he can work at comes first. Then he does nothing about it in his corner.
+      const away = errands.current?.answer(signal);
       const reply = director.current!.decide(signal, performance.now(),
         // His lines are in English, and the Arabic pages are not.
         !state.current.silent && !location.pathname.startsWith("/ar/") && clear(launcher.current));
       if (!reply) return;
       const pose = visitorReaction(signal, reply.pose, launcher.current);
       // What comes only once is kept for later if he had no time for it.
-      if (actor.current?.perform?.(pose, reply.direct, pose === reply.pose ? reply.thrown : undefined) === false) {
+      if ((!away || LASTS.includes(signal.type)) && actor.current?.perform?.(pose, reply.direct, pose === reply.pose ? reply.thrown : undefined) === false && !away) {
         director.current!.missed(pose);
         missed(pose);
       }
       // What will probably come next.
       const next = SOON[signal.type];
       if (next) actor.current?.rehearse?.(next);
-      if (reply.say) setLine({ text: reply.say, act: reply.act, id: ++count.current });
+      const line = reply.say ? { text: reply.say, act: reply.act, id: ++count.current } : null;
+      // While he is out nobody would be there to say it. An offer goes before a word of thanks.
+      if (line && (away || !launcher.current?.querySelector(".amr-figure"))) {
+        if (line.act || !unsaid.current?.line.act) unsaid.current = { line, at: performance.now() };
+      } else if (line) setLine(line);
       keep();
     }); }, 700);
     return () => {
@@ -158,6 +180,7 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
   // A page opens. What he said about the last one goes with it.
   useEffect(() => {
     setLine(null);
+    unsaid.current = null;
     if (!ready) return;
     actor.current?.arrive?.();
     const timer = window.setTimeout(() => {
@@ -171,6 +194,30 @@ export function useCompanion({ ready, pathname, active, launcher, actor }: {
   useEffect(() => {
     if (!active) setLine(null);
   }, [active]);
+
+  // He goes to the buttons and fields of the page. That takes many pictures, so not everyone gets it.
+  const around = active || inside;
+  useEffect(() => {
+    const host = launcher.current;
+    const { saveData, effectiveType = "" } = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection ?? {};
+    if (!ready || !around || !host || saveData || /2g|3g/.test(effectiveType) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let gone = false;
+    void import("./errands").then(({ startErrands }) => { if (!gone) errands.current = startErrands(() => actor.current); }, () => {});
+    const back = () => {
+      const kept = unsaid.current;
+      unsaid.current = null;
+      if (kept && performance.now() - kept.at < STALE * (kept.line.act ? OFFERED : 1) && clear(host)) setLine(kept.line);
+    };
+    host.addEventListener("amr:home", back);
+    const stop = onGoOut((signal, from) => !!errands.current?.answer(signal, from));
+    return () => {
+      gone = true;
+      stop();
+      host.removeEventListener("amr:home", back);
+      errands.current?.stop();
+      errands.current = unsaid.current = null;
+    };
+  }, [ready, around, actor, launcher]);
 
   useEffect(() => {
     if (!ready || !active) return;

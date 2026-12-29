@@ -3,12 +3,15 @@
 // is a picture of its own that lies on it and turns, speaks and blinks by itself.
 // amr-sprite.js decides what he does and when, acts.js which pictures that takes, and this file shows them.
 // Measures are units of the 192 × 256 stage. Left and right are those of the screen.
-import { takes, keeps, again, cue, whole as drawnWhole, sheet as drawn, known as movement, has, ready as sheetsReady, prepare as fetchTake } from './takes.js?v=fb-portrait-14';
-import { acts, alias, beat, bodyFor, find, free, gallery, headFor, holds, loops, mouthOf, mouths } from './acts.js?v=fb-portrait-14';
-export * from './wind.js?v=fb-portrait-14';
-export * from './moves.js?v=fb-portrait-14';
-export * from './hand.js?v=fb-portrait-14';
-export * as magic from './magic.js?v=fb-portrait-14';
+import { takes, keeps, again, cue, whole as drawnWhole, sheet as drawn, known as movement, has, ready as sheetsReady, prepare as fetchTake } from './takes.js?v=fb-portrait-15';
+import { acts, alias, beat, bodyFor, find, free, gallery, headFor, holds, loops, mouthOf, mouths } from './acts.js?v=fb-portrait-15';
+export * from './wind.js?v=fb-portrait-15';
+export * from './moves.js?v=fb-portrait-15';
+export * from './hand.js?v=fb-portrait-15';
+export * as magic from './magic.js?v=fb-portrait-15';
+export { retain, freshen } from './takes.js?v=fb-portrait-15';
+/** What he needs to work at the page itself. It comes only when it is asked for. */
+export const workshop = () => import('./work.js?v=fb-portrait-15').then(async shop => await shop.load() && shop);
 export { acts, alias, beat, gallery, mouths };
 /** Where he holds on to an edge while he climbs, as a share of the height of his stage. And where these files are. */
 export const LEDGE = 3 / 256, HERE = import.meta.url;
@@ -37,7 +40,7 @@ function fetchFile(name) {
   if (name === 'speech' && Date.now() < retrySpeechAt) return Promise.resolve(false);
   if (!asked.has(name)) asked.set(name, (async () => {
     const image = new Image();
-    image.decoding = 'async'; image.src = new URL(name === 'speech' ? 'speech.webp?v=fb-portrait-14' : `figure/${name}.webp`, HERE).href;
+    image.decoding = 'async'; image.src = new URL(name === 'speech' ? 'speech.webp?v=fb-portrait-15' : `figure/${name}.webp`, HERE).href;
     await image.decode();
     files.set(name, image);
     return true;
