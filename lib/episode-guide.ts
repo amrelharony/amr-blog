@@ -1,6 +1,6 @@
 // Guest roles and topics from the show's RSS notes at publication. The prompts
 // are editorial exercises, not quotes. Direct Spotify links resolve from the feed.
-export const episodeGuide = [
+export const episodeGuide: readonly Guide[] = [
   {
     number: 31, guid: "071df9e6-859d-4670-827e-c8844a1eb39c", duration: "01:03:40",
     guest: "Hesham Abboud", role: "Founder and CEO, AImpulse.io", path: "delivery",
@@ -220,15 +220,26 @@ export const episodeGuide = [
   },
 ] as const;
 
-export type Guide = (typeof episodeGuide)[number];
+export interface Guide {
+  number: number;
+  guid: string;
+  duration: string;
+  guest: string;
+  role: string;
+  path: "payments" | "oversight" | "delivery";
+  topic: string;
+  prompt: string;
+  date: string;
+  url: string;
+}
 
 export function episodeId(number: number) {
   return "episode-" + number;
 }
 
 /** Feed UUIDs are permanent. Guest names and the order of the feed can change. */
-export function guideFor(item: { guid?: string; url: string }) {
-  return episodeGuide.find(g => item.guid ? g.guid === item.guid : g.url === item.url);
+export function guideFor(item: { guid?: string; url: string }, index: readonly Guide[] = episodeGuide) {
+  return index.find(g => item.guid ? g.guid === item.guid : g.url === item.url);
 }
 
 export const pilotSlugs = new Map<number, string>([

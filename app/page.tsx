@@ -106,7 +106,7 @@ export default async function FeedPage() {
             <p className={styles.episodeDate}>Latest episode · {fmtDate(latest?.date ?? episodeGuide[0].date)}</p>
             <h2 id="podcast-title">
               <Link href={guide ? guideHref(guide.number) : "/podcast#episodes"} data-ae-content={episodeLabel}>
-                {guide ? guide.guest + " on " + guide.topic.toLowerCase() : latest.title} →
+                {guide ? guide.guest + " · " + guide.topic : latest.title} →
               </Link>
             </h2>
           </div>

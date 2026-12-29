@@ -280,7 +280,7 @@ export default function CommandPalette() {
   const noHits = searching && res !== null && sections.length === 0;
   const event: ToolEvent | null = themed ? { tool: "palette", did: themed }
     : noHits ? { tool: "palette", did: "nothing" }
-    : searching && res?.articles.length ? { tool: "palette", did: "found" }
+    : searching && (res?.articles.length || res?.guides?.length) ? { tool: "palette", did: "found" }
     : query.trim() ? { tool: "palette", did: "typing", query } : null;
 
   return (
@@ -320,7 +320,7 @@ export default function CommandPalette() {
                     ref={inputRef}
                     className="cp-input"
                     type="text"
-                    placeholder="Search articles, thoughts, commands…"
+                    placeholder="Search guests, cases or articles…"
                     value={query}
                     onChange={(e) => {
                       setQuery(e.target.value);

@@ -1,4 +1,5 @@
 import { parseFeed } from "htmlparser2";
+import { episodeGuide, guideFor } from "./episode-guide";
 import { community } from "./community";
 
 export function episodesFromFeed(xml: string) {
@@ -16,6 +17,14 @@ export function episodesFromFeed(xml: string) {
   });
 }
 
+export function withArchive(feed: ReturnType<typeof episodesFromFeed>) {
+  const known = new Set(feed.map(e => guideFor(e)?.guid));
+  const past = episodeGuide.filter(e => !known.has(e.guid)).map(({ guest, guid, date, url }) => ({
+    title: "Fintech Bilinguals with " + guest, guid, date, url,
+  }));
+  return [...feed, ...past].sort((a, b) => b.date.localeCompare(a.date));
+}
+
 export async function getEpisodes() {
   try {
     const response = await fetch(community.podcastFeed, {
@@ -23,7 +32,7 @@ export async function getEpisodes() {
       signal: AbortSignal.timeout(5500),
     });
     const episodes = response.ok ? episodesFromFeed(await response.text()) : [];
-    if (episodes.length) return episodes;
+    if (episodes.length) return withArchive(episodes);
     throw new Error(`The podcast feed gave no episodes (HTTP ${response.status})`);
   } catch (error) {
     // A running site keeps the page it has, episodes included, when its refresh fails, and

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { episodeId, guideFor, guideHref, pilotSlugs } from "@/lib/episode-guide";
-import { guideWords } from "@/lib/guide-search";
+import { guestKeywords, guideWords } from "@/lib/guide-search";
 import styles from "./podcast.module.css";
 
 const exercises = {
@@ -18,7 +18,7 @@ export default function EpisodeList({ episodes }: { episodes: { title: string; u
     const guest = e.title.replace(/^Fintech Bilinguals with /i, "");
     // New feed entries remain visible before they have editorial notes.
     const guide = guideFor(e);
-    const searchable = guideWords([guest, e.date, guide?.path, guide?.topic, guide?.role, guide?.prompt].join(" "));
+    const searchable = guideWords([guest, e.date, guide && guestKeywords(guide.number), guide?.path, guide?.topic, guide?.role, guide?.prompt].join(" "));
     return terms.every(term => searchable.includes(term)) ? [{ ...e, guest, guide }] : [];
   });
   return <>
@@ -28,7 +28,7 @@ export default function EpisodeList({ episodes }: { episodes: { title: string; u
     </label>
     <p role="status">{results.length} {results.length === 1 ? "episode" : "episodes"}{!results.length && " · Try a shorter phrase or clear the search."}</p>
     <ul className={styles.list}>
-      {results.map(({ guest, date, url, guide }) => <li key={url} id={guide ? episodeId(guide.number) : undefined}>
+      {results.map(({ guest, date, url, guide, guid }) => <li key={guid || url} id={guide ? episodeId(guide.number) : undefined}>
         <time dateTime={date}>{new Date(date).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })}</time>{guide && <span className={styles.runtime}> · {guide.duration}</span>}
         <h3>{guide?.topic ?? guest}</h3>
         {guide && <>

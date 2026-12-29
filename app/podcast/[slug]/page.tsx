@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Params) {
   const match = pilot((await params).slug);
   if (!match) notFound();
   const { guide, decision } = match;
-  return collectionMetadata(guideHref(guide.number), guide.guest + " on " + guide.topic, decision.exercise);
+  return collectionMetadata(guideHref(guide.number), guide.guest + " · " + guide.topic, decision.exercise);
 }
 
 export default async function EpisodePage({ params }: Params) {

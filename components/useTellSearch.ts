@@ -16,7 +16,7 @@ export function useTellSearch(q: string, res: SearchResponse | null) {
     if (!res || query.length < 3) return;
     let gone = false;
     const timer = window.setTimeout(async () => {
-      const hits = res.articles.length + res.thoughts.length + res.tags.length;
+      const hits = (res.guides?.length ?? 0) + res.articles.length + res.thoughts.length + res.tags.length;
       // Where no article helps, the glossary may.
       const [term] = hits ? [] : await import("@/lib/reader/terms").then(({ termsIn }) => termsIn(query, true), () => []);
       if (!gone) tell({ type: "searched", query, hits, term: term && { id: term.id, name: term.name } });

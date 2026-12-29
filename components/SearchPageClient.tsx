@@ -158,9 +158,9 @@ export default function SearchPageClient() {
         </div>
       )}
 
-      <div ref={listRef} className="lb-search-results" role="list" aria-label="Search results">
+      <div ref={listRef} className="lb-search-results" role="region" aria-live="polite" aria-label="Search results">
         {guides.map((g, i) => (
-          <Link key={g.href} role="listitem" href={g.href} dir={g.lang === "ar" ? "rtl" : "ltr"} lang={g.lang}
+          <Link key={g.href} href={g.href} dir={g.lang === "ar" ? "rtl" : "ltr"} lang={g.lang}
             className={"lb-search-hit" + (i === activeIdx ? " active" : "")}
             onMouseMove={(e) => { if (e.movementX || e.movementY) setActiveIdx(i); }}>
             <Engraving seed={g.href} />
@@ -172,7 +172,6 @@ export default function SearchPageClient() {
         {articles.map((a, i) => (
           <Link
             key={a.slug}
-            role="listitem"
             href={`/p/${a.slug}`}
             className={"lb-search-hit" + (guides.length + i === activeIdx ? " active" : "")}
             onMouseMove={(e) => { if (e.movementX || e.movementY) setActiveIdx(guides.length + i); }}

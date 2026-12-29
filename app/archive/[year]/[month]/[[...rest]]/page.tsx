@@ -8,6 +8,9 @@ import { collectionMetadata } from "@/lib/community";
 import { ArchiveLinks } from "@/components/DiscoveryLinks";
 import { DirectoryPages } from "@/components/DirectoryPages";
 
+// Build only the directories that readers visit. Publishing invalidates these
+// route patterns alongside the existing archive and topic roots.
+export const dynamic = "force-static";
 export const revalidate = 3600;
 
 type Params = { params: Promise<{ year: string; month: string; rest?: string[] }> };
