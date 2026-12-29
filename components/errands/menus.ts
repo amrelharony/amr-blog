@@ -12,8 +12,8 @@ const CHIPS = ".lb-tag-chip[aria-pressed], .lb-cat-chip[aria-pressed], .blog-fil
 const TOGETHER = 4000, LIT = 4000;
 /** What he lights is never himself, and nothing in a window that lies over the page. */
 const DARK = ".amr-launcher, .amr-bubble, .amr-chat, dialog, [role=dialog]";
-/** The pointer rests on a word for so long, and a word on a phone stands still. */
-const RESTS = 600, STANDS = 2000;
+/** The pointer rests on a word for so long. */
+const RESTS = 600;
 /** Words that he plucks in one article. */
 const MANY = 3;
 /** His pictures may still be on their way, or he is on his way home. Then he is asked again after so long, so often. */
@@ -160,16 +160,15 @@ function under(target: Element, host: Element) {
   return a.right > b.left - 45 && a.left < b.right + 10 && a.bottom > b.top - 8 && a.top < b.bottom;
 }
 
-/** The pointer rests on a word that can be explained. Pressing it opens the explanation as always. */
+/** The pointer rests on a word that can be explained. Pressing it opens the explanation as always. On a phone he is hidden while someone reads. */
 function pluck(way: Way) {
   let over: Element | null = null, rest = 0, string: Errand | null = null, path = "", count = 0;
-  /** `there` tells whether the word is still looked at. */
-  const go = (word: Element, there: () => boolean, tries = TRIES) => {
+  const go = (word: Element, tries = TRIES) => {
     if (path !== location.pathname) { path = location.pathname; count = 0; }
-    if (count >= MANY || !word.isConnected || !there() || !getSelection()?.isCollapsed || document.querySelector(".rd-floating, dialog[open], .rd-page [aria-label='Pause']")) return;
+    if (count >= MANY || !word.isConnected || over !== word || !getSelection()?.isCollapsed || document.querySelector(".rd-floating, dialog[open], .rd-page [aria-label='Pause']")) return;
     string = way.send("pluck", word, { soft: true, once: word });
     if (string) count++;
-    else if (tries) rest = way.later(AGAIN, () => go(word, there, tries - 1));
+    else if (tries) rest = way.later(AGAIN, () => go(word, tries - 1));
   };
   document.addEventListener("pointerover", (event) => {
     if (event.pointerType !== "mouse") return;
@@ -181,23 +180,7 @@ function pluck(way: Way) {
     string?.over(); string = null;
     if (!word) return;
     way.soon("pluck");
-    rest = way.later(RESTS, () => { if (!event.buttons) go(word, () => over === word); });
+    rest = way.later(RESTS, () => { if (!event.buttons) go(word); });
   }, way.on);
   document.addEventListener("pointerdown", () => { window.clearTimeout(rest); string?.over(); string = null; }, way.on);
-
-  // No pointer rests on a phone. There it is the first word that stands still in the middle of the screen, once.
-  let still = 0;
-  window.addEventListener("scroll", () => {
-    if (matchMedia("(hover: hover)").matches || !location.pathname.startsWith("/p/") || path === location.pathname) return;
-    window.clearTimeout(still);
-    still = way.later(STANDS, () => {
-      // While someone reads on he is hidden there, and nothing is loaded for him.
-      if (document.body.hasAttribute("data-reading")) return;
-      const middle = (one: Element) => { const { top } = one.getBoundingClientRect(); return top > innerHeight * .3 && top < innerHeight * .7; };
-      const word = [...document.querySelectorAll(".lb-content .rd-term")].find(middle);
-      if (!word) return;
-      way.soon("pluck");
-      way.later(700, () => go(word, () => middle(word)));
-    });
-  }, way.on);
 }
