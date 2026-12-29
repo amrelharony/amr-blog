@@ -7,6 +7,7 @@ import "./blog.css";
 import "./amr.css";
 import "./editorial.css";
 import "./engraving.css";
+import "./opening.css";
 import DeferredStyles from "@/components/DeferredStyles";
 import SiteControls from "@/components/SiteControls";
 import HolidayEngine from "@/components/HolidayEngine";
@@ -14,6 +15,7 @@ import Mascot from "@/components/Mascot";
 import Tide from "@/components/Tide";
 import ThemeManager from "@/components/ThemeManager";
 import PwaRegister from "@/components/PwaRegister";
+import { OPENING_SCRIPT } from "@/lib/intro/gate";
 import { PREFS_SCRIPT } from "@/lib/reader/prefs";
 
 // Keep first paint in sync with the public network and lib/theme.ts.
@@ -44,7 +46,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <Document>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + PREFS_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + PREFS_SCRIPT + OPENING_SCRIPT }} />
         <ThemeManager />
         <link rel="stylesheet" href="/amr-network.css" />
         <SiteControls />
