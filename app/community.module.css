@@ -71,6 +71,9 @@
     opacity: .999; /* See app/opening.css. */
     transition: opacity calc(var(--landing) * .4) calc(var(--landing) * .56);
   }
+  /* Other values than above, or what is already under way would keep to its old, longer time. */
+  :global(html[data-act="hurry"]) .scene::after { opacity: .999 }
+  :global(html[data-act="hurry"]) :is(.home > :not(.intro), .intro > :not(.lead, .ring), .lead > :not(h1)) { opacity: .998 }
   :global(html[data-opening][data-act="hurry"]) .intro .lead > h1 { opacity: 1; transition: opacity calc(var(--landing) * .6) }
 }
 /* Where the ring stands: its bottom edge is the waterline. */

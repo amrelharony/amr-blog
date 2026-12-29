@@ -20,6 +20,7 @@
       /* As the title of the page (community.module.css). */
       font: 400 clamp(56px, 8.2vw, 112px)/.95 var(--fb-serif);
       letter-spacing: -.055em;
+      transform-origin: 0 0;
     }
     /* Each letter is cut out of ruled lines, which get wider until they close. "Fin" has the ink
        of business and "tech" that of technology. Bilinguals speak both. */
@@ -75,9 +76,11 @@
        can miss a strip at its other end. */
     body > :is([data-amr-network], .fb-nav, .fb-tide, .amr-launcher, [data-holiday]) { opacity: .999; transition: opacity calc(var(--landing) * .6) calc(var(--landing) * .2) }
   }
-  html[data-act="land"] .fb-opening b { --fill: 100%; transition: --fill calc(var(--landing) * .7) }
-  html[data-act="land"] .fb-opening :is(span, em)::before { opacity: 0; transition: opacity calc(var(--landing) * .7) }
+  html[data-act] .fb-opening b { --fill: 100%; transition: --fill calc(var(--landing) * .7) }
+  html[data-act] .fb-opening :is(span, em)::before { opacity: 0; transition: opacity calc(var(--landing) * .7) }
   html[data-act="hurry"] .fb-opening { opacity: 0; transition: opacity calc(var(--landing) * .5) }
+  /* Another value than above, or what is already under way would keep to its old, longer time. */
+  html[data-act="hurry"] body > :is([data-amr-network], .fb-nav, .fb-tide, .amr-launcher, [data-holiday]) { opacity: .998 }
   html[data-opening] .fb-opening {
     @media (max-width: 740px) and (max-aspect-ratio: 10/11), (max-width: 460px) {
       p { top: min(72%, calc(100% - 2.2em)); font-size: clamp(48px, 14.6vw, 84px) }

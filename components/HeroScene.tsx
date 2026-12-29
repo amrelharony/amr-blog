@@ -51,9 +51,10 @@ export default function HeroScene({ stand, className }: { stand: string; classNa
     };
     const offContext = watchContext(canvas, {
       lost() {
+        // A scene that couldn't even begin has given its context up itself, and the page is on its way.
+        if (scene) finish();
         scene?.destroy();
         scene = null;
-        finish();
       },
       back: play,
       gone: fallBack,
