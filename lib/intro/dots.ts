@@ -77,43 +77,65 @@ void main() {
   result = vec4(color.rgb * cover, cover);
 }`;
 
+/** Dots worked out at a time, so that the title keeps moving meanwhile. */
+const BATCH = 4000;
+const pause = () => new Promise((go) => { setTimeout(go); });
+
 /** For each dot its place on the figure, how it looks there, and its place on the strand. */
-function dots(each: number) {
+async function dots(each: number) {
   const facts = new Float32Array(each * FIGURES.length * 10);
   let area = 0;
-  FIGURES.forEach((motif, which) => {
+  for (const [which, motif] of FIGURES.entries()) {
     const figure = sculpt("opening", motif);
-    if (!figure) return;
-    const spread = scatter(figure, each, motif, 0), random = seeded(motif + " strand");
-    // The chip was drawn lying on a table. Here it stands up and shows its face.
-    if (!which) for (let i = 0; i < spread.homes.length; i += 4) for (const list of [spread.homes, spread.looks]) {
-      const y = list[i + 1] - (list === spread.homes ? figure.height / 2 : 0), z = list[i + 2];
-      list[i + 1] = y * TIP[0] - z * TIP[1] + (list === spread.homes ? figure.radius * 1.02 : 0);
-      list[i + 2] = y * TIP[1] + z * TIP[0];
-    }
+    if (!figure) return null;
+    await pause();
     const scale = Math.min(WIDE / 2 / figure.radius, TALL / (which ? figure.height : figure.radius * 2));
-    area += spread.area * scale * scale;
-    // The top of a figure leaves first.
-    const order = Array.from({ length: each }, (_, i) => i).sort((a, b) => spread.homes[b * 4 + 1] - spread.homes[a * 4 + 1]);
-    order.forEach((from, rank) => {
-      const at = (which * each + rank) * 10, way = (rank + random()) / each;
-      for (let k = 0; k < 3; k++) facts[at + k] = spread.homes[from * 4 + k] * scale;
-      facts[at + 3] = spread.homes[from * 4 + 3];
-      facts.set(spread.looks.subarray(from * 4, from * 4 + 3), at + 4);
-      facts[at + 7] = which + (spread.looks[from * 4 + 3] === which ? 0.5 : 0);
+    const homes = new Float32Array(each * 4), looks = new Float32Array(each * 4), heights = new Float64Array(each);
+    for (let from = 0; from < each; from += BATCH) {
+      const spread = scatter(figure, Math.min(BATCH, each - from), `${motif} ${from}`, 0);
+      // The chip was drawn lying on a table. Here it stands up and shows its face.
+      if (!which) for (let i = 0; i < spread.homes.length; i += 4) for (const list of [spread.homes, spread.looks]) {
+        const y = list[i + 1] - (list === spread.homes ? figure.height / 2 : 0), z = list[i + 2];
+        list[i + 1] = y * TIP[0] - z * TIP[1] + (list === spread.homes ? figure.radius * 1.02 : 0);
+        list[i + 2] = y * TIP[1] + z * TIP[0];
+      }
+      homes.set(spread.homes, from * 4);
+      looks.set(spread.looks, from * 4);
+      if (!from) area += spread.area * scale * scale;
+      await pause();
+    }
+    // The top of a figure leaves first. A height in whole steps and the dot's number make one number to sort.
+    for (let i = 0; i < each; i++) heights[i] = Math.round((figure.height + figure.radius * 3 - homes[i * 4 + 1]) * 1e4) * each + i;
+    heights.sort();
+    const random = seeded(motif + " strand");
+    heights.forEach((height, rank) => {
+      const from = (height % each) * 4, at = (which * each + rank) * 10, way = (rank + random()) / each;
+      for (let k = 0; k < 3; k++) {
+        facts[at + k] = homes[from + k] * scale;
+        facts[at + 4 + k] = looks[from + k];
+      }
+      facts[at + 3] = homes[from + 3];
+      facts[at + 7] = which + (looks[from + 3] === which ? 0.5 : 0);
       facts[at + 8] = which ? 1 - way : way;
       facts[at + 9] = random();
     });
-  });
+    await pause();
+  }
   // Dots of full size would cover this share of the figures, whatever their number.
-  return { facts, across: 2 * Math.sqrt((0.62 * area) / (each * FIGURES.length * Math.PI)) };
+  return { facts, each, across: 2 * Math.sqrt((0.62 * area) / (each * FIGURES.length * Math.PI)) };
+}
+let ready: Awaited<ReturnType<typeof dots>> = null;
+
+/** Works out all the dots, before the scene begins. */
+export async function prepare() {
+  ready = await dots(matchMedia("(pointer: coarse)").matches || window.innerWidth < 740 ? 12_000 : 26_000);
 }
 
 export function create(gl: WebGL2RenderingContext): Extra | null {
-  const dot = program(gl, "#define OPENING\n" + VERTEX, FRAGMENT);
-  if (!dot) return null;
-  const each = matchMedia("(pointer: coarse)").matches || window.innerWidth < 740 ? 12_000 : 26_000;
-  const { facts, across } = dots(each);
+  const dot = ready && program(gl, "#define OPENING\n" + VERTEX, FRAGMENT);
+  if (!ready || !dot) return null;
+  const { facts, each, across } = ready;
+  ready = null;
   const array = gl.createVertexArray(), buffer = gl.createBuffer();
   gl.bindVertexArray(array);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);

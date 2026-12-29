@@ -1,9 +1,12 @@
 "use client";
 import { useEffect, useRef } from "react";
+import { SEEN } from "@/lib/intro/gate";
 import { finish, isOpening, land, LANDING, onOpening, take } from "@/lib/intro/show";
 
-/** How long the scene may take to arrive, counted from the click that led here, and at least from now on. */
-const SCENE = 2600, LEAST = 900;
+/** How long the scene may take to arrive, in milliseconds from the click that led here. */
+const SCENE = 2600;
+/** From this share of the way home on, a tap opens what is under it. */
+const THERE = 0.7;
 /** The way home of the 3D scene (`ease` in lib/intro/poses.ts), for the title that goes along. */
 const EASING = "cubic-bezier(.62, .02, .38, .98)";
 
@@ -13,13 +16,18 @@ const EASING = "cubic-bezier(.62, .02, .38, .98)";
  * The sheet it lies on takes the taps, so that a tap that ends the opening opens nothing.
  */
 export default function Opening() {
-  const title = useRef<HTMLParagraphElement>(null);
+  const sheet = useRef<HTMLDivElement>(null), title = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
-    if (!isOpening()) return;
-    take(Math.max(LEAST, SCENE - performance.now()));
+    if (!isOpening()) {
+      // Whoever has seen the page already doesn't need it opened later in this visit.
+      try { sessionStorage.setItem(SEEN, "1"); } catch {}
+      return;
+    }
+    take(Math.max(0, SCENE - performance.now()));
 
     const off = onOpening((act, hurried) => {
+      if (act === "land" && !hurried) setTimeout(() => { if (sheet.current) sheet.current.style.pointerEvents = "none"; }, LANDING * THERE);
       const heading = document.querySelector("h1"), second = heading?.querySelector("em");
       if (act !== "land" || hurried || !title.current || !heading || !second) return;
       const [one, two] = [...title.current.children] as HTMLElement[];
@@ -56,7 +64,7 @@ export default function Opening() {
   }, []);
 
   return (
-    <div className="fb-opening" aria-hidden="true">
+    <div ref={sheet} className="fb-opening" aria-hidden="true">
       <p ref={title}><span data-word="Fintech"><b>Fintech</b></span> <em data-word="Bilinguals"><b>Bilinguals</b></em></p>
     </div>
   );

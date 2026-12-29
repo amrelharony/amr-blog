@@ -47,30 +47,32 @@
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
 }
-/* While the page opens (lib/intro) the scene has the whole window, and the page waits. It is moved
-   up by a transform, because browsers count a new `top` as a jump in the layout. */
-:global(html[data-opening]) .scene { height: 100vh; transform: translateY(calc(-1 * var(--from))); -webkit-mask-image: none; mask-image: none }
-:global(html[data-opening]) :is(.home > :not(.intro), .intro > :not(.lead, .ring), .lead > *) { opacity: 0 }
-/* Then the paper closes over it until only what the mask leaves is open. */
-.scene::after {
-  --thin: linear-gradient(90deg, color-mix(in srgb, var(--bg) 86.7%, transparent), color-mix(in srgb, var(--bg) 73.3%, transparent) 24%, transparent 54%);
-  --foot: linear-gradient(transparent 80%, var(--bg));
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background:
-    linear-gradient(var(--bg) 0 0) 0 0 / 100% var(--from) no-repeat,
-    linear-gradient(var(--bg) 0 0) 0 calc(var(--from) + var(--tall)) / 100% 100vh no-repeat,
-    var(--foot) 0 var(--from) / 100% var(--tall) no-repeat,
-    var(--thin) 0 var(--from) / 100% var(--tall) no-repeat;
+@media screen {
+  /* While the page opens (lib/intro) the scene has the whole window, and the page waits. It is moved
+     up by a transform, because browsers count a new `top` as a jump in the layout. */
+  :global(html[data-opening]) .scene { height: 100vh; transform: translateY(calc(-1 * var(--from))); -webkit-mask-image: none; mask-image: none }
+  :global(html[data-opening]) :is(.home > :not(.intro), .intro > :not(.lead, .ring), .lead > *) { opacity: 0 }
+  /* Then the paper closes over it until only what the mask leaves is open. */
+  .scene::after {
+    --thin: linear-gradient(90deg, color-mix(in srgb, var(--bg) 86.7%, transparent), color-mix(in srgb, var(--bg) 73.3%, transparent) 24%, transparent 54%);
+    --foot: linear-gradient(transparent 80%, var(--bg));
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    background:
+      linear-gradient(var(--bg) 0 0) 0 0 / 100% var(--from) no-repeat,
+      linear-gradient(var(--bg) 0 0) 0 calc(var(--from) + var(--tall)) / 100% 100vh no-repeat,
+      var(--foot) 0 var(--from) / 100% var(--tall) no-repeat,
+      var(--thin) 0 var(--from) / 100% var(--tall) no-repeat;
+  }
+  :global(html[data-opening]) .scene::after { content: "" }
+  :global(html[data-act]) .scene::after { opacity: 1; transition: opacity calc(var(--landing) * .95) ease-in }
+  :global(html[data-act]) :is(.home > :not(.intro), .intro > :not(.lead, .ring), .lead > :not(h1)) {
+    opacity: .999; /* See app/opening.css. */
+    transition: opacity calc(var(--landing) * .4) calc(var(--landing) * .56);
+  }
+  :global(html[data-opening][data-act="hurry"]) .intro .lead > h1 { opacity: 1; transition: opacity calc(var(--landing) * .6) }
 }
-:global(html[data-opening]) .scene::after { content: "" }
-:global(html[data-act]) .scene::after { opacity: 1; transition: opacity calc(var(--landing) * .95) ease-in }
-:global(html[data-act]) :is(.home > :not(.intro), .intro > :not(.lead, .ring), .lead > :not(h1)) {
-  opacity: .999; /* See app/opening.css. */
-  transition: opacity calc(var(--landing) * .4) calc(var(--landing) * .56);
-}
-:global(html[data-act="hurry"]) .lead > h1 { opacity: 1; transition: opacity calc(var(--landing) * .6) }
 /* Where the ring stands: its bottom edge is the waterline. */
 .ring {
   position: absolute;

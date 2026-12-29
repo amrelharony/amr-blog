@@ -1,13 +1,17 @@
 // The third opening: a geometric lathe, the machine that engraves the rosettes of banknotes.
 // It cuts one rosette behind the other, line by line in both inks, and the eye goes through
 // them to the last, which is the one the homepage has behind its ring.
+//
+// Dense rings that rush past the eye flicker. So there are few of them, each is gone before it
+// fills the window, and the points of light are soft: no part of the window may flash more than
+// three times in a second (WCAG 2.3.1).
 import { program } from "@/lib/scene/gl";
 import type { Extra } from "@/lib/scene/hero";
 import { RULED } from "@/lib/scene/ruled";
 import { CAMERA, DEPTH } from "@/lib/scene/shaders";
 
 /** Rosettes, the nearest first: distance from the eye at the beginning, radius, and when it is cut, in seconds. */
-const ROSETTES = [[6.5, 2.75, 0], [10.5, 2.15, 0.25], [16, 1.75, 0.5], [32.6, 6.4, 0.85]] as const;
+const ROSETTES = [[6.5, 2.75, 0], [11.5, 2.4, 0.3], [32.6, 6.4, 0.7]] as const;
 /** The way the eye goes, until the last rosette lies where the ground of the page has it. */
 const WAY = 17;
 /** Seconds that `own` of the pose stands for (PLAN in ./poses.ts). */
@@ -46,9 +50,9 @@ float r, a, pixel;
 /** The line with the number k runs all around. Several are cut at a time, each by a point of light. */
 vec2 cutting(float k, float lines) {
   float turn = fract((k * 5.0) / lines), way = fract(a / TURN + k * 0.381);
-  float done = clamp((cut * 1.45 - turn) / 0.45, 0.0, 1.0);
+  float done = clamp((cut * 1.9 - turn) / 0.9, 0.0, 1.0);
   float behind = done - way;
-  return vec2(step(0.0, behind), exp(-abs(behind) * r * 40.0) * step(done, 0.999) * step(0.001, done));
+  return vec2(step(0.0, behind), exp(-abs(behind) * r * 70.0) * step(done, 0.999) * step(0.001, done));
 }
 /** A band of the rosette: lines that swing 'lobes' times between its two edges, woven through each other. */
 vec2 band(float middle, float swing, float lobes, float lines, float spin, float tone) {
@@ -78,11 +82,11 @@ void main() {
   vec2 three = band(0.42, 0.13, lobes * 0.5, 12.0, spin, tone);
   bool flipped = mod(kind, 2.0) > 0.5;
   vec3 first = flipped ? inks[1] : inks[0], second = flipped ? inks[0] : inks[1];
-  float ink = mix(0.72, 1.0, light);
+  float ink = mix(0.72, 0.8, light);
   vec4 sum = vec4(first, 1.0) * max(one.x, three.x) * ink;
   sum = mix(sum, vec4(second, 1.0), two.x * ink);
   float point = max(one.y, max(two.y, three.y));
-  sum = mix(sum, vec4(mix(vec3(1.0, 0.97, 0.9), first, light), 1.0), clamp(point * 1.6, 0.0, 1.0));
+  sum = mix(sum, vec4(mix(vec3(1.0, 0.97, 0.9), first, light), 1.0), point * 0.75);
   // It stands in the water. What is under the surface goes as the water comes, and only
   // what stands in front of the surface hides it until then.
   float come = smoothstep(0.0, 0.4, rosette.z), level = 0.16 * (1.0 - come);
@@ -112,9 +116,9 @@ export function create(gl: WebGL2RenderingContext): Extra | null {
       // The farthest first, as they lie over each other.
       for (let i = ROSETTES.length - 1; i >= 0; i--) {
         const [from, radius, start] = ROSETTES[i], away = from - gone;
-        const cut = Math.min(1, Math.max(0, (t - start) / 0.9));
+        const cut = Math.min(1, Math.max(0, (t - start) / 1.1));
         // One that comes too near blurs away. The last one leaves its place to the ground of the page.
-        const seen = smooth(away, 0.5, 2.4) * (i === ROSETTES.length - 1 ? 0.55 * (1 - smooth(t, 1.9, LENGTH)) : 1);
+        const seen = smooth(away, 2.7, 5.4) * (i === ROSETTES.length - 1 ? 0.55 * (1 - smooth(t, 1.9, LENGTH)) : 1);
         if (!cut || seen < 0.01) continue;
         gl.uniform4f(lathe.at.rosette, away, radius, pose.sea, seen);
         gl.uniform1f(lathe.at.cut, cut);

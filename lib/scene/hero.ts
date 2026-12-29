@@ -118,7 +118,7 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
   let mirror: Target | null = null;
   let mirrorDepth: WebGLRenderbuffer | null = null;
 
-  const pace = new Pace();
+  let pace = new Pace();
   let scale = 1;
   let inks: Float32Array = new Float32Array(6);
   let light = 0;
@@ -305,6 +305,10 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
       extra?.destroy();
       opening = pose = extra = null;
       stir = 0;
+      // An opening is more to draw than what stays, so it doesn't say how sharp that can be.
+      const { quality } = pace;
+      pace = new Pace();
+      if (quality < 1) return resize();
     }
     aimLens(canvas.getBoundingClientRect());
   }
@@ -403,8 +407,8 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     const x = ((e.clientX - box.left) / box.width) * 2 - 1 - lens[2];
     const y = 1 - ((e.clientY - box.top) / box.height) * 2 - lens[3];
     if (y > -0.01 || e.clientY > box.bottom) return;
-    const depth = (-0.62 * lens[1]) / y;
-    const at = { x: (x / lens[0]) * depth + eased.x * 0.22, z: EYE - depth };
+    const depth = (-(pose?.high ?? HIGH) * lens[1]) / y;
+    const at = { x: (x / lens[0]) * depth + eased.x * 0.22, z: (pose?.away ?? EYE) - depth };
     const moved = Math.hypot(at.x - touch.x, at.z - touch.z);
     touch.strength = Math.min(0.02, touch.strength + moved * 0.03);
     touch.x = at.x;

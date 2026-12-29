@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { finish, isOpening, land, opening } from "@/lib/intro/show";
+import { finish, isWaiting, land, missed, opening } from "@/lib/intro/show";
 import { prefersReducedMotion } from "@/lib/reveal";
 import type { Scene } from "@/lib/scene/hero";
 import { watchContext } from "@/lib/scene/gl";
@@ -30,19 +30,25 @@ export default function HeroScene({ stand, className }: { stand: string; classNa
       setFlat(anchor);
       land(true);
     };
-    const name = opening();
-    const play = () => Promise.all([import("@/lib/scene/hero"), name && isOpening() ? import("@/lib/intro/play").then((m) => m.loadOpening(name)) : null])
-      .then(([{ createScene }, show]) => {
+    const play = async () => {
+      const name = isWaiting() ? opening() : null;
+      try {
+        const [{ createScene }, show] = await Promise.all([
+          import("@/lib/scene/hero"),
+          // The scene does without its opening where that comes too late, or not at all.
+          name && Promise.race([import("@/lib/intro/play").then((m) => m.loadOpening(name)).catch(() => null), missed()]),
+        ]);
         if (cancelled) return;
         scene?.destroy();
-        // If it took too long to arrive, the page is open already.
-        const first = show && isOpening() ? show() : null;
-        scene = createScene(canvas, anchor, prefersReducedMotion(), first);
+        const still = prefersReducedMotion();
+        const first = show && !still && isWaiting() ? show() : null;
+        scene = createScene(canvas, anchor, still, first);
         if (!scene) fallBack();
-      })
-      .catch(() => {
+        else if (!first && isWaiting()) land();
+      } catch {
         if (!cancelled) fallBack();
-      });
+      }
+    };
     const offContext = watchContext(canvas, {
       lost() {
         scene?.destroy();
