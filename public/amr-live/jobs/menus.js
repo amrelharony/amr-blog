@@ -131,6 +131,8 @@ export const jobs = {
       const chip = T.main.element, own = T.element.getBoundingClientRect(), last = T.element.parentElement.lastElementChild.getBoundingClientRect();
       // Some chips are only a word with a line under it. In his hands every one is a chip.
       Object.assign(chip.style, { background: 'var(--accent)', color: 'var(--fb-action-ink)', webkitTextFillColor: 'currentcolor', borderRadius: '9px', border: '1px solid var(--accent)', justifyContent: 'center', boxShadow: '0 3px 9px #0a1c1c33' });
+      // Its sign had the colour that is the ground now.
+      for (const one of chip.querySelectorAll('*')) Object.assign(one.style, { color: 'inherit', webkitTextFillColor: 'inherit' });
       const wide = Math.max(64, own.width + (own.width < 110 && parseFloat(getComputedStyle(T.element).paddingLeft) < 8 ? 24 : 0));
       chip.style.width = wide + 'px'; chip.style.left = parseFloat(chip.style.left) - (wide - own.width) / 2 + 'px';
       const x = own.left + own.width / 2, half = wide / 2 + 10, reach = .41 * T.high;
