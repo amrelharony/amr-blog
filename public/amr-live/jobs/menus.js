@@ -55,7 +55,7 @@ export const jobs = {
         if (T.sheet && !T.free) { T.sheet.style.visibility = ''; T.sheet.style.top = T.most - T.down + 'px'; }
       };
       if (!menu.hidden) {
-        T.sheet = T.copy(menu, 'under');
+        T.sheet = T.copy(menu, 'under', true);
         T.sheet.style.left = '0px'; T.sheet.style.visibility = 'hidden';
         cloth.append(T.sheet);
         T.sheet.scrollTop = menu.scrollTop;
@@ -169,7 +169,7 @@ export const jobs = {
       return way > 0 === box.left + box.width / 2 > innerWidth / 2 ? [box.left + box.width / 2, box.top + box.height * 247 / 256] : null;
     },
     begin(T) {
-      const light = document.createElement('span'), dark = !document.documentElement.matches('.light-mode, .lb-sepia');
+      const light = document.createElement('span'), dark = !document.documentElement.matches('.light-mode, .lb-sepia'), bright = dark ? .2 : document.documentElement.matches('.lb-sepia') ? .5 : 1;
       light.setAttribute('aria-hidden', 'true');
       light.dataset.amrMagic = '';
       // It only colours the page, so that every word in it can still be read.
@@ -187,7 +187,7 @@ export const jobs = {
         const up = Math.atan2(ay - goal[1], (ax - goal[0]) * T.way) * 180 / Math.PI;
         // The rule of the movement goes from one picture of the dial to the next until it is at this one.
         s.aim = 9 + (up < -90 ? 0 : AIM.reduce((best, a, i) => Math.abs(a - up) < Math.abs(AIM[best] - up) ? i : best, 0));
-        light.style.opacity = T.n > 8 && T.n < 17 && !s.over && !s.hurry ? dark ? .42 : 1 : 0;
+        light.style.opacity = T.n > 8 && T.n < 17 && !s.over && !s.hurry ? bright : 0;
         if (T.n < 9 || T.n > 16) return;
         // The light sweeps over to the next place, and does not jump.
         now = now ? now.map((v, i) => v + (goal[i] - v) * .32) : goal;
@@ -213,7 +213,8 @@ export const jobs = {
 
   // The dotted line is one string under the whole word. He pulls it at the end of the word, and it swings like that of a guitar.
   pluck: {
-    room: [.35, .45, 1.02, .05],
+    // A word that goes over two lines has no single line to pull at.
+    fits: word => word.getClientRects().length < 2, room: [.35, .45, 1.02, .05],
     // He covers the words around him, so he only goes where the line ends soon after the word, or begins with it.
     place(box, way, word) {
       const [before, after] = beside(word);

@@ -147,13 +147,22 @@ function mover(element, [ax, ay]) {
     }
   };
 }
-/** A copy with the colours, the words and the size of an element, for what leaves its place. Nobody reads or presses it. */
-export function copyOf(element) {
+/** What there is to know about the look of a menu. To read everything takes long if there are many elements in it. */
+const LOOKS = ['display', 'box-sizing', 'position', 'top', 'right', 'bottom', 'left', 'z-index', 'width', 'height', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+  'border-top', 'border-right', 'border-bottom', 'border-left', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-left-radius', 'border-bottom-right-radius', 'overflow-x', 'overflow-y',
+  'flex-direction', 'flex-wrap', 'flex-grow', 'flex-shrink', 'flex-basis', 'align-items', 'align-self', 'justify-content', 'place-items', 'column-gap', 'row-gap', 'grid-template-columns', 'grid-column-start', 'grid-column-end',
+  'background-color', 'background-image', 'box-shadow', 'color', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'text-decoration-line', 'white-space', 'text-overflow',
+  'opacity', 'visibility', 'vertical-align', 'transform', 'list-style-type', 'fill', 'stroke', 'stroke-width'];
+/**
+ * A copy with the colours, the words and the size of an element, for what leaves its place. Nobody reads or presses it.
+ * `names` are the properties that it takes along, if not all of them are needed.
+ */
+export function copyOf(element, names) {
   const copy = element.cloneNode(true), from = [element, ...element.querySelectorAll('*')], to = [copy, ...copy.querySelectorAll('*')];
   from.forEach((one, i) => {
     const look = getComputedStyle(one);
     let css = '';
-    for (const key of look) css += `${key}:${look.getPropertyValue(key)};`;
+    for (const key of names ?? look) css += `${key}:${look.getPropertyValue(key)};`;
     to[i].style.cssText = css;
     for (const name of ['id', 'name', 'href', 'for']) to[i].removeAttribute(name);
     if (one.tagName === 'CANVAS') { try { to[i].width = one.width; to[i].height = one.height; to[i].getContext('2d').drawImage(one, 0, 0); } catch { /* a picture of another site */ } }
@@ -208,6 +217,7 @@ function stuck(element) {
  * - T.track(n, i): the same for picture n of all of them. `i` counts the pieces, and 0 is the element itself.
  * - T.make(css, html, layer): something of its own, in the layer 'front' (before him), 'back' (behind him), 'over' or 'under'.
  *   The first two walk along with him, the other two stay with the element. T.at(thing, x, y, { turn, size, o }) puts its middle there.
+ * - T.copy(element, layer, few): a copy of something, over its place. `few` is for one with many elements in it.
  * - T.x(x), T.y(y): the same place in pixels of a layer. T.window(x, y): in the window.
  * - T.cut(path): shows only this part of him (an SVG path in heights, [[x, y], …] lists), T.cut() all of him again.
  * - T.arms(line, …): what he holds in the layer 'over' lies behind these arms of his: [[x, y], …] from the shoulder or the
@@ -235,7 +245,7 @@ export function open({ name, def, element, way, spot, state = {} }, { figure, sh
   else box.append(figure);
 
   const r = place.getBoundingClientRect(), origin = [r.left, r.top], scrolled = [scrollX, scrollY];
-  const start = layout(element), size = [element.offsetWidth, element.offsetHeight];
+  const start = layout(element), size = [element.offsetWidth, element.offsetHeight], breadth = innerWidth;
   if (inline) spot = origin;
   let at = inline ? [0, 0] : [...spot], travelled = [0, 0], flight = null, waits = false, hides = false, stood = null, shifted = null, frame, closed = false, gone = false;
   const timers = new Set(), leaving = [], movers = [];
@@ -272,17 +282,20 @@ export function open({ name, def, element, way, spot, state = {} }, { figure, sh
     if (closed) return;
     frame = requestAnimationFrame(follow);
     if (flight) {
-      const { from, to, began, ms, high, grow, then, screened } = flight, t = clamp((performance.now() - began) / ms, 0, 1);
+      const mine = flight, { from, to, began, ms, high, grow, then, screened } = mine, t = clamp((performance.now() - began) / ms, 0, 1);
       const [ax, ay] = from(), [bx, by] = to(), up = high * 4 * t * (1 - t);
       put([ax + (bx - ax) * t, ay + (by - ay) * t - up], grow[0] + (grow[1] - grow[0]) * t);
       if (screened) { const e = (at[1] - screened.edge()) / H; if (screened.when(t)) T.cut([[-3, e], [3, e], [3, 3], [-3, 3]]); else T.cut(); }
-      if (t < 1) return;
-      flight = null;
-      then?.();
+      // At the end he waits in the air if his pictures are not that far yet.
+      if (t < 1 || then?.() === false) return;
+      if (flight === mine) flight = null;
       return;
     }
     if (inline || gone || waits) return;
-    if (!T.gone && !def.stays && (!element.isConnected || !element.offsetWidth && !element.getClientRects().length)) { gone = true; lost(false); return; }
+    // There is no copy of what is gone before he begins, and a place that he has measured himself is not there any more when
+    // the window is turned.
+    if (!T.gone && !def.stays && (!element.isConnected || !element.offsetWidth && !element.getClientRects().length) ||
+      def.copy && !T.n && !element.isConnected || def.place && innerWidth !== breadth) { gone = true; lost(false); return; }
     put(here());
     const [x, y] = reach();
     if (x < -20 || x > innerWidth + 20 || y < 10 || y > innerHeight + HIGH * .7) { gone = true; lost(true); }
@@ -318,7 +331,7 @@ export function open({ name, def, element, way, spot, state = {} }, { figure, sh
     shade(o) { if (shadow) shadow.style.opacity = o === 1 ? '' : o; },
     later(ms, run) { const id = setTimeout(() => { timers.delete(id); run(); }, ms); timers.add(id); return id; },
     leave(run) { leaving.push(run); },
-    copy(what, where = 'front') { const copy = copyOf(what), r = what.getBoundingClientRect(), o = layers[where].getBoundingClientRect(); copy.style.left = r.left - o.left + 'px'; copy.style.top = r.top - o.top + 'px'; layers[where].append(copy); return copy; },
+    copy(what, where = 'front', few = false) { const copy = copyOf(what, few ? LOOKS : undefined), r = what.getBoundingClientRect(), o = layers[where].getBoundingClientRect(); copy.style.left = r.left - o.left + 'px'; copy.style.top = r.top - o.top + 'px'; layers[where].append(copy); return copy; },
     hide(what) { const show = hidden(what); leaving.push(show); return show; },
     mover: (what, anchor = [0, 0]) => { const one = mover(what, anchor); movers.push(one); return one; }
   };
@@ -330,7 +343,7 @@ export function open({ name, def, element, way, spot, state = {} }, { figure, sh
   T.pieces = {};
   T.drawn = (name, base) => { const p = pieces.find((p, i) => p.name === name || i === name); return base ? p?.base : p?.at[(def.picture?.(T.n) ?? T.n) - 1]; };
   function setUp() {
-    const copied = new Set();
+    const copied = new Map();
     for (const p of pieces) {
       if (p.real === false || p.none) continue;
       const anchor = [SIDE[p.side ?? (p.first ? def.edge : undefined) ?? p.edge] * way, EDGE[p.align ?? (p.first ? def.align : undefined) ?? 'bottom']];
@@ -342,7 +355,7 @@ export function open({ name, def, element, way, spot, state = {} }, { figure, sh
         const real = p.of?.(T);
         if (!real) continue;
         p.size = [real.offsetWidth || real.getBoundingClientRect().width, real.offsetHeight || real.getBoundingClientRect().height];
-        if (p.copy || getComputedStyle(real).display === 'inline') { what = T.copy(real, p.over ?? p.front ? 'over' : 'under'); if (p.copy !== 'too') copied.add(real); if (p.copy > 0) p.gives = real; } else what = real;
+        if (p.copy || getComputedStyle(real).display === 'inline') { what = T.copy(real, p.over ?? p.front ? 'over' : 'under'); if (p.copy !== 'too') copied.set(real, [...copied.get(real) ?? [], what]); if (p.copy > 0) p.gives = real; } else what = real;
       }
       p.mover = T.mover(what, anchor); p.anchor = anchor; p.shown = p.draw === undefined;
       // What the site draws is not there before its first picture.
@@ -352,7 +365,14 @@ export function open({ name, def, element, way, spot, state = {} }, { figure, sh
       if (p.first && T.gone) p.mover = null;
     }
     // Only now, because there may be more than one copy of it.
-    for (const real of copied) { const show = T.hide(real); for (const p of pieces) if (p.gives === real) p.show = show; }
+    for (const [real, copies] of copied) {
+      const show = T.hide(real);
+      for (const p of pieces) if (p.gives === real) p.show = show;
+      // A copy does not show that it has the focus, so whoever comes to it with the keyboard sees the real one again.
+      const seen = () => { if (real.matches(':focus-visible')) { show(); for (const copy of copies) copy.style.visibility = 'hidden'; } };
+      real.addEventListener('focus', seen);
+      T.leave(() => real.removeEventListener('focus', seen));
+    }
   }
   /** The real element goes on from where its copy is. */
   function giveBack(p) {
@@ -407,7 +427,7 @@ export function open({ name, def, element, way, spot, state = {} }, { figure, sh
     T.cut(...lines);
   }
 
-  def.start?.(T);
+  try { def.start?.(T); } catch (error) { console.error(error); }
   frame = requestAnimationFrame(follow);
   return {
     T, name, way, def, spot,
@@ -418,7 +438,8 @@ export function open({ name, def, element, way, spot, state = {} }, { figure, sh
     fly(from, to, ms, { grow = [1, 1], then } = {}) {
       travelled = [0, 0]; walker.style.translate = '';
       let screened, higher = 0;
-      if (def.behind) {
+      // If that is gone by now, nothing hides him any more.
+      if (def.behind && (!hides || element.getClientRects().length)) {
         // He goes over its upper edge before he is behind it, and is gone at the end. On his way back it is the other way round.
         const edge = () => element.getBoundingClientRect().top, down = place => () => [place()[0], edge() + HIGH * (def.behind === true ? 1.2 : def.behind)], t = .7;
         if (hides) from = down(from); else to = down(to);
@@ -440,7 +461,7 @@ export function open({ name, def, element, way, spot, state = {} }, { figure, sh
     release(ms = 0) {
       for (const id of timers) clearTimeout(id);
       timers.clear();
-      if (T.n) def.end?.(T);
+      try { if (T.n) def.end?.(T); } catch (error) { console.error(error); }
       for (const one of movers) one.end(ms);
       for (const run of leaving.splice(0)) run();
       box.style.clipPath = '';

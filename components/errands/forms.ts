@@ -6,6 +6,8 @@ const NEWSLETTER = ".lb-newsletter-form", FILTERS = ".lb-cat-chip, .lb-tag-chip,
 const WORD = 3;
 /** So many milliseconds after a press the page shows what it did. */
 const SHOWN = 60;
+/** Whoever scrolls is looked after this often. And if he was busy, on his way home for instance, he is asked again so often. */
+const LOOKS = 300, AGAIN = 250, TRIES = 3;
 
 /** Where the words of a field begin, from its left edge, and how long they are, in pixels. */
 function extent(field: HTMLInputElement, words: string) {
@@ -74,27 +76,36 @@ export const forms: Group = {
       else if (closest(event.target, FILTERS)) way.soon("tick");
     };
     for (const type of ["pointerover", "focusin"]) document.addEventListener(type, near, way.on);
-    // A finger is not over a button before it presses it.
-    let looked = 0;
+    // A finger is not over a button before it presses it, and a pointer is not over the reactions for long.
+    let look = 0;
     window.addEventListener("scroll", () => {
-      if (performance.now() - looked < 600 || !matchMedia("(hover: none)").matches) return;
-      looked = performance.now();
-      const reactions = document.querySelector(".lb-reactions"), newsletter = document.querySelector(NEWSLETTER);
-      if (reactions && inView(reactions, .5)) way.soon("striker");
-      if (newsletter && inView(newsletter, .5)) way.soon("tick", "missing");
+      look ||= way.later(LOOKS, () => {
+        look = 0;
+        const reactions = document.querySelector(".lb-reactions"), newsletter = document.querySelector(NEWSLETTER);
+        if (reactions && inView(reactions, .5)) way.soon("striker");
+        if (newsletter && inView(newsletter, .5) && matchMedia("(hover: none)").matches) way.soon("tick", "missing");
+      });
     }, way.on);
 
-    // The browser stops a form before it is sent and tells the field. If it has to be scrolled to first, he comes after that.
+    // The browser stops a form before it is sent and tells the field. If it has to be scrolled to first, or his pictures are
+    // still on their way, he comes after that, unless something is typed by then.
     document.addEventListener("invalid", (event) => {
       const field = event.target;
       if (!(field instanceof HTMLInputElement) || !field.closest("main, .lb-wrap")) return;
       way.soon("missing");
-      const go = () => field.isConnected && !field.validity.valid && missing(field, way);
-      if (!go()) way.later(600, go);
+      const { value } = field;
+      const go = (tries: number) => {
+        if (field.isConnected && !field.validity.valid && field.value === value && !missing(field, way) && tries) way.later(600, () => go(tries - 1));
+      };
+      go(TRIES);
     }, way.capture);
 
     // Something was chosen. Turning it off again, or going back to all of them, is no choice.
-    const tick = (box: Element) => way.send("tick", box, { direct: true, every: 15 });
+    const chosen = (box: Element) => box instanceof HTMLInputElement ? box.checked : box.getAttribute("aria-pressed") === "true";
+    const tick = (box: Element, tries = TRIES) => {
+      if (!box.isConnected || !chosen(box) || way.send("tick", box, { direct: true, every: 15 })) return;
+      if (tries) way.later(AGAIN, () => { if (!way.errand()) tick(box, tries - 1); });
+    };
     document.addEventListener("change", (event) => {
       const box = event.target;
       if (box instanceof HTMLInputElement && /^(radio|checkbox)$/.test(box.type) && box.checked && box.closest("main, .lb-wrap")) tick(box);
@@ -102,7 +113,7 @@ export const forms: Group = {
     document.addEventListener("click", (event) => {
       const chip = closest(event.target, FILTERS);
       if (chip?.hasAttribute("aria-pressed") && chip.textContent?.trim() !== "All")
-        way.later(SHOWN, () => { if (chip.getAttribute("aria-pressed") === "true") tick(chip); });
+        way.later(SHOWN, () => tick(chip));
     }, way.on);
 
     // The words of a search field are gone with one press. The field is asked before, because then they are not there any more.

@@ -4,6 +4,8 @@ import { closest, inView, type Group, type Way } from "./way";
 const CARD = ".lb-article-footer", SAVE = ".lb-bookmark-btn", SHARE = "a.lb-share-icon", LISTEN = ".rd-start .rd-primary, .rd-tools button[aria-label^=Listen]";
 /** A link that takes a file along. In the window of a PDF only the first of its two links does. */
 const FILE = "a[download], a[href$='.pdf'], a[href$='.epub'], a[href$='.zip'], .lb-pdf-actions a", PDF = ".lb-pdf-actions a:first-child";
+/** The button that saves the library as a file. */
+const EXPORT = ".lb-library-btn";
 
 // ── The ribbon on an article that was saved. It hangs for as long as that is so.
 const saved = (card: Element) => !!card.querySelector(SAVE + ".active");
@@ -13,7 +15,9 @@ function settle(card: HTMLElement) {
   if (button) card.style.setProperty("--ribbon", `${((button.getBoundingClientRect().right + 7 - card.getBoundingClientRect().left) / card.clientWidth * 100).toFixed(2)}%`);
 }
 function hang(card: HTMLElement | null, swings = false) {
-  if (!card || !saved(card) || "ribbon" in card.dataset) return;
+  if (!card || !saved(card)) return;
+  keep(card);
+  if ("ribbon" in card.dataset) return;
   settle(card);
   card.dataset.ribbon = "";
   if (swings) card.animate([{ scale: "1 0" }, { scale: "1 1.12", offset: 0.6 }, { scale: "1 1" }], { duration: 420, easing: "ease-out", pseudoElement: "::after" });
@@ -23,6 +27,15 @@ function drop(card: HTMLElement | null) {
   if (!card || !("ribbon" in card.dataset) || saved(card)) return;
   const gone = () => { delete card.dataset.ribbon; };
   card.animate([{ translate: "0 0", rotate: "0deg" }, { translate: "6px 70px", rotate: "24deg", opacity: 0 }], { duration: 480, easing: "ease-in", pseudoElement: "::after" }).finished.then(gone, gone);
+}
+
+const watched = new WeakSet<Element>();
+/** From now on it belongs to the button, also while he is not on the page. */
+function keep(card: HTMLElement) {
+  if (watched.has(card)) return;
+  watched.add(card);
+  new MutationObserver(() => drop(card)).observe(card, { subtree: true, attributeFilter: ["class"] });
+  new ResizeObserver(() => settle(card)).observe(card);
 }
 
 // ── The windows of the page that can be closed. He folds a picture of them.
@@ -104,14 +117,15 @@ export const keepsakes: Group = {
     const near = new IntersectionObserver((entries) => {
       for (const { isIntersecting, target } of entries) if (isIntersecting) {
         near.unobserve(target);
-        if (target.matches(CARD)) way.soon("ribbon", "sling");
+        // A pointer comes to the icons before it presses one, and a finger does not.
+        if (target.matches(CARD)) way.soon("ribbon", ...matchMedia("(hover: none)").matches ? ["sling" as const] : []);
         else way.soon(target.matches(LISTEN) ? "dj" : "parcel");
       }
     }, { rootMargin: "400px 0px" });
     way.on.signal.addEventListener("abort", () => near.disconnect());
     look = () => {
       near.disconnect();
-      for (const target of document.querySelectorAll(`${CARD}, .rd-start .rd-primary, ${FILE}`)) near.observe(target);
+      for (const target of document.querySelectorAll(`${CARD}, .rd-start .rd-primary, ${FILE}, ${EXPORT}`)) near.observe(target);
       hang(document.querySelector<HTMLElement>(CARD));
     };
     way.later(1200, look);
@@ -119,6 +133,7 @@ export const keepsakes: Group = {
     document.addEventListener("pointerover", (event) => {
       if (closest(event.target, LISTEN)) way.soon("dj");
       else if (closest(event.target, FILE)) way.soon("parcel");
+      else if (closest(event.target, CARD)) way.soon("sling");
     }, way.on);
 
     // The new tab of the network came in front before he could shoot. He does it when the visitor is back.
@@ -129,8 +144,7 @@ export const keepsakes: Group = {
       if (performance.now() - at < 600_000) way.later(450, () => { if (inView(icon)) way.send("sling", icon, { direct: true }); });
     }, way.on);
 
-    document.addEventListener("click", (event) => {
-      if (closest(event.target, ".lb-coll-mgr")) way.later(80, () => drop(document.querySelector<HTMLElement>(CARD)));
+    document.addEventListener("click", () => {
       // Whoever opens a window will close it again.
       way.later(350, () => { if (document.querySelector(WINDOWS)) way.soon("fold"); });
     }, way.on);
@@ -145,9 +159,10 @@ export const keepsakes: Group = {
       if (event.type === "keydown" ? (event as KeyboardEvent).key !== "Escape" : panel.contains(event.target as Node) ? !closest(event.target, "[aria-label=Close]") : closest(event.target, "a, button, input, select, .amr-launcher") && !closest(event.target, OPENERS)) return;
       if (way.errand() || !way.turns.free("fold", 60, true)) return;
       const frame = panel.getBoundingClientRect(), scrolled = panel.scrollTop, picture = pictureOf(panel);
-      requestAnimationFrame(() => {
-        if (!way.on.signal.aborted && !(panel.isConnected && panel.getClientRects().length)) fold(way, picture, frame, scrolled);
-      });
+      // First the page without it is painted, so that nobody waits for him.
+      requestAnimationFrame(() => way.later(0, () => {
+        if (!(panel.isConnected && panel.getClientRects().length)) fold(way, picture, frame, scrolled);
+      }));
     };
     for (const type of ["pointerdown", "click", "keydown"]) document.addEventListener(type, closes, way.capture);
   },
@@ -158,7 +173,8 @@ export const keepsakes: Group = {
       if (!card || !saved(card) || "ribbon" in card.dataset) return null;
       settle(card);
       const errand = way.send("ribbon", card, { direct: true });
-      if (errand) void errand.done.then(() => hang(card));
+      // It may have been taken out again meanwhile.
+      if (errand) void errand.done.then(() => { hang(card); drop(card); });
       else hang(card, true);
       return errand;
     },

@@ -62,7 +62,8 @@ export const jobs = {
 
   // The parcel comes out from under the button, falls into his arms, and at the end out of the window.
   parcel: {
-    room: [.42, .42, 1.42, .03],
+    // The copy of a link in a text is in front, because behind it all is cut off that is above the parcel. One over two lines he leaves alone.
+    over: true, fits: link => link.getClientRects().length < 2, room: [.42, .42, 1.42, .03],
     pieces: { 'the falling parcel': { draw: 'overflow:visible', html: PARCEL } },
     paint(T, n) {
       // Nothing of it is seen above the lower edge of the button, wherever that is by now.
@@ -70,7 +71,7 @@ export const jobs = {
       if (n < 8) box.parentElement.style.clipPath = `path('M${T.x(-1)} ${T.y(b - tilt)}L${T.x(1)} ${T.y(b + tilt)}L${T.x(1)} ${T.high}L${T.x(-1)} ${T.high}Z')`;
       if (n === 8) T.magic.ring(...T.window(0, .5), 54, .6);
       if (n !== 20) return;
-      const last = T.make(`width:${.25 * T.high}px;height:${.235 * T.high}px;left:${-.125 * T.high}px;top:${-.215 * T.high}px`, PARCEL, 'over'), far = innerHeight - T.window(0, 0)[1] + .3 * T.high;
+      const last = T.make(`width:${.25 * T.high}px;height:${.235 * T.high}px;left:${-.125 * T.high}px;top:${-.215 * T.high}px`, PARCEL, 'over'), far = Math.max(40, innerHeight - T.window(0, 0)[1] + .3 * T.high);
       last.animate([{ translate: '0 0', rotate: '0deg' }, { translate: `0 ${far}px`, rotate: `${16 * T.way}deg` }], { duration: Math.sqrt(far) * 24, easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' });
     }
   },

@@ -12,6 +12,10 @@ const PATIENCE = 12_000;
 const ENDED = 2000;
 /** How close the pointer comes before he waves over the edge of a card, and how far the page has to move to frighten him. */
 const CLOSE = 150, MOVED = 100;
+/** A pointer that has been on a card for so many milliseconds may stay there. */
+const STAYS = 200;
+/** Whoever scrolls is looked after this often, and what is this many windows away will soon be here. */
+const LOOKS = 300, SOON = 1.4;
 
 /** What he is at with a card, and the card. */
 let at: { card: Element; errand: Errand; y: number } | null = null;
@@ -22,14 +26,19 @@ const holds = (card: Element, errand: Errand | null) => {
   return errand;
 };
 
-/** The picture of the card is the door. He stands outside of the card, or at its far edge where the picture is as wide. */
-function door(card: Element, way: Way): Errand | null {
+/**
+ * The picture of the card is the door. He stands outside of the card, or at its far edge where the picture is as wide.
+ * If he can't come yet he tries it again for a while, as long as the pointer rests there.
+ */
+function door(card: Element, way: Way, tries = 4): Errand | null {
   const plate = card.querySelector(":scope > .fb-plate");
   if (!plate || !matchMedia("(hover: hover)").matches || !inView(plate)) return null;
   const outer = card.getBoundingClientRect(), inner = plate.getBoundingClientRect();
   // Only the edge that is not next to the words can open.
   const side = inner.right > outer.right - 4 ? undefined : inner.left < outer.left + 4 ? -1 : 1;
-  return way.send("door", plate, { every: 40, once: card, soft: true, side });
+  const errand = holds(card, way.send("door", plate, { every: 40, once: card, soft: true, side }));
+  if (!errand && tries) way.later(900, () => { if (!at && card.matches(":hover")) door(card, way, tries - 1); });
+  return errand;
 }
 /** The next article. If he can't come yet he does a little later, as long as the pointer rests there. */
 function next(card: Element, way: Way, tries = 7): Errand | null {
@@ -48,7 +57,13 @@ function open(section: Element | null, way: Way): Errand | null {
   if (!errand || !bar) return errand;
   const shown = { height: `${bar.getBoundingClientRect().bottom - section.getBoundingClientRect().top + 87}px`, boxSizing: "border-box", overflow: "clip", maskImage: "linear-gradient(#000 calc(100% - 30px), transparent calc(100% - 6px))" };
   const held = section.animate([shown, shown], { duration: 1500 });
-  void errand.done.then(() => held.cancel());
+  // Whoever goes on in it with the keyboard, or presses something there, sees all of it at once.
+  const read = (event: Event) => { if (!bar.contains(event.target as Node)) { held.cancel(); errand.drop(); } };
+  for (const type of ["focusin", "pointerdown"]) section.addEventListener(type, read, { passive: true });
+  void errand.done.then(() => {
+    held.cancel();
+    for (const type of ["focusin", "pointerdown"]) section.removeEventListener(type, read);
+  });
   return errand;
 }
 /** Where there is no page he looks under the one picture that is left. He has just come there, so it may take some tries. */
@@ -66,7 +81,8 @@ export const cards: Group = {
     document.addEventListener("pointerover", (event) => {
       const card = closest(event.target, CARDS);
       if (at && at.errand.name !== "over" && at.card !== card) at.errand.over();
-      if (card && event.pointerType === "mouse") way.soon(card.matches(NEXT) ? "push" : "door");
+      // Many cards are only crossed on the way to something else.
+      if (card && event.pointerType === "mouse") way.later(STAYS, () => { if (card.matches(":hover")) way.soon(card.matches(NEXT) ? "push" : "door"); });
       else if (closest(event.target, "main summary")) way.soon("lift");
     }, way.on);
     // The page opens by itself. He only takes the credit for it.
@@ -75,7 +91,7 @@ export const cards: Group = {
     }, way.on);
 
     // The pointer runs along the upper edge of a card, and he balances after it.
-    let run: { card: Element; from: number; last: number; since: number } | null = null, rope: Errand | null = null;
+    let run: { card: Element; from: number; last: number; since: number; asked?: boolean } | null = null, rope: Errand | null = null;
     const edgeAt = (x: number, y: number) => {
       const card = document.elementFromPoint(x, y)?.closest(CARDS) ?? document.elementFromPoint(x, y + NEAR)?.closest(CARDS);
       return card && Math.abs(card.getBoundingClientRect().top - y) <= NEAR ? card : null;
@@ -96,13 +112,19 @@ export const cards: Group = {
       // Whoever turns round begins again.
       if (run?.card !== card || (x - run.last) * (run.last - run.from) < 0) run = { card, from: x, last: x, since: performance.now() };
       run.last = x;
-      if (Math.abs(x - run.from) > RUN / 3) way.soon("rope");
-      if (Math.abs(x - run.from) < RUN || performance.now() - run.since < RUNS) return;
-      rope = way.send("rope", card, { every: 70, soft: true, side: x < run.from ? 1 : -1, state: { to: x, quick: true } });
-      const mine = rope;
-      if (mine) void mine.done.then(() => { if (rope === mine) rope = run = null; });
-      else run = null;
+      if (Math.abs(x - run.from) > RUN / 8) way.soon("rope");
+      if (Math.abs(x - run.from) < RUN || performance.now() - run.since < RUNS || run.asked) return;
+      run.asked = true;
+      balance(run);
     }, way.on);
+    // His pictures may still be on their way, so he is asked for a few times while the pointer is there.
+    const balance = (mine: NonNullable<typeof run>, tries = 5) => {
+      if (rope || run !== mine) return;
+      const errand = rope = way.send("rope", mine.card, { every: 70, soft: true, side: mine.last < mine.from ? 1 : -1, state: { to: mine.last, quick: true } });
+      if (errand) void errand.done.then(() => { if (rope === errand) rope = run = null; });
+      else if (tries) way.later(200, () => balance(mine, tries - 1));
+      else run = null;
+    };
 
     // The page has come to a rest. In turns he holds on to an edge above his corner, as he always did, or looks over the
     // one of a card (tryPeek in public/amr-sprite.js asks).
@@ -119,6 +141,17 @@ export const cards: Group = {
     }, { signal: way.on.signal });
     const fright = () => { if (at?.errand.name === "over") at.errand.over(true); };
     document.addEventListener("pointerdown", fright, way.on);
+
+    // The page rests soon, and then he looks over a card. Beside the text of a section there is only room for him in a wide window.
+    let look = 0;
+    window.addEventListener("scroll", () => {
+      look ||= way.later(LOOKS, () => {
+        look = 0;
+        const near = (selector: string) => [...document.querySelectorAll(selector)].some((one) => { const { top, bottom } = one.getBoundingClientRect(); return bottom > 0 && top < innerHeight * SOON; });
+        if (innerWidth >= 760 && near("main summary")) way.soon("lift");
+        else if (way.turns.free("over", 70) && !location.pathname.startsWith("/p/") && near(`main :is(${LISTED})`)) way.soon("over");
+      });
+    }, way.on);
 
     let end = 0;
     window.addEventListener("scroll", () => {
@@ -140,10 +173,12 @@ export const cards: Group = {
 
     // Any section of the page that opens. If it is closed again, or read on, he lets go at once.
     const shut = () => { const errand = way.errand(); if (errand?.name === "lift") errand.drop(); };
-    document.addEventListener("toggle", (event) => {
-      if (event.target instanceof HTMLDetailsElement && !event.target.open && event.target.closest("main")) shut();
-      else open(event.target as Element, way);
-    }, way.capture);
+    // The event for it comes after the section was seen as a whole, and this comes before that.
+    const opened = new MutationObserver((changes) => {
+      for (const { target } of changes) if (target instanceof HTMLDetailsElement && target.closest("main")) { if (target.open) open(target, way); else shut(); }
+    });
+    opened.observe(document.body, { subtree: true, attributeFilter: ["open"] });
+    way.on.signal.addEventListener("abort", () => opened.disconnect());
     // He may have come to a missing page before this was here.
     lost(way);
   },
@@ -152,10 +187,11 @@ export const cards: Group = {
     looking(signal, way) {
       const card = targetOf(signal);
       if (!card) return null;
-      if (!card.matches(NEXT)) return card.matches(LISTED) ? holds(card, door(card, way)) : null;
+      if (!card.matches(NEXT)) return card.matches(LISTED) ? door(card, way) : null;
       return next(card, way);
     },
     lost: (_, way) => lost(way),
-    "podcast-exercise": (_, way) => open(document.querySelector("#data-quality"), way),
+    // He was sent to it when it opened, just before this is told.
+    "podcast-exercise": (_, way) => way.errand()?.name === "lift" ? way.errand() : null,
   },
 };

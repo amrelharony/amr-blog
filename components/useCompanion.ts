@@ -36,6 +36,8 @@ const SHUFFLE = 2300;
 const LASTS: Signal["type"][] = ["listening", "reading"];
 /** What he wanted to say when he set off is said when he is back, unless that took longer than this. */
 const STALE = 9000;
+/** An offer is still good after this many times as long. */
+const OFFERED = 3;
 
 function recall(): Memory {
   try {
@@ -104,7 +106,9 @@ export function useCompanion({ ready, pathname, active, inside, launcher, actor 
   const count = useRef(0);
   const errands = useRef<ReturnType<typeof startErrands> | null>(null);
   const unsaid = useRef<{ line: Line; at: number } | null>(null);
+  const shown = useRef<Line | null>(null);
   useEffect(() => { state.current = { active, silent }; }, [active, silent]);
+  useEffect(() => { shown.current = line; }, [line]);
   useEffect(() => {
     try { setSilent(localStorage.getItem(LINES) === "1"); } catch {}
   }, []);
@@ -112,7 +116,9 @@ export function useCompanion({ ready, pathname, active, inside, launcher, actor 
   const keep = useCallback(() => {
     try { sessionStorage.setItem(MEMORY, JSON.stringify(director.current?.memory)); } catch {}
   }, []);
-  const hush = useCallback((closed = false) => {
+  /** `later`: he goes away to do something on the page. What he has just offered he offers again when he is back. */
+  const hush = useCallback((closed = false, later = false) => {
+    if (later && shown.current?.act) unsaid.current = { line: shown.current, at: performance.now() };
     setLine(null);
     if (!closed) return;
     director.current?.closed();
@@ -159,8 +165,10 @@ export function useCompanion({ ready, pathname, active, inside, launcher, actor 
       const next = SOON[signal.type];
       if (next) actor.current?.rehearse?.(next);
       const line = reply.say ? { text: reply.say, act: reply.act, id: ++count.current } : null;
-      if (line && away) unsaid.current = { line, at: performance.now() };
-      else if (line) setLine(line);
+      // While he is out nobody would be there to say it. An offer goes before a word of thanks.
+      if (line && (away || !launcher.current?.querySelector(".amr-figure"))) {
+        if (line.act || !unsaid.current?.line.act) unsaid.current = { line, at: performance.now() };
+      } else if (line) setLine(line);
       keep();
     }); }, 700);
     return () => {
@@ -172,6 +180,7 @@ export function useCompanion({ ready, pathname, active, inside, launcher, actor 
   // A page opens. What he said about the last one goes with it.
   useEffect(() => {
     setLine(null);
+    unsaid.current = null;
     if (!ready) return;
     actor.current?.arrive?.();
     const timer = window.setTimeout(() => {
@@ -197,7 +206,7 @@ export function useCompanion({ ready, pathname, active, inside, launcher, actor 
     const back = () => {
       const kept = unsaid.current;
       unsaid.current = null;
-      if (kept && performance.now() - kept.at < STALE && clear(host)) setLine(kept.line);
+      if (kept && performance.now() - kept.at < STALE * (kept.line.act ? OFFERED : 1) && clear(host)) setLine(kept.line);
     };
     host.addEventListener("amr:home", back);
     const stop = onGoOut((signal, from) => !!errands.current?.answer(signal, from));

@@ -118,7 +118,8 @@ export const jobs = {
   },
   // His hands are on the end of the card. When it is pressed he walks it off, and it slides on alone and is gone.
   push: {
-    align: 'bottom', takes: true, room: [.4, .45, 1.02, .05],
+    // Always to the left. Out of the right edge of the window the card would make the page wider.
+    way: 1, align: 'bottom', takes: true, room: [.4, .45, 1.02, .05],
     go: { from: 7, to: 14, x: -.081 },
     paint(T, n) {
       if (n !== 18) return;
@@ -161,6 +162,9 @@ export const jobs = {
         element.animate([shown(from), shown(element.offsetHeight)], { duration: 260, easing: 'ease-out' });
       };
       T.leave(T.free);
+      // Somebody comes to a link in it with the keyboard, or presses something there.
+      const read = event => { if (!T.freed && !event.target.closest('summary')) { T.freed = true; T.free(); } };
+      for (const type of ['focusin', 'pointerdown']) { element.addEventListener(type, read); T.leave(() => element.removeEventListener(type, read)); }
       // The errand has held it like this since the press (components/errands/cards.ts).
       const until = element.getAnimations();
       T.hold(low(1), 1);
@@ -179,7 +183,7 @@ export const jobs = {
       T.lines[0].style.top = -low(1) * T.high - 1 + 'px';
       for (const line of T.lines) line.style.opacity = n < LEAPS && !T.freed ? .75 : 0;
       // With his last leap all of the text springs open. Whoever scrolls or presses wants to read on, and does not wait for it.
-      if (scene.over || n >= LEAPS) { if (!T.freed) { T.freed = true; T.free(); } } else T.hold(low(n), Math.min(42, T.ms * .8));
+      if (!T.freed) { if (scene.over || n >= LEAPS) { T.freed = true; T.free(); } else T.hold(low(n), Math.min(42, T.ms * .8)); }
       if (n === LEAPS) T.magic.ring(...T.window(0, low(n)), 34, .6);
     }
   },

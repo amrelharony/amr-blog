@@ -13,7 +13,7 @@ export interface Way {
    * is given), and `once` is an element that he goes for only once.
    */
   send(name: Job, element: Element | null | undefined, options?: ErrandOptions & { every?: number; key?: string; once?: Element }): Errand | null;
-  /** Loads the pictures of what will probably be asked for next. */
+  /** Loads the pictures of what will probably be asked for next, also if he is not there yet. */
   soon(...names: Job[]): void;
   /** What he is out for now. */
   errand(): Errand | null;

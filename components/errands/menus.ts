@@ -16,6 +16,8 @@ const DARK = ".amr-launcher, .amr-bubble, .amr-chat, dialog, [role=dialog]";
 const RESTS = 600, STANDS = 2000;
 /** Words that he plucks in one article. */
 const MANY = 3;
+/** His pictures may still be on their way, or he is on his way home. Then he is asked again after so long, so often. */
+const AGAIN = 300, TRIES = 5;
 
 /** He pulls down the menu, climbs along it, carries the chips of a filter, lights the way for the keyboard and plucks at words. */
 export const menus: Group = {
@@ -25,6 +27,13 @@ export const menus: Group = {
     carry(way);
     torch(way);
     pluck(way);
+  },
+  answers: {
+    // A finger is not over a chip before it presses it.
+    arrived(_, way) {
+      if (document.querySelector(`.lb-search-page :is(${CHIPS})`)) way.soon("carry");
+      return null;
+    },
   },
 };
 
@@ -37,13 +46,16 @@ function blind(way: Way) {
     if (!menu) return;
     if (menu.hidden) { pull?.over(true); pull = null; return; }
     if (performance.now() - pressed > PRESSED) return;
-    pull = way.send("blind", menu, { direct: true, every: 30 });
-    if (!pull) return;
-    // Only its look runs down. What a mask hides can be pressed all the same, so no link is late.
-    const cloth = { maskImage: "linear-gradient(#000,#000)", maskRepeat: "no-repeat" };
-    menu.animate([{ ...cloth, maskSize: "100% 0%" }, { ...cloth, maskSize: "100% 100%" }], { duration: 150, easing: "ease-out" });
+    // He is only sent when it is on the screen, so that nobody waits for that.
+    const open = menu;
+    requestAnimationFrame(() => come(open, TRIES, 0));
   });
   way.on.signal.addEventListener("abort", () => seen.disconnect());
+  const come = (open: HTMLElement, tries: number, ms = AGAIN) => way.later(ms, () => {
+    if (pull || open.hidden || !open.isConnected) return;
+    pull = way.send("blind", open, { direct: true, every: 30 });
+    if (!pull && tries) come(open, tries - 1);
+  });
   const watch = (event: Event) => {
     const button = closest(event.target, ".fb-menu-toggle");
     if (!button) return;
@@ -131,7 +143,8 @@ function torch(way: Way) {
     window.clearTimeout(off);
     off = way.later(LIT, out);
     if (light) { light.tell({ at: target }); return; }
-    if (way.errand()) return;
+    // While he says something he does not go, because his words would be gone.
+    if (way.errand() || document.querySelector(".amr-bubble")) return;
     const mine = way.send("torch", host, { direct: true, every: 12, state: { at: target } });
     if (!mine) return;
     light = mine;
@@ -150,11 +163,13 @@ function under(target: Element, host: Element) {
 /** The pointer rests on a word that can be explained. Pressing it opens the explanation as always. */
 function pluck(way: Way) {
   let over: Element | null = null, rest = 0, string: Errand | null = null, path = "", count = 0;
-  const go = (word: Element) => {
+  /** `there` tells whether the word is still looked at. */
+  const go = (word: Element, there: () => boolean, tries = TRIES) => {
     if (path !== location.pathname) { path = location.pathname; count = 0; }
-    if (count >= MANY || !word.isConnected || !getSelection()?.isCollapsed || document.querySelector(".rd-floating, dialog[open], .rd-page [aria-label='Pause']")) return;
+    if (count >= MANY || !word.isConnected || !there() || !getSelection()?.isCollapsed || document.querySelector(".rd-floating, dialog[open], .rd-page [aria-label='Pause']")) return;
     string = way.send("pluck", word, { soft: true, once: word });
     if (string) count++;
+    else if (tries) rest = way.later(AGAIN, () => go(word, there, tries - 1));
   };
   document.addEventListener("pointerover", (event) => {
     if (event.pointerType !== "mouse") return;
@@ -166,7 +181,7 @@ function pluck(way: Way) {
     string?.over(); string = null;
     if (!word) return;
     way.soon("pluck");
-    rest = way.later(RESTS, () => { if (!event.buttons) go(word); });
+    rest = way.later(RESTS, () => { if (!event.buttons) go(word, () => over === word); });
   }, way.on);
   document.addEventListener("pointerdown", () => { window.clearTimeout(rest); string?.over(); string = null; }, way.on);
 
@@ -176,10 +191,13 @@ function pluck(way: Way) {
     if (matchMedia("(hover: hover)").matches || !location.pathname.startsWith("/p/") || path === location.pathname) return;
     window.clearTimeout(still);
     still = way.later(STANDS, () => {
-      const word = [...document.querySelectorAll(".lb-content .rd-term")].find((one) => { const { top } = one.getBoundingClientRect(); return top > innerHeight * .3 && top < innerHeight * .7; });
+      // While someone reads on he is hidden there, and nothing is loaded for him.
+      if (document.body.hasAttribute("data-reading")) return;
+      const middle = (one: Element) => { const { top } = one.getBoundingClientRect(); return top > innerHeight * .3 && top < innerHeight * .7; };
+      const word = [...document.querySelectorAll(".lb-content .rd-term")].find(middle);
       if (!word) return;
       way.soon("pluck");
-      way.later(700, () => go(word));
+      way.later(700, () => go(word, () => middle(word)));
     });
   }, way.on);
 }

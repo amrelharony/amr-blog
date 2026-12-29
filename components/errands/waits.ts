@@ -46,12 +46,15 @@ function mendsSoon(way: Way, button: Element, options: Parameters<Way["send"]>[2
     if (!mend(way, button, options) && tries) mendsSoon(way, button, options, tries - 1);
   });
 }
-/** He mends the button that says Try again, if there is one. */
-function mends(way: Way) {
+/** He mends the button that says Try again, if one can be seen. `fresh` means only one that he was not asked for before. */
+function mends(way: Way, fresh = false) {
   const button = [...document.querySelectorAll(AGAIN)].find((element) => inView(element));
+  if (!button || fresh && seen.has(button)) return;
+  seen.add(button);
   // A search answers what was typed. The other pages were not asked for, so there he waits until nobody is busy.
-  if (button) mendsSoon(way, button, { direct: !!button.closest(".lb-search-page"), soft: true, once: button });
+  mendsSoon(way, button, { direct: !!button.closest(".lb-search-page"), soft: true, once: button });
 }
+const seen = new WeakSet<Element>();
 
 /** While something takes its time he turns the crank, hauls or spins the ring. What does not move yet he shows, and what broke he mends. */
 export const waits: Group = {
@@ -99,9 +102,11 @@ export const waits: Group = {
     const searches = () => {
       window.clearTimeout(late);
       // With every letter it starts again, so that he is not in the way of someone who types.
-      late = way.later(SEARCHING, () => {
+      late = way.later(SEARCHING, function come() {
         const place = ring()?.closest(".lb-search-wrap, .lb-search-results");
         if (place && inView(ring()!)) spin = way.send("spin", place, { direct: true, every: 10 });
+        // His pictures may still be on their way, and it still turns.
+        if (place && !spin) late = way.later(250, come);
       });
       way.later(60, () => {
         if (watching || !ring()) return;
@@ -141,6 +146,8 @@ export const waits: Group = {
         const more = document.querySelector(MORE), submit = document.querySelector(EMPTY);
         if (more && inView(more)) soonMore();
         if (submit && inView(submit)) way.soon("stuck");
+        // What failed may lie under the edge of the window until now.
+        mends(way, true);
       });
     }, way.on);
   },

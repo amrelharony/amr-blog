@@ -7,17 +7,21 @@ const OPENED = "amr-chat-opened", HELLO = "amr-chat-hello";
 /** At the other times he deals the questions, but not again so soon. */
 const AGAIN = 60_000;
 /** The window waits for him so long as it opens. After that it comes by itself. */
-const PATIENCE = 450;
+const PATIENCE = 200;
 /** Nothing has happened in the window for so long, and he leans at its edge. He loads the pictures a while before that. */
 const STILL = 20_000, SOON = 8_000;
 /** How high the tip of his finger is when he presses, in heights of him (public/amr-live/jobs/chat.js). */
 const FINGERS: [Job, number][] = [["ask-high", 0.8], ["ask-middle", 0.54], ["ask-low", 0.227]];
 /** A question that he has not dealt yet looks like this. It can be read and pressed. */
-const PALE = { opacity: 0.45 };
+const PALE = { opacity: 0.8 };
 
 const seen = (key: string) => { try { return !!sessionStorage.getItem(key); } catch { return true; } };
 const remember = (key: string) => { try { sessionStorage.setItem(key, "1"); } catch {} };
 let dealt = -Infinity;
+/** The window was open in this visit, and may be opened again. */
+let known = false;
+/** A pointer this close to his corner may be on its way to him, in pixels. */
+const CLOSE = 340;
 /** What he may do as the window opens, the best first. The pictures have to be here, or it opens as always. */
 const openings = (wide: boolean): Job[] => [
   ...(wide && !seen(OPENED) ? ["chatopen" as const] : []),
@@ -25,6 +29,7 @@ const openings = (wide: boolean): Job[] => [
 ];
 
 export function openingOf(page: { current: AmrController | null }, wide: boolean) {
+  known = true;
   const name = openings(wide).find((name) => page.current?.equip?.(name));
   return name ? { name, wide } : null;
 }
@@ -32,9 +37,15 @@ export function openingOf(page: { current: AmrController | null }, wide: boolean
 /** On the page: a pointer or the keyboard comes to what opens the window. */
 export const chat: Group = {
   watch(way) {
+    const soon = () => way.soon(...openings(innerWidth >= 760 && innerHeight >= 560).slice(0, 1));
     for (const type of ["pointerover", "focusin"]) document.addEventListener(type, (event) => {
-      if (closest(event.target, ".amr-launcher, .amr-bubble, [data-command-palette]")) way.soon(...openings(innerWidth >= 760 && innerHeight >= 560).slice(0, 1));
+      if (closest(event.target, ".amr-launcher, .amr-bubble, [data-command-palette]")) soon();
     }, way.on);
+    document.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "mouse" && event.clientX > innerWidth - CLOSE && event.clientY > innerHeight - CLOSE && !seen(OPENED)) soon();
+    }, way.on);
+    // It was just closed, and a pointer that rests on him or a finger tells nothing before it opens it again.
+    if (known) for (const ms of [100, 600]) way.later(ms, soon);
   },
 };
 
@@ -78,7 +89,9 @@ export function startChat({ dialog, amr, wide, busy }: Room) {
     let sent: Errand | null = null;
     (function go() {
       if (signal.aborted) return release();
-      sent ??= send(name, name === "chatdeal" && !wide ? questions()[0].parentElement! : panel, state);
+      // The questions are gone as soon as one of them is asked.
+      const at = name === "chatdeal" && !wide ? questions()[0]?.parentElement : panel;
+      if (at) sent ??= send(name, at, state);
       if (working()) {
         if (name === "chatopen") remember(OPENED); else dealt = performance.now();
         return release();
@@ -91,7 +104,8 @@ export function startChat({ dialog, amr, wide, busy }: Room) {
 
   // Whoever presses something is not kept waiting. The window stands still while it is pressed, so that nothing slips away.
   dialog.addEventListener("pointerdown", () => { if (errand?.name === "chatopen") errand.tell({ held: true }); }, on);
-  for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { if (errand?.name === "chatopen") errand.drop(); }, on);
+  // The menu of the right button keeps to itself that it was let go.
+  for (const type of ["pointerup", "pointercancel", "contextmenu"]) window.addEventListener(type, () => { if (errand?.name === "chatopen") errand.drop(); }, on);
   dialog.addEventListener("keydown", () => {
     if (errand?.name === "chatopen") errand.drop();
     else if (errand?.name === "chatdeal") errand.tell({ over: true, all: true }, true);

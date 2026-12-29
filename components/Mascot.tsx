@@ -157,7 +157,7 @@ function Assistant({ pathname }: { pathname: string }) {
   // He takes his words along by not saying them while he walks.
   useEffect(() => {
     const host = launcher.current;
-    const quiet = () => hush();
+    const quiet = (event: Event) => hush(false, (event as CustomEvent).detail === "errand");
     host?.addEventListener("amr:moved", quiet);
     return () => host?.removeEventListener("amr:moved", quiet);
   }, [hush]);

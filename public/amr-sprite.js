@@ -1531,8 +1531,9 @@
       if (scene?.name==='am-read' && ['turn','chuckle'].includes(name)) { scene.page=name==='turn'; return true; }
       // The comment is on its way: one firm key, and he shuts his laptop.
       if (scene?.name==='am-type' && ['sent','fb-sent'].includes(name)) { scene.sent=true; return true; }
-      // He is at work on the page. What the visitor asks for now he does as soon as he is home.
-      if (out && direct && (!out.direct || out.go) && !out.inline && onStage()) { after=name; hasten(); return true; }
+      // He is at work on the page. What the visitor asks for now he does as soon as he is home, and he comes at once if
+      // nobody asked for what he is at.
+      if ((out ? !out.inline : landing) && direct && onStage()) { after=name; if (out && (!out.direct || out.go)) hasten(); return true; }
       if (!onStage() || hold || drag || moving) return false;
       // What a title is about may take the place of his finger that points to it. Nobody asked for the rest.
       const instead=name.startsWith('am-') && /^fb-(?:point|present)/.test(pose ?? '');
@@ -1752,7 +1753,8 @@
 
     // He leaves his corner for something on the page and works at it (amr-live/work.js). `moving` is true from the
     // moment he sets off until he is back. The figure is lent to the place where he works and comes back at the end.
-    let out=null, shop, shopping;
+    // `due` is what he sets off for next, as soon as he has ended what he does or has landed in his corner (`landing`).
+    let out=null, due=null, landing=false, shop, shopping;
     /** Loads what a movement takes. Tells whether it is all here. */
     function equipped(name) {
       shopping ||= joints.workshop().then(found=>{ shop=found; if (!shop) shopping=undefined; },()=>{ shopping=undefined; });
@@ -1784,10 +1786,10 @@
       return errand;
     }
     function sendsHim(name,element,{direct=false,side:way,state={},soft=false}) {
-      if (disposed || !puppet || quiet() || slow() || !element?.isConnected || !onStage() || hold || drag || moving && !out || seated.has(frame?.name) || lasting.has('offline')) return null;
+      if (disposed || !puppet || quiet() || slow() || !element?.isConnected || !onStage() || hold || drag || moving && !out && !landing || seated.has(frame?.name) || lasting.has('offline')) return null;
       // He may point to what the pointer rests on already.
       const free=()=>available() && pose!==mood || idles() || /^fb-(?:point|present)/.test(pose ?? '');
-      if (out ? !direct || out.inline : !direct && (tied() || !free() || !calm(document.activeElement) || performance.now()-asked<900)) return null;
+      if (out || landing ? !direct || out?.inline : !direct && (tied() || !free() || !calm(document.activeElement) || performance.now()-asked<900)) return null;
       if (!equipped(name)) return null;
       const options=()=>({from:out ? out.stage.feet() : corner(),side:way,clear:!direct && !soft,state});
       if (!inline && !shop.plan(name,element,options())) return null;
@@ -1808,7 +1810,8 @@
       };
       // Where he only rests nobody has to wait for him.
       if (out) { out.next?.finish(false); out.next=job; if (!out.direct || out.go) hasten(); }
-      else { const go=inline ? setUp : leave; if (!thenGo(()=>go(job))) go(job); }
+      else if (landing) { due?.finish(false); due=job; }
+      else { const go=inline ? setUp : leave; due=job; if (!thenGo(()=>go(job))) go(job); }
       return job.handle;
     }
     /** Another scene of his way begins. Nobody waits for the end of the last one any more. */
@@ -1847,15 +1850,16 @@
     }
     /** He sets off to an element. `first` is the picture of his leap that he begins with, if he is in the air already. */
     function leave(job,first=1) {
+      due=null;
       const before=out, start=before ? before.stage.feet() : corner(), plan=!job.dropped && live() && shop.plan(job.name,job.element,job.options());
       if (!plan) {
         job.finish(false);
-        if (before) { before.next=null; goHome(first); } else { givesBack(); if (live()) { const then=after; after=null; react(then || 'rest'); } }
+        if (before) { before.next=null; goHome(first); } else { host.dispatchEvent(new CustomEvent('amr:home')); givesBack(); if (live()) { const then=after; after=null; react(then || 'rest'); } }
         return;
       }
       const id=++trip, {def,spot}=plan;
       moving=true;
-      if (!before) host.dispatchEvent(new CustomEvent('amr:moved'));
+      if (!before) host.dispatchEvent(new CustomEvent('amr:moved',{detail:'errand'}));
       const stage=shop.open(plan,{figure,shadow,lost:away=>{ if (id===trip && out?.stage===stage) vanish(away); }});
       before?.stage.close();
       lent?.toggleAttribute('data-out',true);
@@ -1872,13 +1876,19 @@
       job.scene=goesOn(out.pose,{...job.state,done:()=>{ if (id===trip) finished(job); },
         step:n=>{
           if (out?.stage!==stage) return;
-          stage.show(n,scene,joints.lasting(scene,frame.timing[n-1]));
+          try { stage.show(n,scene,joints.lasting(scene,frame.timing[n-1])); }
+          catch (error) {
+            // The page is not as this movement needs it. He goes home, and is not left standing in the middle of it.
+            console.error(error);
+            queueMicrotask(()=>{ if (id!==trip || out?.stage!==stage) return; if (out.inline) { stopWalking(); react('rest'); } else vanish(false); });
+            return;
+          }
           // Some end with a jump, and in the air he is on his way home already.
           if (n!==stage.def.flies || out.next) return;
           const [from,to]=[stage.feet(),corner()], ms=Math.max(shop.airTime(Math.hypot(to[0]-from[0],to[1]-from[1])),frame.timing.slice(n-1).reduce((a,b)=>a+b,0)+90);
           out.lands=performance.now()+ms;
           shadow.style.opacity=0;
-          stage.fly(()=>from,corner,ms,{grow:[1,small()],then:()=>{ if (id===trip && out?.stage===stage) out.down?.(); }});
+          stage.fly(()=>from,corner,ms,{grow:[1,small()],then:()=>{ if (id!==trip || out?.stage!==stage) return; if (!out.down) return false; out.down(); }});
         }});
     }
     /** It is over. He goes on with what follows on the same spot, with what was asked for meanwhile, or home. */
@@ -1887,7 +1897,8 @@
       job.finish(true);
       if (out.inline) { comeBack(); moving=false; const then=after; after=null; if (live()) react(then || 'rest'); return; }
       stage.release();
-      if (next && !next.dropped) { leave(next,first); return; }
+      // From behind something he goes home first. Setting off from there he would stand in front of it all at once.
+      if (next && !next.dropped && !def.behind) { leave(next,first); return; }
       if (!def.then) { goHome(first); return; }
       const go=()=>{
         if (id!==trip || !out) return;
@@ -1909,17 +1920,18 @@
     /** Back to his corner in one leap, from the edge of the window if he is out of it. */
     function goHome(first=1) {
       const id=trip, {stage}=out, [x,y]=stage.feet(), from=[Math.min(innerWidth+40,Math.max(-40,x)),Math.min(innerHeight+100,Math.max(-10,y))];
-      let next=null;
-      const land=()=>{ if (id===trip && out?.stage===stage) { next=out.next; comeBack(); } };
+      clearTimeout(out.resting);
+      const land=()=>{ if (id===trip && out?.stage===stage) { due=out.next; landing=true; comeBack(); } };
       Object.assign(out,{home:true,pose:'',go:null,down:land});
       stage.release();
       const done=()=>{
         if (id!==trip) return;
         land();
-        moving=false;
-        host.dispatchEvent(new CustomEvent('amr:home'));
+        const next=due;
+        due=null; landing=moving=false;
         if (next && !next.dropped && live()) { leave(next); return; }
         next?.finish(false);
+        host.dispatchEvent(new CustomEvent('amr:home'));
         givesBack();
         const then=after; after=null;
         if (live()) react(then || 'rest');
@@ -1955,6 +1967,7 @@
     }
     /** In the chat he stays where he is, and only what he works at is moved. */
     function setUp(job) {
+      due=null;
       // He was called away, or it is gone, while he brought something else to its end.
       if (job.dropped || !job.element.isConnected) { job.finish(false); const then=after; after=null; if (live()) react(then || 'rest'); return; }
       ++trip;
@@ -2089,6 +2102,7 @@
       stride=undefined; moving=false;
       if (scene && (out || ['am-walk','am-leap'].includes(scene.name))) scene=null;
       if (out) { out.next?.finish(false); comeBack(); }
+      due?.finish(false); due=null; landing=false;
       lent=null;
       if (!drag) host.style.translate='';
       aside=0;
@@ -2907,7 +2921,7 @@
       away=!!isAway;
       host.toggleAttribute('data-away',away);
       // The tool is closed while he is out: he goes on, and then to his corner.
-      if (lent && out && !away) return;
+      if (lent && out && !away) { puppet?.run(live() && !quiet()); return; }
       reset();
     }
     /** Looks at something on the page, or straight ahead again. */

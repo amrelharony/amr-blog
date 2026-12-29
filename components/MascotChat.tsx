@@ -175,7 +175,11 @@ export default function MascotChat({ topic, close, pathname, actor, ready, hidde
     const sprite = window.AmrSprite.mount(mascot.current, { assets: "/amr/", site: "blog", inline: true, side: "left" });
     inline.current = sprite;
     const works = errands.current = startChat({ dialog: panel.current!, amr: () => inline.current, wide, busy: () => speaks.current || onlineActing.current });
-    if (opens.current?.wide === wide) works.open(opens.current.name);
+    if (opens.current?.wide === wide) {
+      works.open(opens.current.name);
+      // Only once, and not again when the window of the browser changes. In development all of this runs twice at first.
+      window.setTimeout(() => { opens.current = null; });
+    }
     return () => {
       works.stop();
       errands.current = null;

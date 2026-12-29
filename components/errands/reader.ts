@@ -5,11 +5,14 @@ import { closest, inView, type Group } from "./way";
 const MARKS = 40, WORDS = 5;
 /** What he draws over the text goes when the text has moved this far, in pixels. */
 const MOVED = 60;
+/** His pictures may still be on their way. Then he is asked again after so long, so often. */
+const AGAIN = 200, TRIES = 3;
 
 /** The thread of the contents, the reading settings, and the marker in an article. */
 export const reader: Group = {
   watch(way) {
     // A line of the contents beside the text, farther down than the one he is at: he slides down there with the page.
+    let late = 0;
     document.addEventListener("click", (event) => {
       const link = closest(event.target, ".rd-rail .rd-contents a"), all = [...(link?.closest("ol")?.querySelectorAll("a") ?? [])];
       // The keyboard has no `detail`, and with these keys the link opens a page of its own.
@@ -18,7 +21,11 @@ export const reader: Group = {
       const from = all.find((other) => other.hasAttribute("aria-current")) ?? all[0], now = way.errand();
       // He is still on his way to another line, which nobody waits for any more.
       if (now?.name === "pole") now.drop();
-      if (all.indexOf(link as HTMLAnchorElement) > all.indexOf(from)) way.send("pole", from, { direct: true, side: 1, every: 6, state: { to: link } });
+      window.clearTimeout(late);
+      const slide = (tries: number) => {
+        if (from.isConnected && !way.send("pole", from, { direct: true, side: 1, every: 6, state: { to: link } }) && tries) late = way.later(AGAIN, () => { if (!way.errand()) slide(tries - 1); });
+      };
+      if (all.indexOf(link as HTMLAnchorElement) > all.indexOf(from)) slide(TRIES);
     }, way.on);
 
     // The settings are rarely opened, so the pictures come when a hand is near the button that needs them.
@@ -26,7 +33,8 @@ export const reader: Group = {
       if (closest(event.target, ".rd-rail .rd-contents")) way.soon("pole");
       else if (closest(event.target, ".rd-size")) way.soon("pump");
       else if (closest(event.target, ".rd-speeds")) way.soon("slider");
-      else if (closest(event.target, ".rd-rail .rd-switch")) way.soon("curtain", "curtain-off");
+      // A hand is not over the switch itself for long before it presses it.
+      else if (closest(event.target, ".rd-rail .rd-panel")) way.soon("curtain", "curtain-off");
     }, way.on);
     // A finger is not near anything before it presses.
     document.addEventListener("click", (event) => {

@@ -17,12 +17,16 @@ const LEDGES = [".lb-tldr", ".lb-read-next-card", ".lb-related-card", ".lb-conte
 const ABOVE = 130, BESIDE = 90;
 
 const works = (element: Element) => !element.matches(":disabled, [aria-disabled=true]");
-/** Whether the visitor is about to use it. */
-const wanted = (element: Element) => element.matches("a, button, summary") && element.matches(":hover, :focus, :focus-within");
+const FORMS = "form, .lb-comment-form, .lb-comment-reply-form";
+/** Whether the visitor is about to use it, or fills in the form that it sends. */
+const wanted = (element: Element) => element.matches("a, button, summary") && (element.matches(":hover, :focus, :focus-within") || !!element.closest(FORMS)?.matches(":focus-within"));
 
 /** He presses, stamps on, polishes and leans on the real buttons, and has a seat on them. */
 export const buttons: Group = {
   watch(way) {
+    // What someone presses first is not to wait for his leap, and a seat is what he takes nearly everywhere.
+    way.soon("land");
+
     // A long press: he hangs on to it with the visitor, and is thrown off when it is let go.
     let hold = 0, held: Errand | null = null, helped: Element | null = null;
     const release = () => { window.clearTimeout(hold); held?.over(true); held = null; };
@@ -55,10 +59,14 @@ export const buttons: Group = {
     document.addEventListener("click", (event) => {
       const button = closest(event.target, MORE);
       if (!button || button === helped) return;
-      const jump = () => way.send("stomp", button, { direct: true, every: 4 });
-      if (way.turns.turn("more", ["stomp", "haul"]) === "stomp") { if (jump()) way.turns.move("more"); }
+      // He may be on his way home from something else, so he is asked once more a moment later.
+      const jump = (done: () => void, again = true) => {
+        if (way.send("stomp", button, { direct: true, every: 4 })) done();
+        else if (again) way.later(300, () => { if (button.isConnected && !way.errand()) jump(done, false); });
+      };
+      if (way.turns.turn("more", ["stomp", "haul"]) === "stomp") jump(() => way.turns.move("more"));
       // It was the turn of the other one, which waits.ts has asked for just before this, but he did not go for it.
-      else way.later(0, () => { if (way.errand()?.name !== "haul") jump(); });
+      else way.later(0, () => { if (way.errand()?.name !== "haul") jump(() => {}); });
     }, way.on);
     // Nobody rests on a button with a finger, so his pictures are asked for when it is not far any more.
     let look = 0;
