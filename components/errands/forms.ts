@@ -17,28 +17,36 @@ function extent(field: HTMLInputElement, words: string) {
   return { from, wide: Math.min(wide, field.clientWidth - from - parseFloat(look.paddingRight)) };
 }
 
-/** The ground of a field with everything that shines through it, as a style. */
+/** The ground of a field with everything that shines through it. */
 function ground(field: Element) {
   const layers: string[] = [];
   for (let e: Element | null = field; e; e = e.parentElement) {
     const colour = getComputedStyle(e).backgroundColor, clear = Number(/^(?:rgba\(.*,|color\(.*\/)\s*([\d.]+)\)$/.exec(colour)?.[1] ?? 1);
-    if (clear === 1) return `background:${layers.map((one) => `linear-gradient(${one},${one}),`).join("")}${colour}`;
+    if (clear === 1) return `${layers.map((one) => `linear-gradient(${one},${one}),`).join("")}${colour}`;
     if (clear) layers.push(colour);
   }
-  return "";
+  return "none";
 }
 
 /** Lays the words that were in a field over it, every letter for itself, on a ground that hides what an empty field says. */
-function layOver(field: HTMLInputElement, words: string, from: number, wide: number) {
+function layOver(field: HTMLInputElement, words: string, from: number, wide: number, signal: AbortSignal) {
   const box = field.getBoundingClientRect(), look = getComputedStyle(field), old = document.createElement("span"), room = box.width - from - parseFloat(look.paddingRight);
   old.setAttribute("aria-hidden", "true");
   old.dataset.amrMagic = "";
   old.style.cssText = `position:absolute;left:${box.left + scrollX}px;top:${box.top + scrollY}px;z-index:988;pointer-events:none;white-space:pre;font:${look.fontWeight} ${look.fontSize} ${look.fontFamily};letter-spacing:${look.letterSpacing};line-height:${box.height}px;color:${look.color}`;
   const under = document.createElement("span"), line = document.createElement("span");
-  under.style.cssText = `position:absolute;left:${from - 3}px;top:3px;width:${Math.max(wide, room) + 3}px;height:${box.height - 6}px;${ground(field)}`;
+  under.style.cssText = `position:absolute;left:${from - 3}px;top:3px;width:${Math.max(wide, room) + 3}px;height:${box.height - 6}px`;
   line.style.cssText = `position:absolute;left:${from}px;top:0`;
   old.append(under, line);
   document.body.append(old);
+  // The field changes its colour while the focus comes or goes, and the ground goes along.
+  const follow = () => {
+    if (!old.isConnected) return;
+    under.style.background = ground(field);
+    if (field.getAnimations().length) requestAnimationFrame(follow);
+  };
+  follow();
+  field.addEventListener("transitionrun", follow, { signal });
   const letters = [...words].map((letter) => {
     const one = document.createElement("i");
     one.style.cssText = "display:inline-block;font-style:normal";
@@ -120,10 +128,10 @@ export const forms: Group = {
     let before = "";
     const swept = (field: HTMLInputElement, words: string) => {
       if (words.trim().length < WORD || field.value || !inView(field)) return;
-      const { from, wide } = extent(field, words), old = layOver(field, words, from, wide), typed = new AbortController();
+      const { from, wide } = extent(field, words), typed = new AbortController(), old = layOver(field, words, from, wide, typed.signal);
       // The magnifier in front of the words belongs to the field, so all of it moves.
       const mine = way.send("broom", field.closest(".lb-search-wrap") ?? field, { direct: true, every: 20, state: { old, from, wide, many: wide > 90 } });
-      if (!mine) { old.remove(); return; }
+      if (!mine) { typed.abort(); old.remove(); return; }
       field.addEventListener("input", () => { old.remove(); mine.over(true); }, { signal: typed.signal, once: true });
       void mine.done.then(() => { typed.abort(); old.remove(); });
     };
