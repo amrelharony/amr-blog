@@ -4,6 +4,10 @@
 // real wave simulation on the GPU, so the pointer and the strands themselves leave
 // ripples, and it carries a planar reflection of the ring. See lib/scene/shaders.ts
 // for how light becomes line width.
+//
+// On the first visit it begins with an opening (lib/intro): the same scene in the middle of
+// the window, whose strands and water come together and then go to their place on the page.
+import type { Box, Pose } from "@/lib/intro/poses";
 import { Film } from "./film";
 import { COVER, inksOf, onLightPaper, program, release, retire, target, type Program, type Target } from "./gl";
 import { Pace } from "./pace";
@@ -19,12 +23,30 @@ const POOL_CELLS = 224;
 const LIFT = 1.04;
 /** World height the anchor box stands for: from the waterline to just above the ring. */
 const TALL = 2.72;
-const EYE = 6.6;
+const EYE = 6.6, HIGH = 0.62;
 
 export interface Scene {
   /** Re-reads the layout, the inks and the theme. */
   refresh(): void;
   destroy(): void;
+}
+
+/** What only one opening shows, drawn into the same picture. */
+export interface Extra {
+  /**
+   * `bind` hands a program the camera, the inks and the strands as they are now. `height` is
+   * that of the picture in pixels, and `mirrored` says that it is the one the water reflects.
+   */
+  draw(pose: Pose, bind: (p: Program) => void, height: number, mirrored: boolean): void;
+  destroy(): void;
+}
+/** A way for the scene to begin. See lib/intro/play.ts. */
+export interface Opening {
+  /** The pose `passed` seconds after the last picture, and whether the scene is now as it stays. */
+  next(passed: number): { pose: Pose; done: boolean };
+  /** Where the ring stands for it, given its place on the page. */
+  stand(pose: Pose, home: Box): Box;
+  extra?(gl: WebGL2RenderingContext): Extra | null;
 }
 
 interface Mesh { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number }
@@ -63,16 +85,18 @@ function mesh(gl: WebGL2RenderingContext, across: number, deep: number): Mesh {
  * stands on its bottom edge and fills its height, at every screen size.
  * Returns null where the browser can't run it.
  */
-export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, still: boolean): Scene | null {
+export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, still: boolean, opening: Opening | null = null): Scene | null {
   const context = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false });
   if (!context) return null;
   const gl = context;
   // Rippling water needs float targets. Without them it still swells and reflects.
   const floats = !!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
 
+  // Shaders that can come apart, for as long as this scene lives.
+  const parts = opening ? "#define OPENING\n" : "";
   const built = {
-    ring: program(gl, RING_VERTEX, RING_FRAGMENT),
-    sea: program(gl, SEA_VERTEX, SEA_FRAGMENT),
+    ring: program(gl, parts + RING_VERTEX, parts + RING_FRAGMENT),
+    sea: program(gl, parts + SEA_VERTEX, parts + SEA_FRAGMENT),
     ground: program(gl, GROUND_VERTEX, GROUND_FRAGMENT),
     ripple: program(gl, COVER, RIPPLE_FRAGMENT),
   };
@@ -101,6 +125,11 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
   let lens = [1, 1, 0, 0];
   let focal = 1;
 
+  let pose: Pose | null = opening && opening.next(0).pose;
+  let extra = opening?.extra?.(gl) ?? null;
+  /** How fast the strands come out of the water, which is how much they stir it. */
+  let stir = 0;
+
   let time = 6;
   let reveal = still ? 1 : 0;
   let visible = false;
@@ -117,24 +146,30 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     release(gl, mirror);
   }
 
+  /** Places the ring on the anchor by shifting the lens, not by turning the camera. */
+  function aimLens(box: DOMRect) {
+    let stand: Box = anchor.getBoundingClientRect();
+    if (opening && pose) stand = opening.stand(pose, stand);
+    if (!stand.height) return false;
+    const away = pose?.away ?? EYE;
+    focal = (stand.height / TALL) * away;
+    const water = stand.top + stand.height - box.top;
+    const horizon = water - (focal * (pose?.high ?? HIGH)) / away;
+    lens = [
+      (2 * focal) / box.width, (2 * focal) / box.height,
+      ((stand.left + stand.width / 2 - box.left) / box.width) * 2 - 1, 1 - (horizon / box.height) * 2,
+    ];
+    return true;
+  }
+
   function resize() {
     const box = canvas.getBoundingClientRect();
-    const stand = anchor.getBoundingClientRect();
-    if (!box.width || !box.height || !stand.height) return;
+    if (!box.width || !box.height || !aimLens(box)) return;
     // Very large windows are drawn a little softer rather than slower.
     const wanted = Math.min(window.devicePixelRatio || 1, 2) * pace.quality;
     scale = Math.min(wanted, Math.sqrt(4_200_000 / (box.width * box.height)));
     const width = Math.max(2, Math.round(box.width * scale));
     const height = Math.max(2, Math.round(box.height * scale));
-
-    // Place the ring on the anchor by shifting the lens, not by turning the camera.
-    focal = (stand.height / TALL) * EYE;
-    const water = stand.bottom - box.top;
-    const horizon = water - (focal * 0.62) / EYE;
-    lens = [
-      (2 * focal) / box.width, (2 * focal) / box.height,
-      ((stand.left + stand.width / 2 - box.left) / box.width) * 2 - 1, 1 - (horizon / box.height) * 2,
-    ];
 
     if (!film.resize(width, height)) return;
     canvas.width = width;
@@ -152,23 +187,28 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     light = onLightPaper() ? 1 : 0;
   }
 
-  const pose = () => [-0.1 + eased.y * 0.1, 0.5 + eased.x * 0.34 + Math.sin(time * 0.11) * 0.12] as const;
+  const turned = () => [
+    -0.1 + eased.y * 0.1 + (pose?.pitch ?? 0), 0.5 + eased.x * 0.34 + Math.sin(time * 0.11) * 0.12 + (pose?.yaw ?? 0),
+  ] as const;
 
   /** Where the strands break the surface now, so each one can trouble the water. */
   function piercings(): number[][] {
-    const [pitch, yaw] = pose();
+    const [pitch, yaw] = turned();
     const found: number[][] = [];
+    // Once it stands, only the lower half of the ring can reach the water.
+    const half = pose ? Math.PI : Math.PI / 2, steps = pose ? 144 : 72;
+    const curl = Math.max(1e-3, pose?.curl ?? 1), apart = pose?.apart ?? 0.265;
     for (const side of [0, Math.PI]) {
       let before = 0;
-      for (let i = 0; i <= 72; i++) {
-        // Only the lower half of the ring can reach the water.
-        const s = Math.PI + (i / 72) * Math.PI;
-        const wind = 3 * s + side + time * 0.16;
-        const r = 1 + 0.265 * Math.cos(wind);
-        const x = r * Math.cos(s), y = r * Math.sin(s), z = 0.265 * Math.sin(wind);
+      for (let i = 0; i <= steps; i++) {
+        // The strand's middle, as in shaders.ts, counted from the bottom of the ring.
+        const f = (i / steps) * 2 * half - half;
+        const wind = 3 * f * (pose?.twist ?? 1) + Math.PI / 2 + side + time * 0.16;
+        const r = apart * Math.cos(wind), sin = Math.sin(curl * f), cos = Math.cos(curl * f);
+        const x = sin / curl + r * sin, y = (1 - cos) / curl - 1 - r * cos, z = apart * Math.sin(wind);
         const up = Math.cos(pitch) * y - Math.sin(pitch) * z;
         const out = Math.sin(pitch) * y + Math.cos(pitch) * z;
-        const height = up + LIFT;
+        const height = up + (pose?.lift ?? LIFT);
         if (i && height > 0 !== before > 0) {
           found.push([Math.cos(yaw) * x + Math.sin(yaw) * out, Math.cos(yaw) * out - Math.sin(yaw) * x]);
         }
@@ -187,6 +227,15 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     gl.uniform1f(p.at.light, light);
     gl.uniform1f(p.at.reveal, reveal);
     gl.uniform1f(p.at.gap, 4.6 * scale);
+  }
+  /** Tells a program how the ring is turned, and in an opening how far it has come together. */
+  function shape(p: Program) {
+    gl.uniform2f(p.at.pose, ...turned());
+    gl.uniform1f(p.at.lift, pose?.lift ?? LIFT);
+    if (!parts) return;
+    gl.uniform4f(p.at.form, pose?.curl ?? 1, pose?.twist ?? 1, pose?.apart ?? 0.265, pose?.grow ?? 1);
+    gl.uniform1f(p.at.print, pose?.print ?? 1);
+    gl.uniform4f(p.at.tides, pose?.front ?? -14, pose?.crest ?? 0, pose?.share ?? 0, pose?.ground ?? 1);
   }
   function sample(p: Program, name: string, unit: number, texture: WebGLTexture) {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -208,7 +257,7 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     for (let step = 0; step < steps; step++) {
       const drops = new Float32Array(24);
       points.forEach(([x, z], i) => {
-        const pulse = Math.sin(time * 4.2 + i * 1.7) * 0.0017;
+        const pulse = Math.sin(time * 4.2 + i * 1.7) * (0.0017 + stir);
         drops.set([x / (2 * POOL) + 0.5, z / (2 * POOL) + 0.5, 0.02, pulse], i * 4);
       });
       if (touch.strength > 0.0005) {
@@ -225,10 +274,9 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
 
   function drawRing(view: number[], lamp: number[], mirrored: boolean) {
     const p = programs.ring;
+    if (pose?.print === 0) return;
     bind(p, view);
-    const [pitch, yaw] = pose();
-    gl.uniform2f(p.at.pose, pitch, yaw);
-    gl.uniform1f(p.at.lift, LIFT);
+    shape(p);
     gl.uniform1f(p.at.flip, mirrored ? -1 : 1);
     gl.uniform1f(p.at.mirror, mirrored ? 1 : 0);
     gl.uniform3f(p.at.lamp, lamp[0], lamp[1], lamp[2]);
@@ -236,10 +284,35 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     gl.drawElementsInstanced(gl.TRIANGLES, ring.count, gl.UNSIGNED_INT, 0, 2);
   }
 
+  function drawExtra(view: number[], lamp: number[], mirrored: boolean) {
+    if (!extra || !pose) return;
+    gl.bindVertexArray(empty);
+    extra.draw(pose, (p) => {
+      bind(p, view);
+      shape(p);
+      gl.uniform3f(p.at.lamp, lamp[0], lamp[1], lamp[2]);
+      gl.uniform1f(p.at.flip, mirrored ? -1 : 1);
+    }, mirrored && mirror ? mirror.height : canvas.height, mirrored);
+  }
+
+  /** The next moment of the opening, and its end. */
+  function open(passed: number) {
+    if (!opening || !pose) return;
+    const { pose: next, done } = opening.next(passed);
+    stir = passed ? Math.min(0.012, (Math.abs(next.lift - pose.lift) / passed) * 0.008) : 0;
+    pose = next;
+    if (done) {
+      extra?.destroy();
+      opening = pose = extra = null;
+      stir = 0;
+    }
+    aimLens(canvas.getBoundingClientRect());
+  }
+
   function draw() {
     if (!mirror || gl.isContextLost()) return;
     const near = eased.dive * eased.dive * (3 - 2 * eased.dive);
-    const view = [eased.x * 0.22, 0.62 + near * 0.34 - eased.y * 0.05, EYE - near * 3.1];
+    const view = [eased.x * 0.22, (pose?.high ?? HIGH) + near * 0.34 - eased.y * 0.05, (pose?.away ?? EYE) - near * 3.1];
     const lamp = [-1.7 + eased.x * 3.2, 3.1 - eased.y * 1.3, 3.0];
 
     gl.disable(gl.BLEND);
@@ -247,11 +320,14 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     into(mirror);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     drawRing(view, lamp, true);
+    drawExtra(view, lamp, true);
 
     film.begin();
     drawRing(view, lamp, false);
 
     bind(programs.sea, view);
+    shape(programs.sea);
+    if (pose) gl.uniform1f(programs.sea.at.reveal, pose.sea);
     gl.uniform3f(programs.sea.at.lamp, lamp[0], lamp[1], lamp[2]);
     gl.uniform2f(programs.sea.at.screen, canvas.width, canvas.height);
     sample(programs.sea, "ripples", 0, pool[0].texture);
@@ -260,8 +336,13 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     gl.drawElements(gl.TRIANGLES, sea.count, gl.UNSIGNED_INT, 0);
 
     bind(programs.ground, view);
+    if (pose) gl.uniform1f(programs.ground.at.reveal, pose.ground);
     gl.bindVertexArray(empty);
+    // It is all paper, so it hides nothing.
+    gl.depthMask(false);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.depthMask(true);
+    drawExtra(view, lamp, false);
 
     film.end(light === 1);
     canvas.dataset.drawn = "";
@@ -269,14 +350,15 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
 
   /** Settles for a still picture where a lower resolution isn't enough. */
   function keepUp(passed: number) {
-    const verdict = pace.check(passed, reveal === 1);
+    const verdict = pace.check(passed, reveal === 1 && !opening);
     if (verdict === "fine") return;
     if (verdict === "rest") {
       visible = false;
       watcher.disconnect();
     }
+    // Resizing clears the canvas, so draw before the browser paints it.
     resize();
-    if (!visible) draw();
+    draw();
   }
 
   function loop(now: number) {
@@ -295,7 +377,11 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
     last = now;
     const elapsed = Math.min(passed, 50) / 1000;
     time += elapsed;
-    reveal = Math.min(1, reveal + elapsed / 2.2);
+    // An opening keeps to the clock on slow devices too, and shows fewer pictures of itself.
+    if (opening) {
+      reveal = 1;
+      open(Math.min(passed, 250) / 1000);
+    } else reveal = Math.min(1, reveal + elapsed / 2.2);
     const ease = (rate: number) => 1 - Math.exp(-elapsed * rate);
     eased.x += (aim.x - eased.x) * ease(2.6);
     eased.y += (aim.y - eased.y) * ease(2.6);
@@ -338,8 +424,10 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
   });
   const refresh = () => {
     readInks();
+    // An opening may have been ended since the last picture, which is what gives the canvas its place back.
+    open(0);
     resize();
-    if (still || !frame) draw();
+    draw();
   };
   const sizer = new ResizeObserver(refresh);
 
@@ -372,6 +460,7 @@ export function createScene(canvas: HTMLCanvasElement, anchor: HTMLElement, stil
       offTilt();
       window.removeEventListener("scroll", onScroll);
       discard();
+      extra?.destroy();
       release(gl, ...pool);
       for (const m of [ring, sea]) {
         gl.deleteVertexArray(m.array);

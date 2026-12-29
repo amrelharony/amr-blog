@@ -118,9 +118,8 @@ export default function ContinueReading() {
             key={item.articleId}
             className="lb-continue-card"
             // router.push, not window.location: the latter is a full document load, so
-            // clicking a Continue Reading card tore the app down and replayed the Intro
-            // overlay over the article — while the feed card beside it transitions
-            // instantly. (A <Link> wrapper would nest the remove <button> inside an
+            // clicking a Continue Reading card tore the app down, while the feed card
+            // beside it transitions instantly. (A <Link> wrapper would nest the remove <button> inside an
             // anchor, so the card stays a click target and navigates imperatively.)
             onClick={() => router.push(`/p/${item.slug}`)}
           >

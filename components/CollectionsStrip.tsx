@@ -23,8 +23,7 @@ export default function CollectionsStrip() {
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {l.items.map((it) => (
               // next/link, like every other feed card (ArticleCardV2): a plain <a> is a
-              // full document load, which re-runs the Intro overlay animation over the
-              // article the reader just asked for.
+              // full document load.
               <Link key={it.articleId} href={`/p/${it.slug}`} className="lb-card-tag" style={{ textDecoration: "none", padding: "4px 10px" }}>
                 {it.title || it.slug}
               </Link>

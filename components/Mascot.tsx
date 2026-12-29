@@ -1,13 +1,14 @@
 "use client";
 import Script from "next/script";
 import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import CompanionBubble from "./CompanionBubble";
 import MascotChat from "./MascotChat";
 import type { Gesture } from "@/lib/companion/gestures";
 import type { Thing } from "@/lib/companion/things";
 import type { Topic } from "@/lib/companion/topics";
 import { HIDDEN, READY, useInside } from "@/lib/companion/place";
+import { isOpening, onOpening } from "@/lib/intro/show";
 import { useCompanion } from "./useCompanion";
 
 export type Reaction = "fb-hello" | "fb-welcome-back" | "fb-come-in" | "fb-ready"
@@ -104,6 +105,8 @@ function Assistant({ pathname }: { pathname: string }) {
   const launcher = useRef<HTMLButtonElement>(null);
   const actor = useRef<AmrController | null>(null);
   const inside = useInside();
+  // He greets a visitor once the homepage has opened (lib/intro).
+  const waiting = useSyncExternalStore(onOpening, isOpening, () => false);
   const wasOpen = useRef(false);
 
   useEffect(() => {
@@ -148,7 +151,7 @@ function Assistant({ pathname }: { pathname: string }) {
 
   useLayoutEffect(() => { actor.current?.setAway?.(inside); }, [inside, ready]);
 
-  const { line, hush, silent, toggleSilent } = useCompanion({ ready, pathname, active: ready && !open && !hidden && !inside, launcher, actor });
+  const { line, hush, silent, toggleSilent } = useCompanion({ ready: ready && !waiting, pathname, active: ready && !waiting && !open && !hidden && !inside, launcher, actor });
   // He takes his words along by not saying them while he walks.
   useEffect(() => {
     const host = launcher.current;

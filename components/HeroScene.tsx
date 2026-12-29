@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { finish, isOpening, land, opening } from "@/lib/intro/show";
 import { prefersReducedMotion } from "@/lib/reveal";
 import type { Scene } from "@/lib/scene/hero";
 import { watchContext } from "@/lib/scene/gl";
@@ -11,7 +12,7 @@ import Engraving from "./Engraving";
  * The full-width 3D scene behind the homepage title (lib/scene/hero.ts). The ring
  * stands on the bottom edge of the element with the id `stand`, which the page lays
  * out. The scene's code loads after the page is readable. Browsers without WebGL2
- * get a flat rosette on the stand instead.
+ * get a flat rosette on the stand instead. On the first visit it begins with an opening.
  */
 export default function HeroScene({ stand, className }: { stand: string; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -27,12 +28,16 @@ export default function HeroScene({ stand, className }: { stand: string; classNa
       scene?.destroy();
       scene = null;
       setFlat(anchor);
+      land(true);
     };
-    const play = () => import("@/lib/scene/hero")
-      .then(({ createScene }) => {
+    const name = opening();
+    const play = () => Promise.all([import("@/lib/scene/hero"), name && isOpening() ? import("@/lib/intro/play").then((m) => m.loadOpening(name)) : null])
+      .then(([{ createScene }, show]) => {
         if (cancelled) return;
         scene?.destroy();
-        scene = createScene(canvas, anchor, prefersReducedMotion());
+        // If it took too long to arrive, the page is open already.
+        const first = show && isOpening() ? show() : null;
+        scene = createScene(canvas, anchor, prefersReducedMotion(), first);
         if (!scene) fallBack();
       })
       .catch(() => {
@@ -42,6 +47,7 @@ export default function HeroScene({ stand, className }: { stand: string; classNa
       lost() {
         scene?.destroy();
         scene = null;
+        finish();
       },
       back: play,
       gone: fallBack,
