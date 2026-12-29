@@ -95,6 +95,10 @@
     if (url.protocol!=='https:') return;
     const dest=hosts.get(url.hostname)||external.get(url.hostname);
     if (!dest) return;
+    // The chapter contents, footnotes and return-to-top links keep the
+    // reader in the same document. A labelled exercise is still an intent.
+    if (!el.dataset.aeAction && dest===source && url.pathname===location.pathname &&
+        url.search===location.search) return;
     const target=page(url);
     let content=el.dataset.aeContent;
     if (!labels.test(content)) content=target||dest;
@@ -105,7 +109,7 @@
     } else if (dest==='amazon') action='store';
     else if (dest==='adplist'||dest==='calendly') action='schedule';
     else if (dest==='spotify'||dest==='youtube') action='play';
-    else if (el.dataset.aeAction==='started') action='started';
+    else if (el.dataset.aeAction==='started' || (dest==='series' && target?.endsWith('-tool'))) action='started';
     else if (content.startsWith('chapter-')) action='chapter';
     else if (dest!==source || el.dataset.aeAction || (target && url.pathname!==location.pathname)) action='link';
     if (action) send(action,content,dest);
