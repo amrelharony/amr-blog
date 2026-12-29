@@ -1433,9 +1433,11 @@
         beatTimer=setTimeout(() => {
           if (id!==sequence || !live()) return;
           if (scene && !quiet()) { follow(); return; }
+          // In his corner he shows something once, and then only for as long as he talks about it.
+          const shown=directed && !clocked && lip===undefined && speaks(name), repeats=again>=0 && !shown;
           if (!quiet() && beat+1<order.length) paint(beat+1);
-          else if (!quiet() && again>=0 && !act?.take && puppet && joints.ready(motion)) play(name);
-          else if (!quiet() && again>=0) paint(again);
+          else if (!quiet() && repeats && !act?.take && puppet && joints.ready(motion)) play(name);
+          else if (!quiet() && repeats) paint(again);
           // What he holds stays up while he talks about it.
           else if (!quiet() && lip!==undefined && speaks(name)) paint(0);
           else if (name==='bird' && !onward && !quiet()) finishBird(id);
