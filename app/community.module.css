@@ -34,16 +34,47 @@
 .scene {
   position: absolute;
   z-index: 0;
-  top: 68px;
+  --from: 68px;
+  --tall: calc(clamp(460px, 47vw, 640px) + 118px);
+  top: var(--from);
   left: 0;
   right: 0;
-  height: calc(clamp(460px, 47vw, 640px) + 118px);
+  height: var(--tall);
   overflow: hidden;
   pointer-events: none;
   -webkit-mask-image: linear-gradient(#000 80%, transparent), linear-gradient(90deg, #0002, #0004 24%, #000 54%);
   mask-image: linear-gradient(#000 80%, transparent), linear-gradient(90deg, #0002, #0004 24%, #000 54%);
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
+}
+@media screen {
+  /* While the page opens (lib/intro) the scene has the whole window, and the page waits. It is moved
+     up by a transform, because browsers count a new `top` as a jump in the layout. */
+  :global(html[data-opening]) .scene { height: 100vh; transform: translateY(calc(-1 * var(--from))); -webkit-mask-image: none; mask-image: none }
+  :global(html[data-opening]) :is(.home > :not(.intro), .intro > :not(.lead, .ring), .lead > *) { opacity: 0 }
+  /* Then the paper closes over it until only what the mask leaves is open. */
+  .scene::after {
+    --thin: linear-gradient(90deg, color-mix(in srgb, var(--bg) 86.7%, transparent), color-mix(in srgb, var(--bg) 73.3%, transparent) 24%, transparent 54%);
+    --foot: linear-gradient(transparent 80%, var(--bg));
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    background:
+      linear-gradient(var(--bg) 0 0) 0 0 / 100% var(--from) no-repeat,
+      linear-gradient(var(--bg) 0 0) 0 calc(var(--from) + var(--tall)) / 100% 100vh no-repeat,
+      var(--foot) 0 var(--from) / 100% var(--tall) no-repeat,
+      var(--thin) 0 var(--from) / 100% var(--tall) no-repeat;
+  }
+  :global(html[data-opening]) .scene::after { content: "" }
+  :global(html[data-act]) .scene::after { opacity: 1; transition: opacity calc(var(--landing) * .95) ease-in }
+  :global(html[data-act]) :is(.home > :not(.intro), .intro > :not(.lead, .ring), .lead > :not(h1)) {
+    opacity: .999; /* See app/opening.css. */
+    transition: opacity calc(var(--landing) * .4) calc(var(--landing) * .56);
+  }
+  /* Other values than above, or what is already under way would keep to its old, longer time. */
+  :global(html[data-act="hurry"]) .scene::after { opacity: .999 }
+  :global(html[data-act="hurry"]) :is(.home > :not(.intro), .intro > :not(.lead, .ring), .lead > :not(h1)) { opacity: .998 }
+  :global(html[data-opening][data-act="hurry"]) .intro .lead > h1 { opacity: 1; transition: opacity calc(var(--landing) * .6) }
 }
 /* Where the ring stands: its bottom edge is the waterline. */
 .ring {
@@ -211,11 +242,12 @@
   .lead h1 { margin: 12px 0 14px; font-size: clamp(48px, 14.6vw, 84px) }
   .ring { position: relative; order: -1; width: 100%; height: 236px; margin-top: 6px }
   .scene {
-    top: 57px;
-    height: 440px;
+    --from: 57px;
+    --tall: 440px;
     -webkit-mask-image: linear-gradient(#000 56%, transparent 86%);
     mask-image: linear-gradient(#000 56%, transparent 86%);
   }
+  .scene::after { --thin: none; --foot: linear-gradient(transparent 56%, var(--bg) 86%) }
   .links { margin-top: 14px }
   .links a { min-height: 44px; gap: 4px }
   .podcast { grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin-bottom: 14px; padding-inline: max(16px, var(--amr-left)) max(16px, var(--amr-right)) }

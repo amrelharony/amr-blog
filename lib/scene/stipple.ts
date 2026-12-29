@@ -19,8 +19,11 @@ const GROUND = 0.16;
 /** The figure the dots last formed, so that the next page can start from it. */
 let last: { seed: string; motif: Motif } | null = null;
 
-/** Spreads dots evenly over a figure's surfaces: x, y, z, a number of its own, normal and ink for each. */
-export function scatter({ vertices, indices, radius }: Sculpture, count: number, seed: string): { homes: Float32Array; looks: Float32Array; area: number } {
+/**
+ * Spreads dots evenly over a figure's surfaces: x, y, z, a number of its own, normal and ink for each.
+ * `ground` is the share of them that lies around it.
+ */
+export function scatter({ vertices, indices, radius }: Sculpture, count: number, seed: string, ground = GROUND): { homes: Float32Array; looks: Float32Array; area: number } {
   const random = seeded(seed);
   const homes = new Float32Array(count * 4), looks = new Float32Array(count * 4);
   const areas = new Float64Array(indices.length / 3);
@@ -31,7 +34,7 @@ export function scatter({ vertices, indices, radius }: Sculpture, count: number,
     total += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
     areas[f] = total;
   }
-  const standing = Math.round(count * (1 - GROUND));
+  const standing = Math.round(count * (1 - ground));
   let f = 0;
   for (let i = 0; i < standing; i++) {
     // Evenly spaced along the summed areas, with a little chance: no clumps, no gaps.

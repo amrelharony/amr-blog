@@ -7,6 +7,7 @@ import { FEED_PAGE_SIZE } from "@/lib/constants";
 import { CATEGORIES } from "@/lib/categories";
 import type { ArticleCard } from "@/lib/types";
 import HeroScene from "@/components/HeroScene";
+import Opening from "@/components/Opening";
 import Engraving from "@/components/Engraving";
 import Conversation from "@/components/Conversation";
 import BankingPaths from "@/components/BankingPaths";
@@ -64,6 +65,7 @@ export default async function FeedPage() {
 
   return (
     <>
+    <Opening />
     <HeroScene stand="ring-stand" className={styles.scene} />
     <div className={"lb-wrap " + styles.home}>
       <script

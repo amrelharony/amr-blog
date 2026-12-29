@@ -1,0 +1,100 @@
+/* The homepage's opening: lib/intro. Everything here waits for the mark that the first
+   script of the page sets, so without it the page is simply there. */
+.fb-opening { display: none }
+
+@property --tone { syntax: "<number>"; inherits: false; initial-value: 0 }
+@property --cut { syntax: "<percentage>"; inherits: false; initial-value: 0% }
+@property --fill { syntax: "<percentage>"; inherits: false; initial-value: 0% }
+
+/* On paper there is no opening, only the page. */
+@media screen {
+  html[data-opening] {
+    .fb-opening { display: block; position: fixed; inset: 0; z-index: 10000; cursor: default; -webkit-user-select: none; user-select: none }
+    .fb-opening p {
+      position: absolute;
+      top: 72%;
+      left: 0;
+      right: 0;
+      text-align: center;
+      white-space: nowrap;
+      /* As the title of the page (community.module.css). */
+      font: 400 clamp(56px, 8.2vw, 112px)/.95 var(--fb-serif);
+      letter-spacing: -.055em;
+      transform-origin: 0 0;
+    }
+    /* Each letter is cut out of ruled lines, which get wider until they close. "Fin" has the ink
+       of business and "tech" that of technology. Bilinguals speak both. */
+    .fb-opening :is(span, em) {
+      --colour: var(--text);
+      --inks: linear-gradient(90deg, var(--ink-business) 39%, var(--ink-tech) 45%);
+      --from: 90deg;
+      position: relative;
+      display: inline-block;
+      padding: .2em .14em;
+      margin: -.2em -.14em;
+      -webkit-mask-image: linear-gradient(var(--from), #000 calc(var(--cut) - 34%), transparent var(--cut));
+      mask-image: linear-gradient(var(--from), #000 calc(var(--cut) - 34%), transparent var(--cut));
+      animation: fb-cut 1s cubic-bezier(.3, .1, .3, 1) .1s both;
+    }
+    .fb-opening em {
+      --colour: var(--accent);
+      --inks: repeating-linear-gradient(176deg, var(--ink-tech) 0 3px, var(--ink-business) 3px 6px);
+      --from: 270deg;
+    }
+    .fb-opening b {
+      font-weight: inherit;
+      padding: .2em .14em;
+      margin: -.2em -.14em;
+      color: transparent;
+      background:
+        linear-gradient(color-mix(in srgb, var(--colour) var(--fill), transparent) 0 0),
+        repeating-linear-gradient(176deg, transparent 0 calc(var(--tone) * 3px), var(--bg) calc(var(--tone) * 3px + .4px) 3px),
+        var(--inks);
+      -webkit-background-clip: text;
+      background-clip: text;
+      animation: fb-print 1.7s cubic-bezier(.3, .1, .3, 1) .1s both;
+    }
+    /* Around the letters the pattern leaves the paper blank, as on a banknote. */
+    .fb-opening :is(span, em)::before {
+      content: attr(data-word);
+      position: absolute;
+      z-index: -1;
+      color: var(--bg);
+      -webkit-text-stroke: .2em var(--bg);
+      stroke-linejoin: round;
+      filter: blur(.045em);
+      opacity: .86;
+    }
+
+    /* The page waits, though screen readers and search have it all along. */
+    body > :is([data-amr-network], .fb-nav, .fb-tide, .amr-launcher, [data-holiday]) { opacity: 0 }
+    /* The scene lies over the whole window now, but the menu comes in above it. */
+    body > [data-amr-network] { position: relative; z-index: 1 }
+  }
+  html[data-act] {
+    /* Not quite 1: Chrome skips the part of a canvas that lies under something opaque, and then
+       can miss a strip at its other end. */
+    body > :is([data-amr-network], .fb-nav, .fb-tide, .amr-launcher, [data-holiday]) { opacity: .999; transition: opacity calc(var(--landing) * .6) calc(var(--landing) * .2) }
+  }
+  html[data-act] .fb-opening b { --fill: 100%; transition: --fill calc(var(--landing) * .7) }
+  html[data-act] .fb-opening :is(span, em)::before { opacity: 0; transition: opacity calc(var(--landing) * .7) }
+  html[data-act="hurry"] .fb-opening { opacity: 0; transition: opacity calc(var(--landing) * .5) }
+  /* Another value than above, or what is already under way would keep to its old, longer time. */
+  html[data-act="hurry"] body > :is([data-amr-network], .fb-nav, .fb-tide, .amr-launcher, [data-holiday]) { opacity: .998 }
+  html[data-opening] .fb-opening {
+    @media (max-width: 740px) and (max-aspect-ratio: 10/11), (max-width: 460px) {
+      p { top: min(72%, calc(100% - 2.2em)); font-size: clamp(48px, 14.6vw, 84px) }
+      em { display: table; margin-inline: auto }
+    }
+    @media (max-aspect-ratio: 10/11) {
+      p { top: 62% }
+    }
+    /* There the blank paper would get the colour of text. */
+    @media (forced-colors: active) {
+      :is(span, em)::before { content: none }
+    }
+  }
+}
+
+@keyframes fb-cut { from { --cut: 0% } to { --cut: 134% } }
+@keyframes fb-print { from { --tone: .08 } to { --tone: .84 } }
