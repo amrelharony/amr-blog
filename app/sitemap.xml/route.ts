@@ -1,3 +1,4 @@
+import { pilotSlugs } from "@/lib/episode-guide";
 import { CATEGORIES } from "@/lib/categories";
 import { SITE } from "@/lib/community";
 import { esc } from "@/lib/format";
@@ -44,6 +45,7 @@ export async function GET() {
     ...(series.size ? [entry(SITE + "/series")] : []),
     ...Array.from(series, name => entry(SITE + "/series/" + encodeURIComponent(name))),
     entry(SITE + "/podcast"),
+    ...Array.from(pilotSlugs.values(), slug => entry(SITE + "/podcast/" + slug)),
     reviewEntry(reviewLanguages.en),
     reviewEntry(reviewLanguages.ar),
     ...Array.from(years, year => entry(SITE + "/archive/" + year)),

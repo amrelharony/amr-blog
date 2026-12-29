@@ -24,7 +24,7 @@ it("sends the link to the address, and says what was asked for", async () => {
 it("speaks of the digest unless told otherwise", async () => {
   fetched.mockResolvedValue(new Response("{}"));
   await sendConfirmation("a@bank.example", "t");
-  expect(mail().html).toContain("biweekly digest");
+  expect(mail().html).toContain("digest on the 1st and 15th, only if there are new articles");
 });
 
 it("answers false when the email can't go out", async () => {

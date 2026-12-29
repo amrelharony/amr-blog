@@ -12,6 +12,23 @@ vi.mock("@/lib/embeddings", () => ({ embedText: vi.fn().mockResolvedValue([]) })
 vi.mock("@/lib/log", () => ({ logEvent: vi.fn() }));
 
 describe("Search API availability", () => {
+  it.each([
+    ["Bishoy Sawiris", "/podcast/bishoy-sawiris"],
+    ["Hesham Abboud", "/podcast#episode-31"],
+    ["review capacity", "/review-capacity"],
+    ["payment disputes", "/review-capacity"],
+    ["مراجعة المدفوعات", "/ar/review-capacity"],
+  ])("ranks %s even with no indexed articles", async (term, href) => {
+    vi.mocked(searchArticles).mockResolvedValueOnce([]);
+    const response = await GET(new NextRequest("https://example.org/api/search?q=" + encodeURIComponent(term)));
+    expect((await response.json()).guides[0].href).toBe(href);
+  });
+
+  it("preserves the short query health check", async () => {
+    const response = await GET(new NextRequest("https://example.org/api/search?q=a"));
+    expect(await response.json()).toEqual({ articles: [], thoughts: [], tags: [] });
+  });
+
   it("signals an upstream failure so the feed uses its local filter", async () => {
     vi.mocked(searchArticles).mockRejectedValueOnce(new Error("upstream timeout"));
     const response = await GET(new NextRequest("https://example.org/api/search?q=bank"));

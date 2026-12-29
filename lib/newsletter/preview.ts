@@ -5,7 +5,7 @@ import { bulletinHTML, rpc, rpcAll, type BulletinArticle, type Subscriber } from
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://fintechbilinguals.amrelharony.com";
 // The same words as in lib/newsletter/send.ts; preview.test.ts holds the two together.
 export const FROM = "Amr Elharony <noreply@updates.amrelharony.com>";
-export const bulletinSubject = (articles: number) => `${articles} New Article${articles !== 1 ? "s" : ""} — Biweekly Digest`;
+export const bulletinSubject = (articles: number) => `${articles} New Article${articles !== 1 ? "s" : ""} — Fintech Bilinguals Digest`;
 
 export interface BulletinPreview {
   html: string;

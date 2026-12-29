@@ -167,7 +167,7 @@ export default function FeedSearch() {
 
   const terms = useMemo(() => queryTerms(q.trim()), [q]);
   const noHits =
-    res && res.articles.length === 0 && res.thoughts.length === 0 && res.tags.length === 0;
+    res && !res.guides?.length && res.articles.length === 0 && res.thoughts.length === 0 && res.tags.length === 0;
 
   return (
     <>
@@ -190,7 +190,18 @@ export default function FeedSearch() {
         active &&
         createPortal(
           <div className="lb-search-results" role="region" aria-label="Search results" aria-live="polite">
-            {loading && !res && <div className="lb-sr-status">SEARCHING… <span className="lb-search-spinner" aria-hidden="true" /></div>}
+            {loading && !res && <div className="lb-sr-status">SEARCHING…</div>}
+            {!!res?.guides?.length && (
+              <div className="lb-sr-group">
+                <div className="lb-sr-label">EPISODES &amp; CASES</div>
+                {res.guides.map(g => (
+                  <Link key={g.href} className="lb-search-result" href={g.href} lang={g.lang} dir={g.lang === "ar" ? "rtl" : "ltr"}>
+                    <div className="lb-sr-title">{g.title}</div>
+                    <div className="lb-sr-snippet">{g.detail}</div>
+                  </Link>
+                ))}
+              </div>
+            )}
             {res && res.articles.length > 0 && (
               <div className="lb-sr-group">
                 <div className="lb-sr-label">ARTICLES</div>

@@ -30,7 +30,7 @@ function page(title: string, body: string) {
 .card{max-width:440px;text-align:center;padding:48px 32px;border:1px solid rgba(255,255,255,.08);border-radius:16px;background:rgba(255,255,255,.03)}
 .icon{font-size:48px;margin-bottom:16px}.title{font-size:22px;font-weight:700;margin-bottom:8px}.sub{font-size:14px;color:#94a3b8;line-height:1.6;margin-bottom:24px}
 a.btn{display:inline-block;padding:12px 28px;background:#00e1ff;color:#0a0e17;font-weight:700;font-size:13px;text-decoration:none;border-radius:8px;letter-spacing:.5px;text-transform:uppercase}</style></head><body><div class="card">${body}</div></body></html>`,
-    { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+    { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } },
   );
 }
 // Bound every call, same as lib/newsletter/send.ts: an unbounded fetch lets a hung
@@ -84,6 +84,12 @@ export async function GET(req: NextRequest) {
   // twice. The database answers false then, but the subscription is fine.
   if (!confirmationSucceeded(res.ok, body) && !(await alreadyConfirmed(token as string))) {
     return page("Invalid or Expired", `<div class="icon">⚠️</div><div class="title">Invalid or Expired Link</div><div class="sub">This confirmation link may have expired. Please subscribe again.</div><a class="btn" href="${SITE}">Subscribe Again</a>`);
+  }
+  // Count the state change only. Neither a visit nor an already-used link
+  // counts. Never include a token, email address or request metadata.
+  if (res.ok && body === true && req.headers.get("DNT") !== "1" && req.headers.get("Sec-GPC") !== "1"
+      && !/bot|crawler|spider|preview|scanner|headless/i.test(req.headers.get("user-agent") ?? "")) {
+    logEvent("newsletter.confirmed", {});
   }
   return page("Subscription Confirmed", `<div class="icon">✅</div><div class="title">You're In!</div><div class="sub">Your subscription is confirmed. New articles from Amr Elharony will come to your inbox.</div><a class="btn" href="${SITE}">Read Articles</a>`);
 }

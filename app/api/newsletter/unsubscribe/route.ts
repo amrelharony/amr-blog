@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   return page(
     "Confirm Unsubscribe",
     `<div class="icon">📭</div><div class="title">Unsubscribe?</div>
-     <div class="sub">Click below to stop receiving the biweekly newsletter from Amr Elharony.</div>
+     <div class="sub">Click below to stop receiving article updates from Amr Elharony.</div>
      <form method="POST" action="/api/newsletter/unsubscribe">
        <input type="hidden" name="token" value="${esc(token)}">
        <button class="btn" type="submit">Confirm Unsubscribe</button>
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({ p_token: token }),
     });
     if (!res.ok) throw new Error("rpc failed");
-    return page("Unsubscribed", `<div class="icon">👋</div><div class="title">You've Been Unsubscribed</div><div class="sub">Sorry to see you go. You'll no longer receive the biweekly newsletter from Amr Elharony.</div><a class="btn" href="${SITE}">Visit Fintech Bilinguals</a>`);
+    return page("Unsubscribed", `<div class="icon">👋</div><div class="title">You've Been Unsubscribed</div><div class="sub">Sorry to see you go. You'll no longer receive article updates from Amr Elharony.</div><a class="btn" href="${SITE}">Visit Fintech Bilinguals</a>`);
   } catch (e) {
     logEvent("newsletter.unsubscribe.failed", { message: e instanceof Error ? e.message : String(e) });
     return page("Error", `<div class="icon">⚠️</div><div class="title">Something went wrong</div><div class="sub">Please try again later.</div><a class="btn" href="${SITE}">Go to Fintech Bilinguals</a>`);

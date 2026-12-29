@@ -552,3 +552,20 @@ body[data-reading] > [data-holiday] { visibility: hidden }
   .rd-body, .lb-wrap.rd-page .lb-article-header { display: block; max-width: none }
   .rd-column > .lb-content > * { opacity: 1 !important }
 }
+
+@media screen and (max-width: 1099px) {
+  /* Keep the article helper in normal flow with its own focus target. */
+  .rd-trail { position: relative; inset: auto !important; height: auto; transition: none }
+  .rd-trail[data-on] { display: flex; gap: 14px; margin: 12px 0 78px }
+  .rd-trail:not([data-on]) { display: none }
+  .rd-trail > button { position: relative; flex: 0 0 48px; transform: none !important }
+  .rd-trail[data-on] i { translate: none }
+  .rd-trail-says { position: static; margin: 0; max-width: 100% }
+  .rd-trail-says .rd-aside-close { right: 8px; top: 8px }
+}
+
+.fb-decision { font-size: 17px; line-height: 1.65; color: var(--text); border-block: 1px solid var(--border); padding-block: 22px; margin-block: 32px }
+.fb-decision h2 { font: 400 clamp(26px, 4vw, 36px)/1.15 var(--fb-serif); margin: 26px 0 12px }
+.fb-decision a { color: var(--accent); text-decoration: underline; text-underline-offset: 4px }
+.fb-decision > a { display: block; padding-block: 9px; font-weight: 600 }
+.fb-decision > p:first-child { font-size: 15px }

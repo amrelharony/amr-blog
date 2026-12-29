@@ -10,9 +10,8 @@ import CommandPalette from "./CommandPalette";
 
 const sections = [
   ["/", "Articles"],
-  ["/thoughts", "Thoughts"],
-  ["/series", "Series"],
-  ["/library", "Library"],
+  ["/podcast", "Podcast"],
+  ["/review-capacity", "Cases"],
 ] as const;
 
 function CommunityNav({ pathname }: { pathname: string }) {
@@ -57,9 +56,9 @@ function CommunityNav({ pathname }: { pathname: string }) {
         <div id="fb-more" hidden={!open} onClick={(event) => {
           if ((event.target as Element).closest("a")) setOpen(false);
         }}>
-          <Link className="fb-compact" href="/series">Series</Link>
-          <Link className="fb-compact" href="/library">Library</Link>
-          <Link href="/podcast">Podcast</Link>
+          <Link href="/series">Series</Link>
+          <Link href="/library">Library</Link>
+          <Link href="/thoughts">Thoughts</Link>
           <Link href="/tags">Topics</Link>
           <Link href="/#trending">Most read</Link>
           <Link href="/archive">Archive</Link>
@@ -122,6 +121,7 @@ export default function SiteControls() {
       {ar ? <nav className="fb-nav fb-arabic" aria-label="تصفّح الموقع">
         <Link href="/" hrefLang="en">المقالات</Link>
         <Link href="/podcast" hrefLang="en">البودكاست</Link>
+        <Link href="/ar/review-capacity">حالات</Link>
         <a href="https://amrelharony.com/ar#speaking">اللقاءات</a>
         <a href="https://amrelharony.com/ar#invite">تواصل</a>
       </nav> : <CommunityNav key={pathname} pathname={pathname} />}

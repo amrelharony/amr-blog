@@ -93,12 +93,12 @@ export default async function SubscribersPage({ searchParams }: { searchParams: 
             ? (
               <div className="adm-stack">
                 <People people={list} tally={t} start={start} asked={asked} email={readSettings().email} />
-                {!line && <p className="su-foot">Readers sign up <a className="adm-link" href="/#:~:text=Biweekly%20Digest" target="_blank" rel="noopener">at the side of the front page</a>. What they get is under <Link className="adm-link" href="/admin/newsletter">Newsletter</Link>.</p>}
+                {!line && <p className="su-foot">Readers sign up <a className="adm-link" href="/#newsletter" target="_blank" rel="noopener">at the side of the front page</a>. What they get is under <Link className="adm-link" href="/admin/newsletter">Newsletter</Link>.</p>}
               </div>
             )
             : (
               <Card>
-                <Empty icon="people" title="The first reader will appear here" action={<a className={btn()} href="/#:~:text=Biweekly%20Digest" target="_blank" rel="noopener"><Icon name="out" size={18} />See the sign-up form</a>}>
+                <Empty icon="people" title="The first reader will appear here" action={<a className={btn()} href="/#newsletter" target="_blank" rel="noopener"><Icon name="out" size={18} />See the sign-up form</a>}>
                   Readers sign up at the side of the front page, with a work address and their job. They then confirm by email.
                 </Empty>
               </Card>

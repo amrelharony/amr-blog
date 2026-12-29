@@ -3,7 +3,7 @@ import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import CompanionBubble from "./CompanionBubble";
-import MascotChat from "./MascotChat";
+import dynamic from "next/dynamic";
 import type { Gesture } from "@/lib/companion/gestures";
 import type { Errand, ErrandOptions, Job } from "@/lib/companion/errands";
 import type { Thing } from "@/lib/companion/things";
@@ -96,6 +96,8 @@ declare global {
   }
 }
 
+const MascotChat = dynamic(() => import("./MascotChat"));
+
 export default function Mascot() {
   const pathname = usePathname();
   if (pathname.startsWith("/admin") || pathname.startsWith("/auth/")) return null;
@@ -103,7 +105,27 @@ export default function Mascot() {
 }
 
 function Assistant({ pathname }: { pathname: string }) {
-  const [ready, setReady] = useState(false);
+  const [loaded, setReady] = useState(false);
+  const [motion, setMotion] = useState(false);
+  const [wide, setWide] = useState(false);
+  const ready = loaded && motion && wide;
+
+  useEffect(() => {
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    const gutter = matchMedia("(min-width: 1460px) and (min-height: 520px)");
+    const check = () => {
+      const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+      setMotion(!reduce.matches && !connection?.saveData);
+      setWide(gutter.matches);
+    };
+    check();
+    reduce.addEventListener("change", check);
+    gutter.addEventListener("change", check);
+    return () => {
+      reduce.removeEventListener("change", check);
+      gutter.removeEventListener("change", check);
+    };
+  }, []);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [topic, setTopic] = useState<Topic | null>(null);
@@ -177,10 +199,11 @@ function Assistant({ pathname }: { pathname: string }) {
 
   return (
     <>
-      <Script src="/amr-sprite.js?v=fb-portrait-15" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />
+      {open && motion && <Script src="/amr-sprite.js?v=fb-portrait-15" strategy="afterInteractive" onReady={() => { setReady(true); window.dispatchEvent(new Event(READY)); }} />}
       <button
         lang="en" dir="ltr"
         className="amr-launcher"
+        data-still={!ready || undefined}
         ref={launcher}
         type="button"
         hidden={open || hidden}
@@ -201,7 +224,7 @@ function Assistant({ pathname }: { pathname: string }) {
         }}
         pathname={pathname}
         actor={actor}
-        ready={ready}
+        ready={loaded && motion}
         hidden={hidden}
         toggleHidden={toggleHidden}
         silent={silent}

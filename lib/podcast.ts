@@ -5,14 +5,14 @@ export function episodesFromFeed(xml: string) {
   const feed = parseFeed(xml);
   if (feed?.title !== community.name) return [];
   const seen = new Set<string>();
-  return feed.items.flatMap(({ title, link, pubDate }) => {
+  return feed.items.flatMap(({ title, link, pubDate, id }) => {
     if (!title || !link || !pubDate || !Number.isFinite(pubDate.getTime())) return [];
     // Only the show's own Spotify episode URLs, never HTML or external embeds.
     if (!/^https:\/\/(?:podcasters|creators)\.spotify\.com\/pod\/(?:show|profile)\/amrelharony\/episodes\/[^/?#]+$/.test(link)
         && !/^https:\/\/open\.spotify\.com\/episode\/[a-zA-Z0-9]+$/.test(link)) return [];
     if (seen.has(link)) return [];
     seen.add(link);
-    return [{ title, url: link, date: pubDate.toISOString().slice(0, 10) }];
+    return [{ title, url: link, ...(id ? { guid: id } : {}), date: pubDate.toISOString().slice(0, 10) }];
   });
 }
 

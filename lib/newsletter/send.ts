@@ -174,7 +174,7 @@ export async function runBulletinSend(): Promise<{ status: number; result: Bulle
     mail: {
       from: "Amr Elharony <noreply@updates.amrelharony.com>",
       to: [sub.email],
-      subject: `${articles.length} New Article${articles.length !== 1 ? "s" : ""} — Biweekly Digest`,
+      subject: `${articles.length} New Article${articles.length !== 1 ? "s" : ""} — Fintech Bilinguals Digest`,
       html: bulletinHTML(articles, `${SITE}/api/newsletter/unsubscribe?token=${encodeURIComponent(sub.unsubscribe_token)}`),
     },
     key: `digest/${logId}/${sub.unsubscribe_token}`,
