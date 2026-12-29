@@ -128,7 +128,8 @@ export const buttons: Group = {
       window.clearTimeout(still);
       if (seat && Math.abs(scrollY - seat.y) > MOVED) free();
       still = way.later(SETTLED - SOON, () => {
-        if (document.hidden || !way.turns.free("land", 180)) return;
+        // Where there is no page he looks under the picture first (cards.ts).
+        if (document.hidden || !way.turns.free("land", 180) || document.querySelector("main .fb-plate-lost")) return;
         way.soon("land");
         const look = (tries: number) => {
           if (document.hidden) return;
