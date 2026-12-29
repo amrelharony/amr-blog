@@ -1,7 +1,4 @@
 import type { Metadata } from "next";
-import { reviewOf, reviewed } from "@/lib/reviewed-articles";
-import { chapterHref } from "@/lib/banking-decisions";
-import { episodeGuide, guideHref, episodeId } from "@/lib/episode-guide";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { author, articles, community, publisher, SITE as siteUrl } from "@/lib/community";
@@ -57,8 +54,7 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  const original = await getArticleBySlug(slug);
-  const a = reviewed(original);
+  const a = await getArticleBySlug(slug);
   if (!a) return { title: "Not found", robots: { index: false } };
   const description = a.excerpt || a.title;
   return {
@@ -91,11 +87,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function ArticlePage({ params }: Params) {
   const { slug } = await params;
-  const original = await getArticleBySlug(slug);
-  const a = reviewed(original);
-  if (!a || !original) notFound();
-  const check = reviewOf(original);
-  const guest = check && episodeGuide.find(g => g.number === check.decision.number);
+  const a = await getArticleBySlug(slug);
+  if (!a) notFound();
 
   const { html: text, items } = outline(renderArticleHtml(a.content));
   const html = illustrate(explain(text), a.slug);
@@ -127,7 +120,6 @@ export default async function ArticlePage({ params }: Params) {
     headline: a.title,
     description: a.excerpt || a.title,
     datePublished: a.created_at,
-    ...(check ? { dateModified: "2026-12-29", citation: check.revision.url } : {}),
     inLanguage: "en",
     wordCount: words,
     ...(a.tldr ? { abstract: a.tldr } : {}),
@@ -191,7 +183,6 @@ export default async function ArticlePage({ params }: Params) {
             <div className="lb-article-meta lb-reveal">
               <span>By <a href={author.url} rel="author">{author.name}</a></span>
               <time dateTime={isoDate(a.created_at)}>{fmtDate(a.created_at)}</time>
-              {check && <span>Checked <time dateTime="2026-12-29">29 December 2026</time></span>}
               <span>{readingTime(a.content)}</span>
               <ArticleViews milestone={viewMilestone(a.views)} />
             </div>
@@ -240,19 +231,6 @@ export default async function ArticlePage({ params }: Params) {
             className="lb-content has-dropcap"
             dangerouslySetInnerHTML={{ __html: html }}
           />
-          {check && guest && (
-            <section className="fb-decision" aria-labelledby="decision">
-              <p>Source · <a href={check.revision.url}>{check.revision.source} ↗</a></p>
-              <h2 id="decision">Make a decision</h2>
-              <p>{check.decision.exercise}</p>
-              <Link href={guideHref(guest.number) + "#decision"} data-ae-content={episodeId(guest.number)} data-ae-action="started">
-                Try the exercise from the {guest.guest} episode →
-              </Link>
-              <a href={chapterHref(check.decision.chapter)} data-ae-content={"chapter-" + check.decision.chapter}>
-                Chapter {check.decision.chapter} · {check.decision.subject} ↗
-              </a>
-            </section>
-          )}
           <Vignettes slug={a.slug} />
 
           {a.pdf_url && <PdfViewer url={a.pdf_url} name={a.pdf_name} />}

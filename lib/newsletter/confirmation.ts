@@ -37,7 +37,7 @@ function confirmEmail(confirmUrl: string, frequency: Signup["frequency"]) {
   const what =
     frequency === "instant"
       ? "an email for every new article from <strong style=\"color:#cbd5e1\">Amr Elharony</strong>"
-      : "<strong style=\"color:#cbd5e1\">Amr Elharony's</strong> digest on the 1st and 15th, only if there are new articles";
+      : "<strong style=\"color:#cbd5e1\">Amr Elharony's</strong> biweekly digest";
   const sans = "'Inter',system-ui,-apple-system,sans-serif";
   const mono = "'JetBrains Mono',monospace";
   return `<!DOCTYPE html><html><head><meta charset="utf-8"></head>

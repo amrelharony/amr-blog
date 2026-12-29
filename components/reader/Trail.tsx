@@ -78,7 +78,6 @@ export default function Trail({ ref, inText, section, items, parts, points, list
   const him = useRef<HTMLButtonElement>(null);
   const picture = useRef<HTMLElement>(null);
   const [here, setHere] = useState(false);
-  const [asked, setAsked] = useState(false);
   /** Standing up, and not only looking over the edge. */
   const [up, setUp] = useState(false);
   const [tag, setTag] = useState("");
@@ -101,18 +100,11 @@ export default function Trail({ ref, inText, section, items, parts, points, list
       setHere(narrow.matches && !away && !connection?.saveData);
     };
     check();
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => {
-      state.current.still = reduced.matches;
-      if (reduced.matches) setAsked(false);
-    };
-    update();
-    reduced.addEventListener("change", update);
+    state.current.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     narrow.addEventListener("change", check);
     // The chat, where he can be hidden and called back, covers the page.
     window.addEventListener("amr:hidden", check);
     return () => {
-      reduced.removeEventListener("change", update);
       narrow.removeEventListener("change", check);
       window.removeEventListener("amr:hidden", check);
     };
@@ -173,7 +165,7 @@ export default function Trail({ ref, inText, section, items, parts, points, list
   // One small picture of him until he can move, or for good where the browser can't do it.
   useEffect(() => {
     const box = picture.current;
-    if (!asked || !here || !inText || !box || state.current.still) return;
+    if (!here || !inText || !box || state.current.still) return;
     let gone = false;
     const canvas = document.createElement("canvas");
     void (import(/* webpackIgnore: true */ /* turbopackIgnore: true */ ENGINE) as Promise<Engine>).then(async (engine) => {
@@ -196,7 +188,7 @@ export default function Trail({ ref, inText, section, items, parts, points, list
       canvas.remove();
       delete box.dataset.live;
     };
-  }, [asked, here, inText, play]);
+  }, [here, inText, play]);
 
   // His eyes go where the thumb was.
   useEffect(() => {
@@ -211,7 +203,7 @@ export default function Trail({ ref, inText, section, items, parts, points, list
 
   useImperativeHandle(ref, () => ({
     move(share) {
-      if (!him.current || !asked || state.current.still) return;
+      if (!him.current) return;
       const now = performance.now(), { current: his } = state;
       his.x = MARGIN + share * (innerWidth - WIDTH - MARGIN * 2);
       him.current.style.transform = `translateX(${his.x.toFixed(1)}px)`;
@@ -238,7 +230,7 @@ export default function Trail({ ref, inText, section, items, parts, points, list
         play(ran ? "hot" : rest.current);
       }, 170);
     },
-  }), [asked, play, rise]);
+  }), [play, rise]);
 
   useEffect(() => {
     if (!here || !inText) return;
@@ -312,7 +304,6 @@ export default function Trail({ ref, inText, section, items, parts, points, list
   }, [says, play]);
 
   function press() {
-    if (!state.current.still) setAsked(true);
     // Someone who stops the page with a finger on him wants an answer, and not a walk that ends.
     window.clearTimeout(timers.current.stop);
     state.current.moving = false;

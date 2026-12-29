@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useState } from "react";
 import { tell } from "@/lib/companion/signals";
 import { DotFigure } from "./Exhibit";
@@ -30,8 +29,6 @@ export default function NewsletterSignup() {
         setStatus({ t: "You're already subscribed. 🎉", err: false });
         return;
       }
-      if (answer?.ok !== true) throw new Error("Please try again in a moment.");
-      document.dispatchEvent(new CustomEvent("ae:outcome", { detail: { action: "requested", content: "newsletter" } }));
       setStatus({ t: "Almost there — check your inbox to confirm. 📬", err: false });
       setSent((n) => n + 1);
       tell({ type: "subscribed" });
@@ -45,20 +42,12 @@ export default function NewsletterSignup() {
   };
 
   return (
-    <div id="newsletter" className="lb-newsletter lb-reveal">
+    <div className="lb-newsletter lb-reveal">
       <DotFigure className="fb-plate-letter" seed="newsletter" motif="letter" sent={sent} />
       <div className="lb-newsletter-title">Fintech Bilinguals by email</div>
       <div className="lb-newsletter-sub">
-        The digest goes out on the 1st and 15th, only when there are new articles. Or choose an email for each new article.
+        Get new articles on banking, technology and agile delivery every two weeks or as they appear.
       </div>
-      <details className="fb-sample">
-        <summary>Preview a sample issue</summary>
-        <p>One article from the archive</p>
-        <Link prefetch={false} href="/p/how-credit-card-companies-use-big-data-to-detect-fraud">
-          How Credit Card Companies Use Big Data to Detect Fraud
-        </Link>
-        <p>Two card payments look identical. Which record tells you whether a customer paid twice?</p>
-      </details>
       <form className="lb-newsletter-form" onSubmit={submit}>
         <label htmlFor="newsletter-email">Email address</label>
         <input id="newsletter-email" type="email" required maxLength={254} aria-describedby="newsletter-privacy"
@@ -72,7 +61,7 @@ export default function NewsletterSignup() {
               checked={frequency === "digest"}
               onChange={() => setFrequency("digest")}
             />
-            Digest on the 1st and 15th
+            📬 Biweekly digest
           </label>
           <label>
             <input
@@ -81,7 +70,7 @@ export default function NewsletterSignup() {
               checked={frequency === "instant"}
               onChange={() => setFrequency("instant")}
             />
-            Every new article
+            ⚡ Every new article
           </label>
         </fieldset>
         <p className="lb-newsletter-sub" id="newsletter-privacy">

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useCallback, useEffect, useState } from "react";
+import { startTransition, useCallback, useState } from "react";
 import { tagWeight, type ArchiveRow, type TagCount } from "@/lib/archive";
 
 // Keep real anchors in the initial HTML. Grouping the interactive links lets
@@ -9,7 +9,7 @@ import { tagWeight, type ArchiveRow, type TagCount } from "@/lib/archive";
 // for thousands of items in the page and every cached RSC payload. Scrolling
 // long lists must not start rendering hundreds of unread articles or topics.
 function TagCloud({ counts }: { counts: TagCount[] }) {
-  const max = Math.max(1, ...counts.map(t => t.count));
+  const max = counts[0]?.count ?? 1;
   return counts.map(({ tag, count }) => (
     <Link
       key={tag}
@@ -23,18 +23,13 @@ function TagCloud({ counts }: { counts: TagCount[] }) {
   ));
 }
 
-type Topics = {
+export function TopicLinks({ shared, direct }: {
   shared: TagCount[];
   direct: { slug: string; label: string }[];
-};
-
-export function TopicLinks({ shared, direct, fetchAll }: Topics & { fetchAll?: boolean }) {
-  const [all, setAll] = useState<Topics | null>(null);
-  const [failed, setFailed] = useState(false);
+}) {
   const [query, setQuery] = useState("");
   const filter = useCallback((text: string) => {
     const value = text.trim().toLowerCase();
-    if (!value) setFailed(false);
     startTransition(() => setQuery(value));
   }, []);
   // The search box can accept typing before React hydrates the long directory.
@@ -42,19 +37,6 @@ export function TopicLinks({ shared, direct, fetchAll }: Topics & { fetchAll?: b
   const syncInput = useCallback((input: HTMLInputElement | null) => {
     if (input?.value) filter(input.value);
   }, [filter]);
-  const needsTopics = !!(fetchAll && query && !all);
-  useEffect(() => {
-    if (!needsTopics) return;
-    const controller = new AbortController();
-    fetch("/api/topics", { signal: controller.signal })
-      .then(async res => {
-        if (!res.ok) throw new Error();
-        setAll(await res.json());
-      })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => controller.abort();
-  }, [needsTopics]);
-  if (all && query) ({ shared, direct } = all);
   const groups = query ? shared.filter(t => t.tag.toLowerCase().includes(query)) : shared;
   const articles = query ? direct.filter(a => a.label.toLowerCase().includes(query)) : direct;
   const matches = groups.length + articles.length;
@@ -71,7 +53,7 @@ export function TopicLinks({ shared, direct, fetchAll }: Topics & { fetchAll?: b
           onChange={event => filter(event.currentTarget.value)}
         />
         <span role="status">
-          {needsTopics ? (failed ? "Use the letter links above or clear the field and try again." : "Looking up topics…") : query && (matches ? `${matches} matching ${matches === 1 ? "link" : "links"}` : "No matches. Try a shorter search.")}
+          {query && (matches ? `${matches} matching ${matches === 1 ? "link" : "links"}` : "No matches. Try a shorter search.")}
         </span>
       </div>
       {groups.length > 0 && (

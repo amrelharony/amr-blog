@@ -6,8 +6,8 @@ import { Exhibit } from "@/components/Exhibit";
 import SearchPageClient from "@/components/SearchPageClient";
 
 export const metadata: Metadata = {
-  ...collectionMetadata("/search", "Search guests, cases and articles",
-    "Find podcast guests, banking cases, articles and short notes by Amr Elharony."),
+  ...collectionMetadata("/search", "Search articles and notes",
+    "Search Amr Elharony’s articles and short notes on banking, technology and agile delivery."),
   robots: { index: false, follow: true },
 };
 

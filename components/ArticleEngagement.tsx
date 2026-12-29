@@ -1,7 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
-import { canReportReading } from "@/lib/reading-reports";
 import { ensureAnonSession } from "@/lib/supabase/anon";
 import { tell } from "@/lib/companion/signals";
 import Engraving from "./Engraving";
@@ -129,7 +128,6 @@ export default function ArticleEngagement({
 
   // view increment, once per session
   useEffect(() => {
-    if (!canReportReading()) return;
     const key = "_lb_viewed_" + slug;
     try {
       if (sessionStorage.getItem(key)) return;

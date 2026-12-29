@@ -23,17 +23,7 @@ export interface SearchResultThought {
   created_at: string;
 }
 
-export interface GuideHit {
-  type: "episode" | "case";
-  title: string;
-  detail: string;
-  href: string;
-  label: string;
-  lang: "en" | "ar";
-}
-
 export interface SearchResponse {
-  guides?: GuideHit[];
   articles: SearchResultArticle[];
   thoughts: SearchResultThought[];
   tags: string[];

@@ -2,10 +2,9 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { author, community, podcast, preview, publisher, website } from "@/lib/community";
 import { getEpisodes } from "@/lib/podcast";
-import NewsletterSignup from "@/components/NewsletterSignup";
 import Conversation from "@/components/Conversation";
 import EpisodeList from "./EpisodeList";
-import { episodeGuide, guideFor, guideHref, pilotSlugs } from "@/lib/episode-guide";
+import { episodeGuide } from "@/lib/episode-guide";
 import styles from "./podcast.module.css";
 
 export const revalidate = 86400;
@@ -27,13 +26,10 @@ export default async function PodcastPage() {
     "@context": "https://schema.org",
     "@graph": [author, publisher, website, {
       ...podcast,
-      episode: episodes.map(e => {
-        const guide = guideFor(e);
-        return {
-        "@type": "PodcastEpisode", name: e.title, datePublished: e.date,
-        url: guide && pilotSlugs.has(guide.number) ? community.url.slice(0,-1) + guideHref(guide.number) : e.url,
+      episode: episodes.map(e => ({
+        "@type": "PodcastEpisode", name: e.title, url: e.url, datePublished: e.date,
         partOfSeries: { "@id": podcast["@id"] }, creator: { "@id": author["@id"] },
-      }; }),
+      })),
     }, {
       "@type": "WebPage", name: title, description, url: community.podcast,
       isPartOf: { "@id": website["@id"] }, mainEntity: { "@id": podcast["@id"] },
@@ -56,13 +52,7 @@ export default async function PodcastPage() {
         <Conversation className={styles.wave} host />
       </header>
       <section id="conversations">
-        <h2>Three banking decisions to practise</h2>
-        <nav aria-label="Episode guides">
-          {episodeGuide.filter(g => pilotSlugs.has(g.number)).map(g =>
-            <Link key={g.guid} href={guideHref(g.number)} data-ae-content={"episode-" + g.number}>{g.guest} · {g.topic}</Link>
-          )}
-        </nav>
-        <h2 style={{ marginTop: 36 }}>Two conversations to start with</h2>
+        <h2>Two conversations to start with</h2>
         <div className={styles.picks}>
           <article>
             <h3>Is your data ready for AI?</h3>
@@ -98,7 +88,6 @@ export default async function PodcastPage() {
           <a href={community.companyLinkedin}>Fintech Bilinguals on LinkedIn</a>
         </nav>
       </section>
-      <NewsletterSignup />
     </main>
   );
 }

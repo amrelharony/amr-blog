@@ -4,7 +4,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAllPublishedForArchive } from "@/lib/queries/articles";
 import { articlesInYear, groupByMonth, groupByYear } from "@/lib/archive";
-import { directorySize } from "@/lib/directory";
 import { fmtDate } from "@/lib/format";
 import ArchiveCity from "@/components/ArchiveCity";
 import { ArchiveLinks } from "@/components/DiscoveryLinks";
@@ -79,12 +78,7 @@ export default async function ArchiveYearPage({ params }: Params) {
         {[...months.entries()].map(([month, list]) => (
           <section key={month} id={month.toLowerCase()} className="lb-archive-month">
             <h2 className="lb-archive-month-title">{month}</h2>
-            {articles.length > directorySize ? (
-              <Link prefetch={false} className="lb-tag-cloud-chip"
-                href={`/archive/${year}/${String(new Date(list[0].created_at).getUTCMonth() + 1).padStart(2, "0")}`}>
-                {month} {year} · {list.length} {list.length === 1 ? "article" : "articles"} →
-              </Link>
-            ) : <ArchiveLinks rows={list.map(({ slug, title, created_at }) => ({ slug, title, created_at, date: fmtDate(created_at) }))} />}
+            <ArchiveLinks rows={list.map(({ slug, title, created_at }) => ({ slug, title, created_at, date: fmtDate(created_at) }))} />
           </section>
         ))}
       </main>

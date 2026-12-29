@@ -248,7 +248,7 @@ html[dir=rtl] .fb-arabic { justify-content: space-between; flex-wrap: wrap; gap:
   .fb-nav > .sc-btn { padding: 0 }
 }
 @media (max-width: 540px) {
-  .fb-search-label { display: none }
+  .fb-links a:nth-child(n+3), .fb-search-label { display: none }
   .fb-nav .fb-compact { display: flex }
   #fb-more { left: auto; right: -20px }
 }
@@ -390,13 +390,3 @@ html[dir=rtl] .fb-arabic { justify-content: space-between; flex-wrap: wrap; gap:
 .thoughts-page .blog-search-icon { color: var(--sub); left: 14px; font-size: 14px }
 .thoughts-page .blog-search::placeholder { color: var(--sub); opacity: 1 }
 .thoughts-page .blog-empty { font: 400 16px/1.5 Inter,system-ui,sans-serif; color: var(--sub) }
-
-@media(max-width:380px) {
-  .fb-nav { gap: 9px; font-size: 13px; padding-inline: 10px }
-}
-
-.fb-sample { margin: 14px 0; font-size: 14px; line-height: 1.6; text-align: start; color: var(--text) }
-.fb-sample summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 8px 0 }
-.fb-sample a { text-decoration: underline; text-underline-offset: 3px }
-.lb-wrap .lb-article .lb-article-meta :is(a,span,time), .lb-wrap .lb-article .lb-tldr-label { color: var(--text); opacity: 1 }
-.lb-wrap .lb-article .lb-tldr { background: var(--bg2) }

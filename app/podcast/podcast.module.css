@@ -40,8 +40,3 @@
   .show nav, .list { padding-inline-end: 50px }
   .picks article { padding: 18px }
 }
-
-.runtime { color: var(--sub); font-size: 14px; font-variant-numeric: tabular-nums }
-.marks { margin: 18px 0; padding: 0; list-style: none }
-.marks li { display: grid; grid-template-columns: 5em 1fr; padding-block: 14px; border-bottom: 1px solid var(--border); line-height: 1.6 }
-.marks time { color: var(--accent); font-variant-numeric: tabular-nums }

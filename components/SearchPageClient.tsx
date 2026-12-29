@@ -77,28 +77,26 @@ export default function SearchPageClient() {
     return list.filter((a) => a.tags.includes(tagFilter));
   }, [res, tagFilter]);
 
-  const guides = tagFilter ? [] : res?.guides ?? [];
-  const destinations = [...guides.map(g => g.href), ...articles.map(a => "/p/" + a.slug)];
   const terms = useMemo(() => queryTerms(q), [q]);
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (destinations.length === 0) return;
+    if (articles.length === 0) return;
     const move = (to: number) => {
       e.preventDefault();
       setActiveIdx(to);
       listRef.current?.children[to]?.scrollIntoView({ block: "nearest" });
     };
-    if (e.key === "ArrowDown") move(Math.min(activeIdx + 1, destinations.length - 1));
+    if (e.key === "ArrowDown") move(Math.min(activeIdx + 1, articles.length - 1));
     else if (e.key === "ArrowUp") move(Math.max(activeIdx - 1, -1));
     // Anywhere else Enter belongs to the button or link that has the keyboard.
     else if (e.key === "Enter" && activeIdx >= 0 && e.target === inputRef.current) {
       e.preventDefault();
-      router.push(destinations[activeIdx]);
+      router.push(`/p/${articles[activeIdx].slug}`);
     }
   }
 
   const showEmpty =
-    !loading && q.trim().length >= MIN_SEARCH_QUERY && res && !guides.length && articles.length === 0 && (tagFilter || !res.thoughts.length);
+    !loading && q.trim().length >= MIN_SEARCH_QUERY && res && articles.length === 0 && (tagFilter || !res.thoughts.length);
 
   return (
     <div className="lb-search-page" onKeyDown={onKeyDown}>
@@ -110,7 +108,7 @@ export default function SearchPageClient() {
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search articles, cases or guests…"
+          placeholder="Search articles and thoughts…"
           aria-label="Search query"
           autoComplete="off"
         />
@@ -158,23 +156,14 @@ export default function SearchPageClient() {
         </div>
       )}
 
-      <div ref={listRef} className="lb-search-results" role="region" aria-live="polite" aria-label="Search results">
-        {guides.map((g, i) => (
-          <Link key={g.href} href={g.href} dir={g.lang === "ar" ? "rtl" : "ltr"} lang={g.lang}
-            className={"lb-search-hit" + (i === activeIdx ? " active" : "")}
-            onMouseMove={(e) => { if (e.movementX || e.movementY) setActiveIdx(i); }}>
-            <Engraving seed={g.href} />
-            <div className="lb-search-hit-meta">{g.label}</div>
-            <div className="lb-search-hit-title">{g.title}</div>
-            <p className="lb-search-hit-snippet">{g.detail}</p>
-          </Link>
-        ))}
+      <div ref={listRef} className="lb-search-results" role="list" aria-label="Search results">
         {articles.map((a, i) => (
           <Link
             key={a.slug}
+            role="listitem"
             href={`/p/${a.slug}`}
-            className={"lb-search-hit" + (guides.length + i === activeIdx ? " active" : "")}
-            onMouseMove={(e) => { if (e.movementX || e.movementY) setActiveIdx(guides.length + i); }}
+            className={"lb-search-hit" + (i === activeIdx ? " active" : "")}
+            onMouseMove={(e) => { if (e.movementX || e.movementY) setActiveIdx(i); }}
           >
             <Engraving seed={a.slug} />
             <div className="lb-search-hit-title">{highlight(a.title, terms)}</div>

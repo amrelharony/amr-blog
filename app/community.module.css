@@ -329,21 +329,3 @@
   }
   .columns main :global(.lb-card-v2:not(:first-child) .lb-card-v2-body) { min-width: 0 }
 }
-
-.episodeDate { color: #f8deb5; font: 600 13px/1.5 Inter, system-ui, sans-serif; margin-bottom: 5px }
-.reading, .latest { color: var(--text); font: 500 15px/1.55 Inter, system-ui, sans-serif }
-.reading { margin-top: 18px }
-.reading a { color: var(--accent); font-weight: 600; text-underline-offset: 4px }
-.reading a:hover { text-decoration: underline }
-.latest { margin: 0 0 14px }
-.podcast h2 { max-width: 26ch; text-wrap: balance }
-@media (max-width: 740px) {
-  .ring { height: 105px }
-  .scene { --tall: 220px }
-  .lead { padding-block: 32px 22px }
-  .links, .explore { padding-inline: 0 }
-  .categories, .browse :global(.lb-search-wrap) { margin-inline: 0 }
-  .podcast { padding-inline: 16px }
-  .episodeDate { font-size: 12px }
-  .reading { font-size: 14px }
-}

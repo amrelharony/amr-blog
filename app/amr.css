@@ -555,26 +555,3 @@ html:has(.amr-chat[open]), body:has(.amr-chat[open]) { overflow: hidden; overscr
   .amr-guide, .amr-guide-says, .amr-guide .amr-guide-host, .amr-launcher .amr-figure { animation: none !important; transition: none }
 }
 @media print { .amr-guide { display: none !important } }
-
-/* The portrait stays in the margin only if that margin is wider than the
-   launcher. On small screens it occupies its own place after navigation. */
-.amr-launcher[data-still], .amr-host:empty {
-  background: url("/amr-live/poster.webp?v=fb-portrait-15") center / contain no-repeat;
-}
-@media (max-width:1459px), (max-height:519px) {
-  body .amr-launcher:not([hidden]) {
-    display: flex; align-items: center; position: relative; z-index: 990;
-    width: fit-content; min-width: 112px; height: 44px; min-height: 44px;
-    margin: 0 max(16px, (100vw - 1200px) / 2) 0 auto;
-    padding: 0 12px 0 42px; inset: auto !important;
-    border: 1px solid var(--border); border-radius: 24px;
-    background-position: 8px center; background-color: var(--bg2);
-    color: var(--text);
-  }
-  html[dir=rtl] body .amr-launcher:not([hidden]) { margin: 0 auto 0 max(16px, (100vw - 1200px) / 2) }
-  .amr-launcher .amr-label { position: static; transform: none; font-size: 14px; background: none; border: 0; padding: 0; box-shadow: none }
-}
-@media (min-width:620px) and (max-width:1459px) {
-  body:has(.amr-launcher:not([hidden])) .fb-nav { padding-inline-end: 155px }
-  body .fb-nav ~ .amr-launcher:not([hidden]) { margin-block: -50px 6px; z-index: 1000 }
-}

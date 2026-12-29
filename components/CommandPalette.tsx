@@ -107,8 +107,6 @@ export default function CommandPalette() {
     const ql = query.trim().toLowerCase();
     const allCommands: Item[] = [
       { id: "nav-home", icon: "fa-house", label: "Home", action: { kind: "push", href: "/" } },
-      { id: "nav-podcast", icon: "fa-podcast", label: "Podcast guests", action: { kind: "push", href: "/podcast" } },
-      { id: "nav-case", icon: "fa-book-open", label: "Banking case", action: { kind: "push", href: "/review-capacity" } },
       { id: "nav-thoughts", icon: "fa-comment-dots", label: "Thoughts", action: { kind: "push", href: "/thoughts" } },
       { id: "nav-search", icon: "fa-magnifying-glass", label: "Search page", action: { kind: "push", href: "/search" } },
       { id: "nav-archive", icon: "fa-box-archive", label: "Archive", action: { kind: "push", href: "/archive" } },
@@ -142,17 +140,6 @@ export default function CommandPalette() {
     })).filter((c) => !ql || c.label.toLowerCase().includes(ql));
 
     const out: Section[] = [];
-    if (res?.guides?.length) {
-      out.push({
-        label: "EPISODES & CASES",
-        items: res.guides.map(g => ({
-          id: g.href,
-          icon: g.type === "episode" ? "fa-podcast" : "fa-book-open",
-          label: g.title, hint: g.detail,
-          action: { kind: "push", href: g.href },
-        })),
-      });
-    }
     if (commands.length) out.push({ label: "COMMANDS", items: commands });
     if (categoryItems.length) out.push({ label: "CATEGORIES", items: categoryItems });
     if (res?.articles.length) {
@@ -280,7 +267,7 @@ export default function CommandPalette() {
   const noHits = searching && res !== null && sections.length === 0;
   const event: ToolEvent | null = themed ? { tool: "palette", did: themed }
     : noHits ? { tool: "palette", did: "nothing" }
-    : searching && (res?.articles.length || res?.guides?.length) ? { tool: "palette", did: "found" }
+    : searching && res?.articles.length ? { tool: "palette", did: "found" }
     : query.trim() ? { tool: "palette", did: "typing", query } : null;
 
   return (
@@ -320,7 +307,7 @@ export default function CommandPalette() {
                     ref={inputRef}
                     className="cp-input"
                     type="text"
-                    placeholder="Search guests, cases or articles…"
+                    placeholder="Search articles, thoughts, commands…"
                     value={query}
                     onChange={(e) => {
                       setQuery(e.target.value);

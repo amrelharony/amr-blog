@@ -12,9 +12,6 @@ export function revalidateListings(): void {
   }
   revalidatePath("/category/[category]", "page");
   revalidatePath("/archive/[year]", "page");
-  revalidatePath("/archive/[year]/[month]/[[...rest]]", "page");
-  revalidatePath("/tags/[letter]/[[...rest]]", "page");
-  revalidatePath("/api/topics");
   revalidatePath("/series/[name]", "page");
   // Route handlers carry a "<route>/layout" derived tag, not "<route>/page".
   revalidatePath("/feed/category/[category]", "layout");

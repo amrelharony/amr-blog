@@ -50,7 +50,6 @@ export default function RootLayout({
         <ThemeManager />
         <link rel="stylesheet" href="/amr-network.css" />
         <SiteControls />
-        <Mascot />
         {/* React 19 hoists these <link> tags into <head>. */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
@@ -59,6 +58,7 @@ export default function RootLayout({
         <Tide />
         <PwaRegister />
         <HolidayEngine />
+        <Mascot />
         <Script src="/ae-outcomes.js" strategy="afterInteractive" />
     </Document>
   );

@@ -1,28 +1,19 @@
 import { parseFeed } from "htmlparser2";
-import { episodeGuide, guideFor } from "./episode-guide";
 import { community } from "./community";
 
 export function episodesFromFeed(xml: string) {
   const feed = parseFeed(xml);
   if (feed?.title !== community.name) return [];
   const seen = new Set<string>();
-  return feed.items.flatMap(({ title, link, pubDate, id }) => {
+  return feed.items.flatMap(({ title, link, pubDate }) => {
     if (!title || !link || !pubDate || !Number.isFinite(pubDate.getTime())) return [];
     // Only the show's own Spotify episode URLs, never HTML or external embeds.
     if (!/^https:\/\/(?:podcasters|creators)\.spotify\.com\/pod\/(?:show|profile)\/amrelharony\/episodes\/[^/?#]+$/.test(link)
         && !/^https:\/\/open\.spotify\.com\/episode\/[a-zA-Z0-9]+$/.test(link)) return [];
     if (seen.has(link)) return [];
     seen.add(link);
-    return [{ title, url: link, ...(id ? { guid: id } : {}), date: pubDate.toISOString().slice(0, 10) }];
+    return [{ title, url: link, date: pubDate.toISOString().slice(0, 10) }];
   });
-}
-
-export function withArchive(feed: ReturnType<typeof episodesFromFeed>) {
-  const known = new Set(feed.map(e => guideFor(e)?.guid));
-  const past = episodeGuide.filter(e => !known.has(e.guid)).map(({ guest, guid, date, url }) => ({
-    title: "Fintech Bilinguals with " + guest, guid, date, url,
-  }));
-  return [...feed, ...past].sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export async function getEpisodes() {
@@ -32,7 +23,7 @@ export async function getEpisodes() {
       signal: AbortSignal.timeout(5500),
     });
     const episodes = response.ok ? episodesFromFeed(await response.text()) : [];
-    if (episodes.length) return withArchive(episodes);
+    if (episodes.length) return episodes;
     throw new Error(`The podcast feed gave no episodes (HTTP ${response.status})`);
   } catch (error) {
     // A running site keeps the page it has, episodes included, when its refresh fails, and

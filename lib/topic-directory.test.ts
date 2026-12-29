@@ -1,4 +1,3 @@
-import { directorySize, directorySlice, topicPage } from "./directory";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import TagsPage from "@/app/tags/page";
@@ -53,7 +52,7 @@ describe("Topic directory", () => {
     expect(renderToStaticMarkup(await TagsPage())).toContain("No topics yet.");
   });
 
-  it("keeps all topics across paginated directories at archive scale", async () => {
+  it("retains every topic with only one direct link per article at archive scale", async () => {
     const articles = Array.from({ length: 3122 }, (_, i): TopicRow => ({
       slug: `article-${i}-`.padEnd(69, "a"),
       tags: [],
@@ -66,24 +65,11 @@ describe("Topic directory", () => {
     db.range.mockImplementation((from: number, to: number) => ({ data: articles.slice(from, to + 1) }));
     const html = renderToStaticMarkup(await TagsPage());
     expect(db.range).toHaveBeenCalledTimes(4);
-    expect(html).toContain('href="/tags/t"');
-    expect(Buffer.byteLength(html)).toBeLessThan(250 * 1024);
-    const every = [];
-    for (let i = 1; i <= Math.ceil(9298 / directorySize); i++) {
-      const slice = topicPage(articles, "t", i === 1 ? undefined : [String(i)])!;
-      every.push(...slice.rows);
-      expect(slice.topics.total).toBe(slice.rows.length);
-      expect(Buffer.byteLength(JSON.stringify(slice.topics))).toBeLessThan(100 * 1024);
-    }
-    expect(every).toHaveLength(9298);
-    expect(new Set(every).size).toBe(9298);
-  });
-
-  it("partitions months once and rejects aliases, extra segments and empty pages", () => {
-    const rows = Array.from({ length: 493 }, (_, i) => i);
-    expect([undefined, ["2"], ["3"]].flatMap(rest => directorySlice(rows, rest)!.rows)).toEqual(rows);
-    for (const rest of [["1"], ["02"], ["0"], ["4"], ["2","3"], ["-2"], ["2.0"]]) {
-      expect(directorySlice(rows, rest)).toBeNull();
-    }
+    expect(html.match(/href="\/tag\//g)).toHaveLength(2365);
+    expect(html.match(/href="\/p\//g)).toHaveLength(articles.length);
+    expect(html.match(/topic name \d+/g)).toHaveLength(9298);
+    // Include serialized client props as well as anchor markup in the size check.
+    const props = JSON.stringify(JSON.stringify(topicDirectory(articles)));
+    expect(Buffer.byteLength(html + props)).toBeLessThan(1_700_000);
   });
 });

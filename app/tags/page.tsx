@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getAllPublishedTagRows } from "@/lib/queries/articles";
 import { topicDirectory, topicMap } from "@/lib/archive";
-import { byLetter, directorySize } from "@/lib/directory";
 import { TopicLinks } from "@/components/DiscoveryLinks";
 import Engraving from "@/components/Engraving";
 import TopicGlobe from "@/components/TopicGlobe";
@@ -49,18 +48,7 @@ export default async function TagsPage() {
       <TopicGlobe map={topicMap(rows)} />
 
       <main className="lb-topics" aria-label="All topics">
-        {total > directorySize ? (
-          <>
-            <nav aria-label="Browse topics by initial" className="lb-tag-cloud">
-              {byLetter(rows).map(([letter, tags]) => (
-                <Link key={letter} prefetch={false} className="lb-tag-cloud-chip" href={"/tags/" + letter}>
-                  {letter === "other" ? "Other" : letter.toUpperCase()} <span className="lb-tag-cloud-count">{tags.length}</span>
-                </Link>
-              ))}
-            </nav>
-            <TopicLinks shared={[]} direct={[]} fetchAll />
-          </>
-        ) : total ? <TopicLinks shared={shared} direct={direct} /> : (
+        {total ? <TopicLinks shared={shared} direct={direct} /> : (
           <div className="lb-empty" role="status">
             <Engraving className="fb-medallion" seed="carton" motif="carton" focus={0.5} />
             No topics yet.

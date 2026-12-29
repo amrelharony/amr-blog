@@ -2,9 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { author, articles, community, podcast, publisher, website } from "@/lib/community";
 import styles from "./community.module.css";
-import { getEpisodes } from "@/lib/podcast";
-import { episodeGuide, guideFor, guideHref, episodeId } from "@/lib/episode-guide";
-import { fmtDate } from "@/lib/format";
 import { getFeedArticles } from "@/lib/queries/articles";
 import { FEED_PAGE_SIZE } from "@/lib/constants";
 import { CATEGORIES } from "@/lib/categories";
@@ -61,12 +58,7 @@ function topTags(list: ArticleCard[], n = 10): string[] {
 
 export default async function FeedPage() {
   // Show recent writing across all topics. /api/feed uses the same ordering.
-  const [rows, episodes] = await Promise.all([
-    getFeedArticles(FEED_PAGE_SIZE + 1), getEpisodes().catch(() => []),
-  ]);
-  const latest = episodes[0];
-  const guide = latest ? guideFor(latest) : episodeGuide[0];
-  const episodeLabel = guide ? episodeId(guide.number) : "podcast";
+  const rows = await getFeedArticles(FEED_PAGE_SIZE + 1);
   const hasMore = rows.length > FEED_PAGE_SIZE;
   const articles = hasMore ? rows.slice(0, FEED_PAGE_SIZE) : rows;
   const tags = topTags(articles);
@@ -86,12 +78,11 @@ export default async function FeedPage() {
         <div className={styles.lead}>
           <p className={styles.byline}>By <a href={author.url} rel="author">{author.name}</a></p>
           <FeedTitle />
-          <p className={styles.summary}>A bank has four hours to check 60 payment disputes. Can one reviewer finish the work?</p>
+          <p className={styles.summary}>Articles and conversations about the business and technology behind banking.</p>
           <div className={styles.links}>
-            <Link href="/review-capacity" data-ae-action="started" data-ae-content="review-capacity">Try the case →</Link>
-            <Link href="/ar/review-capacity" lang="ar" dir="rtl" hrefLang="ar" data-ae-action="started" data-ae-content="review-capacity">جرّب التمرين بالعربية</Link>
+            <a href={community.companyLinkedin}>Follow on LinkedIn <span aria-hidden="true">↗</span></a>
+            <a href={community.books}>Explore Amr’s books <span aria-hidden="true">↗</span></a>
           </div>
-          <p className={styles.reading}>Reviewed article · <Link prefetch={false} href="/p/how-credit-card-companies-use-big-data-to-detect-fraud">How card issuers detect fraud →</Link></p>
         </div>
         <div id="ring-stand" className={styles.ring} aria-hidden="true" />
         <section className={styles.podcast} id="podcast" aria-labelledby="podcast-title">
@@ -102,17 +93,10 @@ export default async function FeedPage() {
               <path d="M19 30a13 13 0 0026 0M32 43v7m-6 0h12M25 21h4m-4 5h4m6-5h4m-4 5h4" />
             </g>
           </svg>
-          <div>
-            <p className={styles.episodeDate}>Latest episode · {fmtDate(latest?.date ?? episodeGuide[0].date)}</p>
-            <h2 id="podcast-title">
-              <Link href={guide ? guideHref(guide.number) : "/podcast#episodes"} data-ae-content={episodeLabel}>
-                {guide ? guide.guest + " · " + guide.topic : latest.title} →
-              </Link>
-            </h2>
-          </div>
+          <h2 id="podcast-title"><Link href="/podcast">Podcast episodes →</Link></h2>
           <Conversation className={styles.wave} />
           <div className={styles.channels}>
-            <a href={guide?.url ?? latest.url} data-ae-action="listened" data-ae-content={episodeLabel} aria-label="Listen on Spotify">
+            <a href={community.spotify} aria-label="Listen on Spotify">
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="12" cy="12" r="11.5" fill="currentColor" />
                 <g fill="none" stroke="#103b3b" strokeLinecap="round">
@@ -133,7 +117,6 @@ export default async function FeedPage() {
 
       <BankingPaths />
       <h2 className={styles.archiveTitle}>Business and technology archive</h2>
-      {articles.length > 0 && <p className={styles.latest}>Latest article · <time dateTime={articles[0].created_at}>{fmtDate(articles[0].created_at)}</time></p>}
       <section id="articles" className={styles.browse} aria-label="Find articles">
         <nav className={styles.categories} aria-label="Browse by category">
           <Link href="#lbGrid" aria-current="page">Latest</Link>
@@ -145,7 +128,7 @@ export default async function FeedPage() {
           <svg className="lb-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
           </svg>
-          <input className="lb-search-bar" type="search" placeholder="Articles, guests or cases" aria-label="Search articles, guests or cases" />
+          <input className="lb-search-bar" type="search" placeholder="Search all articles" aria-label="Search articles" />
         </div>
       </section>
 
@@ -189,8 +172,6 @@ export default async function FeedPage() {
           )}
           <nav className={styles.explore} aria-label="More from Amr Elharony">
             <h2>More from Amr</h2>
-            <a href={community.companyLinkedin}>Follow on LinkedIn ↗</a>
-            <a href={community.books}>Explore Amr’s books ↗</a>
             <Link href="/review-capacity">How many payment cases can a team review?</Link>
             <Link href="/ar/review-capacity" lang="ar" dir="rtl" hrefLang="ar">تمرين بالعربية عن مراجعة المدفوعات</Link>
             <Link href="/archive">Browse the article archive</Link>

@@ -6,7 +6,6 @@ import { NextRequest } from "next/server";
 import { searchArticles, matchArticlesByVector } from "@/lib/queries/articles";
 import { searchThoughts } from "@/lib/queries/microblog";
 import { categoryByLabel } from "@/lib/categories";
-import { searchGuides } from "@/lib/guide-search";
 import { embedText } from "@/lib/embeddings";
 import { createIpWindow, clientIpFrom } from "@/lib/rate-limit/ip-window";
 import { logEvent } from "@/lib/log";
@@ -66,7 +65,6 @@ export async function GET(request: NextRequest) {
   const rawCat = request.nextUrl.searchParams.get("category") || "";
   const category = categoryByLabel(rawCat)?.label ?? null;
 
-  const guides = category && category !== "Fintech" ? [] : searchGuides(q);
   try {
     const [articleRows, thoughtRows, vecRows] = await Promise.all([
       searchArticles(q, 12, category),
@@ -80,7 +78,6 @@ export async function GET(request: NextRequest) {
     }
     return json(
       {
-        ...(guides.length ? { guides } : {}),
         articles: ranked.map((a) => ({
           type: "article" as const,
           slug: a.slug,
@@ -104,7 +101,6 @@ export async function GET(request: NextRequest) {
   } catch (e) {
     // A failed upstream query is different from a successful search with no hits.
     logEvent("search.unavailable", { reason: e instanceof Error ? e.name : "query_failed" });
-    if (guides.length && q.includes(" ")) return json({ ...EMPTY_SEARCH_RESPONSE, guides }, "no-store");
     return Response.json({ error: "search_unavailable" }, {
       status: 503, headers: { "Cache-Control": "no-store" },
     });
