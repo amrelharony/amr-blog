@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import { canReportReading } from "@/lib/reading-reports";
 import { ensureAnonSession } from "@/lib/supabase/anon";
 import { recordReadingDay } from "@/lib/reader-stats";
 import { blockAt, readShare } from "@/lib/reader/progress";
@@ -57,7 +58,6 @@ export default function ReadingTracker({
   tags?: string[];
 }) {
   useEffect(() => {
-    const sb = getBrowserClient();
     let timeSpent = 0;
     let progress = 0;
     const h = get();
@@ -111,10 +111,13 @@ export default function ReadingTracker({
     }, 1000);
 
     const sync = async () => {
-      await ensureAnonSession();
+      // Check on both the timer and exit, before allocating an anonymous ID.
+      // A preference can also change while authentication is in flight.
+      if (!canReportReading() || !get()[articleId]) return;
+      if (!(await ensureAnonSession()) || !canReportReading()) return;
       const e = get()[articleId];
       if (!e) return;
-      sb.rpc("upsert_reading_progress", {
+      getBrowserClient().rpc("upsert_reading_progress", {
         p_article_id: articleId,
         p_progress: e.progress || 0,
         p_time_spent: e.time_spent || 0,
